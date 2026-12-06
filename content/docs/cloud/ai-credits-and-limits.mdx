@@ -30,13 +30,34 @@ rather than on a calendar date. Ruled on
 
 | Window | What it is | Free | Team and above |
 |---|---|---|---|
-| **7 days** | The budget: how much AI work fits in a week | One weekly allowance per environment; a hard limit | A larger allowance per AI seat, multiplied by the organization's AI seats; [credit packs](#buy-ai-credits) raise it |
-| **5 hours** | The pace: how much fits in a short burst, so one runaway session cannot spend the week | Applies, but sits above Free's weekly allowance | Per AI seat, multiplied by the seats; credit packs do not raise it |
+| **7 days** | The budget: how much AI work fits in a week | One weekly allowance for the organization; a hard limit | An allowance per seat, multiplied by the organization's seats and split into a personal share and a team pool ([below](#personal-share-and-team-pool)); [credit packs](#buy-ai-credits) raise it |
+| **5 hours** | The pace: how much fits in a short burst, so one runaway session cannot spend the week | Applies, but sits above Free's weekly allowance | Per seat, multiplied by the seats; credit packs do not raise it |
 
-The exact sizes of the allowances are not published while ObjectOS Cloud is in
-[Public Preview](/docs/editions/public-preview). Free's is sized for the whole
-first experience: building an app, changing it several times, and still asking
-it questions.
+## How much that is
+
+The allowances are published as an estimate of AI questions, not as a token
+count:
+
+| | Estimate |
+|---|---|
+| Free | About **30** questions a week for the whole organization |
+| Team | About **100** questions per user a week |
+| One AI credit pack ($10) | About **400** questions, valid for 7 days |
+
+A question that reads more records, or a longer conversation, draws more; a
+short one draws less. These estimates are only ever raised, never lowered: if
+real use outgrows one, the allowance behind it grows, and the published
+number stays.
+
+## Personal share and team pool
+
+On a paid plan each seat's weekly allowance is split in two: **70%** is the
+seat holder's **personal share**, and **30%** goes into a **team pool** the
+whole organization shares. When someone uses up their personal share, their
+requests draw on the pool; [credit packs](#buy-ai-credits) are added to the
+pool too. So a member who asks a lot can borrow from colleagues who ask less,
+while one person cannot spend everyone's week. Free is not split: it is one
+allowance for the organization.
 
 ## When a limit is reached
 
@@ -89,11 +110,11 @@ AI allowance. What bounds it is the environment's MCP request limit
 
 A self-managed Enterprise deployment brings its own model and key, configured in
 [AI Service](/docs/configure/ai), and pays its model provider directly. There
-are no platform AI credits, no allowance and no metering: the per-AI-seat fee is
+are no platform AI credits, no allowance and no metering: the per-AI-user fee is
 a license, not a usage bundle. How much AI work your deployment does is limited
 only by your own provider account.
 
 ## Next
 
-- [Plans and AI Seats](/docs/cloud/plans-and-seats) — what each plan includes.
+- [Plans and Seats](/docs/cloud/plans-and-seats) — what each plan includes.
 - [AI Builder](/docs/build/ai-builder) — what the AI can build.

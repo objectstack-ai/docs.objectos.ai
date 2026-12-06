@@ -37,15 +37,15 @@ mechanism.
 
 ## Editions
 
-ObjectOS Community is free. The two commercial editions share one unit of
-pricing, the **AI seat**: ObjectOS Cloud sells it self-serve, ObjectOS
-Enterprise by annual contract.
+ObjectOS Community is free. ObjectOS Cloud is priced **per user**, sold
+self-serve: every member holds a seat and has the in-product AI. ObjectOS
+Enterprise is priced **per AI user**, by annual contract.
 
 | | **Community** | **Free** | **Team** | **Enterprise** |
 |---|---|---|---|---|
 | Edition | ObjectOS Community | ObjectOS Cloud | ObjectOS Cloud | ObjectOS Enterprise |
-| Delivery | **self-managed** | cloud | cloud | **self-managed** (private deployment) |
-| Price | **Free** (Apache-2.0) | **Free** | **$24** / AI seat / mo, or $20 / AI seat / mo billed annually | Per AI user, billed annually, 25 minimum: [contact sales](mailto:sales@objectos.ai) |
+| Delivery | **self-managed** | cloud | cloud | **self-managed** (private deployment); on cloud by invitation only |
+| Price | **Free** (Apache-2.0) | **Free**, up to 3 users | **$24** / user / mo, or $20 / user / mo billed annually, from 3 users | Per AI user, billed annually, 25 minimum: [contact sales](mailto:sales@objectos.ai) |
 | In-UI AI (AI Builder + "ask your data") | MCP only (bring your own model) | taste | ✓ | ✓ |
 | AI governance (action audit, guardrails, permission scoping) | — | — | — | ✓ |
 | Single sign-on with your identity provider | ✓ | — | — | ✓ |
@@ -54,8 +54,12 @@ Enterprise by annual contract.
 | High availability (several replicas) | — | — | — | in development, not offered yet |
 | Support | community | community | standard | standard; priority and SLA by contract |
 
-ObjectOS Cloud is **Free** and **Team**; there is no Business plan and no
-Enterprise plan. Team has no cap on members, records or objects.
+ObjectOS Cloud is **Free** (up to 3 users) and **Team** (from 3 seats, with as
+many members as the seats you buy); **Business** is coming soon, at a planned
+$48 / user / mo or $40 billed annually, and is not sold until its features are
+complete. No plan caps records or objects. Enterprise on ObjectOS Cloud is
+opened by invitation only, mainly for evaluations and pilots
+([Plans and Seats](/docs/cloud/plans-and-seats#enterprise)).
 **ObjectOS Enterprise** is one edition, always a private deployment on your
 own infrastructure. It is licensed per AI user, billed annually, with a
 minimum of 25 AI users, and sold by contract with invoice payment. There is
@@ -71,20 +75,21 @@ Cloud and Enterprise layer on the *embedded intelligence* — the in-product AI
 Builder and the "ask your data" assistant, governed and audited — plus
 operational scale and official support.
 
-**You pay only for AI seats.** The only billed seat is the **AI seat**, one
-per user of the in-product AI; viewers and app users who don't use the AI
-are free, with no per-user seat tax (a clean contrast to the $150–300/user
-incumbents). On Cloud, developers building over MCP are free too. On
-Enterprise, an agent that connects over MCP with its own API key is a
-service identity, and each one counts as one AI user.
+**How seats are counted.** On **ObjectOS Cloud** every member holds a seat and
+every seat has the in-product AI; there is no free viewer seat
+([Plans and Seats](/docs/cloud/plans-and-seats#every-member-holds-a-seat)).
+On **ObjectOS Enterprise** you pay for **AI users** only: people who don't use
+the in-product AI, and read-only users, are free. On both, an agent that
+connects over MCP with its own registered service account counts as one seat
+(Cloud) or one AI user (Enterprise).
 
 ## Cloud or self-managed
 
 Self-managed ObjectOS is **ObjectOS Community** (free) or **ObjectOS
-Enterprise** (licensed). Cloud is Free and Team; Enterprise is always
-self-managed.
+Enterprise** (licensed). Cloud is Free and Team, with Business coming soon;
+Enterprise is sold as a private deployment, and on Cloud only by invitation.
 
-- **Cloud (Free / Team)** — fully hosted, self-serve. The price includes
+- **Cloud (Free / Team)** — fully hosted, self-serve, priced per user. The price includes
   hosting and AI usage (we run the model), within limits per environment:
   see [AI Credits and Limits](/docs/cloud/ai-credits-and-limits).
 - **Enterprise** — licensed ObjectOS on your own infrastructure: one

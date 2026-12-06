@@ -19,7 +19,7 @@ The console's sidebar is the map of this section:
 | **Home** | The organization at a glance: its environment, apps, members, this week's AI allowance | — |
 | **Environments** | The organization's one environment, with its settings and lifecycle | [Environments](/docs/cloud/environments) |
 | **Members** | The people in the organization and their pending invitations | this page |
-| **Billing** | The plans compared, and the upgrade | [Plans and AI Seats](/docs/cloud/plans-and-seats) |
+| **Billing** | The plans compared, and the upgrade | [Plans and Seats](/docs/cloud/plans-and-seats) |
 | **Advanced → Connected Runtimes** | Self-hosted servers linked to this organization | [Cloud Connection](/docs/cloud/cloud-connection) |
 | **Advanced → Packages** | The packages your organization has published | [Apps](/docs/cloud/apps) |
 
@@ -90,9 +90,10 @@ ObjectOS Cloud sends them an invitation to the organization as a **Member**,
 recorded as yours. When they accept it and sign in with their ObjectOS Cloud
 account, they land in the environment as the person you prepared.
 
-Adding someone who is already a member sends no new invitation. On a
-Developer Edition organization, a person beyond its member limit is refused,
-row by row in an import.
+Adding someone who is already a member sends no new invitation. A person
+beyond the organization's member limit is refused, row by row in an import:
+Free holds at most 3 members, and Team as many as the seats it bought
+([Plans and Seats](/docs/cloud/plans-and-seats#every-member-holds-a-seat)).
 
 ### Accepting an invitation
 
@@ -188,5 +189,5 @@ bind it to your own identity provider so they sign in through it — see
 ## Next
 
 - [Environments](/docs/cloud/environments) — the organization's one environment and its lifecycle.
-- [Plans and AI Seats](/docs/cloud/plans-and-seats) — what Free, Team and Enterprise each include.
+- [Plans and Seats](/docs/cloud/plans-and-seats) — what Free, Team, Business and Enterprise each include.
 - [Permissions](/docs/configure/permissions) — what members can do inside an environment.
