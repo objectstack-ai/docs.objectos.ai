@@ -1,85 +1,89 @@
 ---
 title: AI Builder
-seoTitle: "AI Builder: Build Apps from Plain-Language Chat"
-description: The built-in chat that turns plain-language requirements into running metadata, and the assistant that answers questions about your data — how each works, what tools they call, and how changes are approved.
+seoTitle: "AI Builder: Build Apps by Chatting with the Assistant"
+description: How administrators build and change an app by chatting with the in-app assistant, as drafts a person reviews and publishes — who can build, how a build runs, what it can draft, and the assistant's data tools and actions.
 editions: [cloud, enterprise]
 ---
 
-The AI Builder is the **primary way customers extend ObjectOS**. Open
-ObjectOS, describe what you need in plain language, and it builds the
-metadata for you — objects, fields, views, dashboards, flows, whole apps.
-Nothing is built until you approve the plan, and everything it builds is
-ordinary ObjectStack metadata you can read, change and package.
+ObjectOS has one in-app AI assistant. Everyone with an AI seat uses it to ask
+questions about their data, draw charts and run the actions your app exposes.
+**Administrators can also build with it**: describe what you need in plain
+language, and the assistant drafts the metadata — objects, fields, views,
+pages, dashboards, flows, actions, permissions. **Nothing it drafts is live
+until a person reviews and publishes it**, and everything it drafts is ordinary
+ObjectStack metadata you can read, change and package.
 
-## Two agents: the Builder and the Assistant
+Building in the assistant is a **preview**.
 
-ObjectOS ships two AI agents. You do not choose between them: **where you
-ask** decides which one answers.
+## Who can build
 
-| | **Builder** (`build`) | **Assistant** (`ask`) |
-|---|---|---|
-| Where | The AI Builder, in the app-building surface | The chat in the data console, beside your records |
-| What it does | Designs and changes the **app**: objects, fields, views, dashboards, flows | Answers questions about your **data**, draws charts, and runs the actions your app exposes |
-| What it never does | — | Change the application. A build request that reaches it is declined and pointed to the Builder, never silently re-routed |
+Building is a skill of the same assistant, not a separate tool. It is offered
+only when all three of these hold:
 
-Both run **as the signed-in person**. Every tool call is checked against that
-person's permissions, record access and field-level security, so the AI can
-never see or change more than they could themselves.
+| Condition | What it means |
+|---|---|
+| **The environment allows it** | On ObjectOS Cloud, environments on **Team and above** (Enterprise on Cloud included). On a self-managed Enterprise deployment, the operator turns it on (below). |
+| **You are an administrator** | You hold the `manage_metadata` permission. |
+| **The assistant is in Setup** | When the assistant is working with an app's own skills, it does not build there and tells you to build from the assistant in Setup instead. |
 
-**Who can use the Builder.** An AI seat alone is not enough: the Builder changes
-your app's metadata, so it also needs the `manage_metadata` or `studio.access`
-permission. A member without either sees only the Assistant, a direct request
-to the Builder is refused with `403 PERMISSION_DENIED`, and every build tool
-checks the permission again when it runs.
+Everyone else keeps the assistant as it was: questions, charts and actions.
+
+| Who | What happens on a build request |
+|---|---|
+| Administrator, Team and above | The assistant builds, as drafts |
+| Administrator, Free plan | The assistant says building is included in the Team plan and above, and helps with the data instead |
+| Member without `manage_metadata` | The assistant answers questions about the data; it does not change the app |
+
+**On a self-managed Enterprise deployment** building is off by default. The
+operator turns it on with `OS_AI_ADMIN_SKILL=on` and a restart
+([Environment Variables](/docs/reference/environment-variables#runtime-services)); after that
+it is offered to administrators who hold `manage_metadata`, on the same terms
+as above. Turning the variable off again returns the assistant to questions
+only; drafts already saved stay in Studio.
+
+The assistant always runs **as the signed-in person**: every call is checked
+against that person's permissions, record access and field-level security, so
+it can never see or change more than they could themselves.
 
 ## Try it
+
+In Setup, open the assistant and describe what you need:
 
 ```
 You: I need to track customer support tickets.
      Each ticket has a subject, description, priority (low/medium/high/urgent),
      status (new/open/pending/resolved/closed), and assignee.
 
-AI:  Here's the plan:
+AI:  I've drafted these in the Support package:
      • Object `support_ticket` with 5 fields
      • A kanban view grouped by status
      • A dashboard of open tickets by priority
-     • A few sample tickets to try it with
 
-     Shall I build it?
-
-You: Yes
-
-AI:  ✓ Object created
-     ✓ Kanban view and dashboard created
-     ✓ Sample data added
-     Published — open Support Tickets to try it.
+     Nothing is live yet. Review the drafts and publish them
+     when they look right.
 ```
 
-You now have a working ticketing app — REST endpoints, generated views,
-audit log entries, permission checkpoints, the works. No file was
-edited; no restart happened.
+The reply ends with a **review card** listing the drafts. Publish from the
+card, or open the package in Studio → **Changes** to review each draft first.
+Once published, the app has its REST endpoints, generated views, audit log
+entries and permission checks; no file was edited and nothing restarted.
 
 ## How a build runs
 
-1. **Plan.** For anything larger than a single change — "build me a recruiting
-   system" — the Builder first proposes a **blueprint**: the objects, fields,
-   relationships, views, dashboards and sample data it intends to create, with
-   its assumptions. Nothing is created at this step.
-2. **Approve.** You answer in the chat: approve it, or ask for changes and get a
-   revised plan. The Builder makes changes only after you approve them in that
-   conversation.
-3. **Build as drafts.** The approved changes are written as **drafts** — staged,
-   not yet live.
-4. **Verify.** The Builder checks the drafts against the platform's rules and
-   fixes what it can before anything goes live.
-5. **Publish.** The drafts are published into the environment you are building
-   in, and the app appears there with its sample data. A status panel shows
-   what has actually been published; the Builder never reports a change as
-   shipped when it is not.
+1. **Read what exists.** The assistant lists the metadata already in the
+   environment and reads the items it is about to change, so a new piece links
+   to your existing objects instead of duplicating them.
+2. **Save drafts.** Each change is saved as a **draft** into a package you can
+   write to. A draft is staged, not live.
+3. **Check every draft.** Each save answers with the platform's publish
+   verdict: what a publish would refuse the draft on. The assistant repairs
+   what it can and tells you what it could not.
+4. **You review and publish.** The assistant never publishes. A person
+   publishes from the review card in the chat or from Studio → Changes, and can
+   discard any draft there.
 
 To extend an existing app, say so — *"add a satisfaction survey to the support
-app"* — and the Builder designs the new pieces to link to that app's objects and
-adds them to its navigation, instead of building a separate app.
+app"* — and the assistant drafts the new pieces into that app's package.
 
 ## What you can ask for
 
@@ -90,29 +94,33 @@ adds them to its navigation, instead of building a separate app.
 | Picklist change | *"On `task.status`, add 'blocked' between 'open' and 'done'."* |
 | Relationship | *"Make `order_line` master-detail to `order`."* |
 | Validation | *"On `invoice`, the discount can't exceed the subtotal."* |
+| View or dashboard | *"Add a kanban of open opportunities by stage, and a dashboard of pipeline by owner."* |
 | Flow | *"When a high-priority ticket sits in 'new' for 30 minutes, notify the manager."* |
 | Action | *"Create an action `approve_invoice` that sets status to approved."* |
 | Permission set | *"Create `agent` permission set with read/create/edit on support_ticket and read on customer."* |
-| Translation | *"Translate the support_ticket labels and picklists to Spanish."* |
 
-If the AI can't do it, it says so — and points you at the manual path.
+If the publish verdict refuses something it cannot repair, the assistant says
+so and names what was refused.
 
-## The tools the agents call
+## The tools the assistant calls
 
-An agent's abilities are its tools. See the live catalog for an environment
-at `GET /api/v1/ai/tools`.
+The assistant's abilities are its tools. See the live catalog for an
+environment at `GET /api/v1/ai/tools`.
 
-**The Builder's authoring tools** work on [packages](/docs/build/packages) and
-their metadata, and are validated against `@objectstack/spec`:
+**Building tools** are added to a turn only for an administrator who may build
+here. The first, `start_app_building`, loads the building skill into the
+conversation; the rest are the same draft tools an external agent uses over
+[MCP](/docs/configure/mcp):
 
-| Area | Tools |
+| Tool | What it does |
 |---|---|
-| Plans | `propose_blueprint`, `apply_blueprint` |
-| Packages | `create_package`, `list_packages`, `get_package`, `get_active_package`, `set_active_package` |
-| Objects | `create_object`, `list_objects`, `describe_object` |
-| Fields | `add_field`, `modify_field`, `delete_field` |
+| `start_app_building` | Load the building skill for the rest of the conversation |
+| `list_metadata_items`, `get_metadata_item` | Read what the environment holds, published or drafted |
+| `save_metadata_draft` | Save one item as a draft and answer its publish verdict |
+| `list_drafts`, `delete_metadata_draft` | List a package's drafts with their verdicts, or delete one |
+| `read_skill` | Read the platform's rules for one kind of metadata before drafting it |
 
-**The Assistant's data tools** read and act on records:
+**Data tools** read and act on records, for everyone with an AI seat:
 
 | Tool | What it does |
 |---|---|
@@ -154,7 +162,7 @@ is answered as if it did not exist.
 
 ## Chatting through the API
 
-Send a conversation to an agent by name, `ask` or `build`:
+The assistant is the agent named `ask`:
 
 ```bash
 curl -X POST https://your-environment-host/api/v1/ai/agents/ask/chat \
@@ -183,13 +191,15 @@ only their own.
 
 - **Data access follows the person's own permissions**, for reading and for
   actions alike.
-- **System packages are off limits.** Asking the AI to change a system package
-  (`sys_*`) is refused.
+- **Drafts only.** The assistant never publishes, and it cannot write to
+  system packages (`sys_*`).
 - **Large builds go better in steps.** "Build a full HR app" works, but a
   series of smaller conversations, each landing one area, is easier to review.
-- **On ObjectOS Cloud**, the AI draws on the environment's
-  [AI allowance](/docs/cloud/ai-credits-and-limits), and an environment holds at
-  most 500 unpublished drafts ([Storage and Limits](/docs/cloud/storage-and-limits#drafts-and-authoring-writes)).
+- **On ObjectOS Cloud**, building and asking share the environment's
+  [AI allowance](/docs/cloud/ai-credits-and-limits). Draft writes count toward
+  the same daily limit as building over MCP, and an environment holds at most
+  500 unpublished drafts
+  ([Storage and Limits](/docs/cloud/storage-and-limits#drafts-and-authoring-writes)).
   On a self-managed Enterprise deployment the model is your own, configured in
   [AI Service](/docs/configure/ai).
 
@@ -202,7 +212,7 @@ the same Agent → Skill → Tool architecture. See [Agents](/docs/build/agents)
 ## Where to go next
 
 - [Agents](/docs/build/agents) — end-user assistants on top of your data
-- [Data Model](/docs/build/data) — what the AI is actually generating
+- [Data Model](/docs/build/data) — what the assistant is actually drafting
 - [Actions](/docs/build/interface/actions) — the unit the AI exposes as runtime tools
 - [AI Credits and Limits](/docs/cloud/ai-credits-and-limits) — the AI allowance on ObjectOS Cloud
 - [AI Service](/docs/configure/ai) — provider config (OpenAI / Anthropic / Google / DeepSeek / …)

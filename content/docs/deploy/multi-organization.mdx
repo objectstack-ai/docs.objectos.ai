@@ -95,12 +95,13 @@ deployment, with a license and our support behind it, is Enterprise.
 |---|---|
 | **Config-authored** (the image's own app, the Compose default) | Supported, with a walled posture and a license that grants it |
 | **Composed** (a published app with this image's enterprise plugins) | Supported, and the shape built for it. It is **air-gap-licensed only** and requires `OS_CLOUD_URL=off`, both enforced at startup ([Air-gapped](/docs/deploy/air-gapped#the-hosted-multi-organization-shape-is-air-gap-licensed-too)). |
-| **Artifact-pinned** (`OS_ARTIFACT_URL`) | Still licensed the same way, but the image's configuration does not run: no AI governance, no AI seats, and the AI **build** agent cannot be closed. Use the composed shape instead. |
+| **Artifact-pinned** (`OS_ARTIFACT_URL`) | Still licensed the same way, but the image's configuration does not run: no AI governance, no AI seats, and none of the image's AI switches. Use the composed shape instead. |
 
-Why the build agent matters: metadata is scoped to the deployment, not to
-an organization. On a shared database, one organization's AI Builder turn
-rewrites the schema every other organization runs on. On the composed shape,
-`OS_AI_STUDIO_AGENTS=ask` closes it.
+Why building with AI matters here: metadata is scoped to the deployment, not
+to an organization. On a shared database, a change one organization's
+administrator publishes rewrites the schema every other organization runs on.
+Building in the assistant ([AI Builder](/docs/build/ai-builder)) is off unless
+`OS_AI_ADMIN_SKILL` turns it on; leave it off on a shared database.
 
 ## Decisions a walled deployment must declare
 
@@ -110,7 +111,7 @@ more things. Declaring any available value is accepted; not deciding is not.
 | Variable | Decides |
 |---|---|
 | `OS_AUTH_MEMBERSHIP_POLICY` | What a new sign-up joins. Where a membership *is* the tenant boundary, `invite-only` is the usual answer. |
-| `OS_AI_STUDIO_AGENTS` | Which AI agents are mounted: `ask`, `build`, or both. `ask` is the usual answer, for the reason above. |
+| `OS_AI_STUDIO_AGENTS` | Which AI agents are mounted. `ask` is the only agent and the value to declare; a `build` entry is ignored with a warning. |
 | `OS_PLATFORM_OWNER_EMAIL` | Who the platform administrators are. Under a walled posture it is the only source of that standing. |
 
 [Environment Variables](/docs/reference/environment-variables#multi-organization-deployments)
