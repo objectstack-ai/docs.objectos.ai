@@ -32,7 +32,8 @@ are not for every edition with the same icons.
 | Record- and field-level security | ✓ | ✓ | ✓ | ✓ |
 | Approval workflows | ✓ | — | ✓ | ✓ |
 | Scheduled and time-relative flows | ✓ | — | ✓ | ✓ |
-| In-UI AI (AI Builder, "ask your data") | MCP only — bring your own model | Taste | ✓ | ✓ |
+| In-UI AI ("ask your data") | MCP only — bring your own model | Taste | ✓ | ✓ |
+| Building apps in the in-app AI assistant | — | — | ✓ Administrators; the assistant saves drafts and a person publishes them | — |
 | AI governance (action audit, guardrails, permission scoping) | — | — | — | ✓ |
 | Single sign-on with your identity provider | ✓ ([Authentication](/docs/configure/authentication)) | — | — | ✓ |
 | SCIM 2.0 provisioning | Open, off by default (`OS_SCIM_ENABLED`) | — | — | On by default |
@@ -68,8 +69,15 @@ these docs already describe in detail:
 
 - **The license decides what a self-managed deployment is.** Without one, a
   single-organization deployment runs with Community behaviour — the open MCP
-  server, bring your own AI. With one, the AI Builder and "ask your data" are
-  unlocked on your own infrastructure. See [AI Service](/docs/configure/ai).
+  server, bring your own AI. With one, "ask your data" is unlocked on your own
+  infrastructure. See [AI Service](/docs/configure/ai).
+- **Building in the in-app assistant is for paid Cloud plans.** On Cloud Team,
+  an environment's administrators can build and change apps by chatting with
+  the in-app AI assistant. The assistant only saves drafts; nothing reaches
+  your users until a person publishes them, in Studio or with the publish
+  button on the assistant's review card. Cloud Free, Developer Edition
+  organizations and members who are not administrators can ask the assistant
+  about data but cannot build with it.
 - **On the Enterprise image, several organizations need the license.** A
   multi-organization posture without one is refused at startup, and the runtime
   does not serve traffic. The multi-organization runtime itself is open
