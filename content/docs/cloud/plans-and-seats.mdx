@@ -1,51 +1,69 @@
 ---
-title: Plans and AI Seats
-seoTitle: "ObjectOS Cloud Plans: Free, Team and the AI Seat"
-description: The ObjectOS Cloud plans — Free and Team — the AI seat as the only paid seat, how to upgrade, cancel or change seats, who bills you, and where the console shows what your plan leaves out.
+title: Plans and Seats
+seoTitle: "ObjectOS Cloud Plans: Free, Team, Business and Seats"
+description: The ObjectOS Cloud plans — Free for up to 3 users, Team per user from 3 seats, Business coming soon — why every member holds a seat, how to upgrade, cancel or change seats, who bills you, and where the console shows what your plan leaves out.
 editions: [cloud]
 ---
 
-ObjectOS Cloud has two plans, **Free** and **Team**. The plan belongs to the
-**organization** and applies to its environment. Only **AI seats** are paid
-for: everyone else in the organization uses and views apps for free, and no
-plan caps the number of members, records or objects.
+ObjectOS Cloud has two plans you can be on today, **Free** and **Team**, and a
+third, **Business**, that is coming soon. The plan belongs to the
+**organization** and applies to its environment. ObjectOS Cloud is priced
+**per user**: every member of the organization holds a seat, and every seat
+can ask AI about your data and have AI act on it. There is no free viewer seat.
+No plan caps the number of records or objects.
 
-| | **Free** | **Team** | **Legacy Enterprise** |
-|---|---|---|---|
-| Price | $0 | $24 per AI seat / month, or $20 per AI seat / month billed yearly | Not sold |
-| [Environment](/docs/cloud/environments) | 1 | 1 | 1 |
-| [AI allowance](/docs/cloud/ai-credits-and-limits) | A weekly allowance | A higher allowance that grows with AI seats, plus [AI credit packs](/docs/cloud/ai-credits-and-limits#buy-ai-credits) | Grows with AI seats, plus AI credit packs |
-| [Storage per environment](/docs/cloud/storage-and-limits) | 1 GB | 20 GB | Not capped |
-| [AI agent access (MCP)](/docs/configure/mcp#on-objectos-cloud) | 20 requests / minute, 1,000 / day | 120 requests / minute, no daily cap | 120 requests / minute, no daily cap |
-| Branded platform subdomain | ✓ | ✓ | ✓ |
-| [Approval workflows](/docs/build/automation/approvals) | — | ✓ | ✓ |
-| [Scheduled and time-relative flows](/docs/build/automation/flows) | — | ✓ | ✓ |
-| [Record- and field-level security](/docs/configure/permissions) | ✓ | ✓ | ✓ |
-| Sign-in | ObjectOS Cloud sign-in | ObjectOS Cloud sign-in | ObjectOS Cloud sign-in; single sign-on with your identity provider by contract |
-| Support | Community | Standard | Priority |
+| | **Free** | **Team** | **Business** — coming soon | **Enterprise** — by invitation |
+|---|---|---|---|---|
+| Price | $0 | $24 per user / month, or $20 per user / month billed yearly | Planned: $48 per user / month, or $40 billed yearly; not sold yet | Contact sales |
+| [Members](#every-member-holds-a-seat) | Up to 3 | From 3 seats; members up to the seats you buy | From 3 seats | By contract |
+| [Environment](/docs/cloud/environments) | 1 | 1 | 1 | 1 |
+| [AI allowance](/docs/cloud/ai-credits-and-limits) | About 30 questions a week for the whole organization | About 100 questions per user a week, plus [AI credit packs](/docs/cloud/ai-credits-and-limits#buy-ai-credits) | Planned: twice Team's | By contract |
+| [Storage per environment](/docs/cloud/storage-and-limits) | 1 GB | 20 GB | Planned: 100 GB | Not capped |
+| [AI agent access (MCP)](/docs/configure/mcp#on-objectos-cloud) | 20 requests / minute, 1,000 / day | 120 requests / minute, no daily cap | As Team | 120 requests / minute, no daily cap |
+| Building apps in the in-app AI assistant | — | Administrators; the assistant saves drafts and a person publishes them | As Team | Administrators, as on Team |
+| Branded platform subdomain | ✓ | ✓ | ✓ | ✓ |
+| [Approval workflows](/docs/build/automation/approvals) | ✓ | ✓ | ✓ | ✓ |
+| [Scheduled and time-relative flows](/docs/build/automation/flows) | — | ✓ | ✓ | ✓ |
+| [Record- and field-level security](/docs/configure/permissions) | ✓ | ✓ | ✓ | ✓ |
+| Sign-in | ObjectOS Cloud sign-in | ObjectOS Cloud sign-in | Planned: single sign-on with your identity provider | ObjectOS Cloud sign-in; single sign-on with your identity provider by contract |
+| Support | Community | Standard | Planned: priority | Priority |
 
-The **Legacy Enterprise** column is an older hosted plan that is no longer
-sold: it stays only for the organizations that already have it. ObjectOS Cloud
-has no Enterprise plan; ObjectOS Enterprise is a private deployment on your own
-infrastructure ([Enterprise](#enterprise)).
+**Business** is in development. It is listed so you can compare prices, and
+it goes on sale once its features are complete, at the price set then; until
+then nothing in the console sells it. **Billing** marks it **Coming soon**, and
+its button asks us to tell you when it launches.
+
+**Enterprise** on ObjectOS Cloud is opened only by us, by invitation, on an
+invoice with an end date: it is mainly for evaluations and pilots. ObjectOS
+Enterprise as sold is a private deployment on your own infrastructure
+([Enterprise](#enterprise)).
 
 ObjectOS Cloud is in [Public Preview](/docs/editions/public-preview):
 prices are preview-period prices, and any change is announced in advance.
 
-## The AI seat
+## Every member holds a seat
 
-An **AI seat** is a member who can build with AI and ask AI about your data —
-the [AI Builder](/docs/build/ai-builder) and the in-app assistant. It is the
-only paid seat. Members without one, viewers, and developers who build through
-their own AI client over [MCP](/docs/configure/mcp) are not charged.
+On ObjectOS Cloud every member of the organization holds a seat, and every
+seat has the in-app AI: asking AI about your data and having AI act on it.
+People, pending invitations and [AI service accounts](/docs/configure/mcp)
+all count. A developer who connects their own AI client over
+[MCP](/docs/configure/mcp) signs in as a member, so they hold a seat too.
 
-The number of AI seats you buy is a setting of the organization, chosen at
-checkout and [changeable later](#change-ai-seats). It sizes two things:
+- **Free** holds at most **3** members. A fourth invitation or membership is
+  refused with `ORGANIZATION_MEMBER_LIMIT_REACHED`, and the message names the
+  upgrade to Team. A Free environment does not register AI service accounts.
+- **Team** starts at **3 seats**, and the organization holds at most as many
+  members as the seats it bought. The next invitation, membership or AI service
+  account beyond that is refused with `ORGANIZATION_MEMBER_LIMIT_REACHED`, and
+  the message names adding seats ([Change seats](#change-seats)).
 
-- the organization's **AI allowance**, which is per seat
-  ([AI Credits and Limits](/docs/cloud/ai-credits-and-limits));
-- the number of people who can be **assigned** an AI seat in an environment,
-  where per-person seat assignment is switched on.
+An organization that already had more members than its plan now allows keeps
+them; only new invitations and memberships are refused.
+
+The number of seats you buy is a setting of the organization, chosen at
+checkout and [changeable later](#change-seats). It also sizes the
+organization's **AI allowance**, which is per seat
+([AI Credits and Limits](/docs/cloud/ai-credits-and-limits)).
 
 ## Upgrade
 
@@ -53,15 +71,16 @@ Upgrading is done by an owner or admin, from an environment's page: its
 header, or **Settings → Plan and billing**.
 
 1. Choose **Upgrade Plan**. The dialog asks for the plan (Team), the billing
-   cycle (monthly, or yearly at $20 per AI seat a month) and the number of AI
-   seats.
+   cycle (monthly, or yearly at $20 per user a month) and the number of seats,
+   3 or more. Fewer than 3 is refused.
 2. A secure checkout opens in a new tab. The charge is to your organization,
    not to one environment.
 3. When the payment completes, the organization's plan changes and its
    environment picks up the new plan, with no redeploy.
 
-There is no upgrade to Enterprise on ObjectOS Cloud: Enterprise is a private
-deployment ([Enterprise](#enterprise)).
+Business cannot be bought yet, and there is no self-serve upgrade to
+Enterprise: Enterprise on ObjectOS Cloud is opened by invitation
+([Enterprise](#enterprise)).
 
 ## Manage your subscription
 
@@ -81,19 +100,25 @@ owners and admins **Next charge:** and the date; after a cancellation it reads
 **Cancels at period end:** and the day the plan ends.
 
 **Manage subscription** is offered on the Team plan, to owners and admins. A
-plan billed by invoice has no online subscription to manage: the legacy
-Enterprise plan never shows the button, and a Team plan billed by invoice
-answers that it has none. Change or cancel such a plan through
+plan billed by invoice has no online subscription to manage: Enterprise never
+shows the button, and a Team plan billed by invoice answers that it has none. Change or cancel such a plan through
 [sales@objectos.ai](mailto:sales@objectos.ai).
 
-## Change AI seats
+## Change seats
 
-The console cannot change the number of AI seats yet, and the customer portal
-changes neither the seat count nor the plan. To add or remove AI seats, an
-owner or admin writes to [sales@objectos.ai](mailto:sales@objectos.ai) with the
-organization and the number of seats it should have, and we change it on your
-subscription. Once it changes, the AI allowance and the seat assignment cap both follow the
-new count.
+An owner or admin changes the number of seats on a Team subscription bought
+online from an environment's **Settings → Plan and billing**, with
+**Change AI seats** (on Cloud every seat has AI). Enter the new total:
+
+- adding seats is charged now for the rest of the billing period, and removing
+  seats credits the unused part to your next bill;
+- the total cannot go below **3**, or below the members, pending invitations
+  and AI service accounts the organization already holds.
+
+The new count shows once Paddle confirms it, usually within a minute, and the
+AI allowance and the member cap follow it. The customer portal changes neither
+the seat count nor the plan. A plan billed by invoice changes its seats
+through [sales@objectos.ai](mailto:sales@objectos.ai).
 
 ## Payment, invoices and refunds
 
@@ -135,10 +160,15 @@ Dropping to a lower plan never deletes data:
 
 ## Enterprise
 
-ObjectOS Cloud has no Enterprise plan, and no Business plan. **ObjectOS
-Enterprise** is always a private deployment on your own infrastructure, sold
-by contract rather than from **Billing**. What it covers is on
+**ObjectOS Enterprise** is sold as a private deployment on your own
+infrastructure, by contract rather than from **Billing**. What it covers is on
 [License & Pricing](/docs/editions/license).
+
+On ObjectOS Cloud, Enterprise is **by invitation only**: we open it for an
+organization on an invoice with an end date, mainly for evaluations and pilots.
+There is no self-serve purchase and no public price;
+[contact sales](mailto:sales@objectos.ai). An organization on the older hosted
+Enterprise plan keeps it.
 
 ## Next
 

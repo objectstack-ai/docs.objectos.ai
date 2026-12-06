@@ -13,10 +13,10 @@ as a read (or write) **scope**.
 
 > **Where it is available.** On a self-managed ObjectOS Enterprise
 > deployment, under a license that includes the `hierarchySecurity` feature.
-> On ObjectOS Cloud, for a free, non-production
-> [Developer Edition](/docs/editions/compare#developer-edition) organization,
-> and for an organization still on the legacy Enterprise plan, which is no
-> longer sold: ObjectOS Cloud has no Enterprise plan.
+> On ObjectOS Cloud, for an organization on Enterprise, which ObjectOS Cloud
+> opens by invitation only, and for a developer organization that already
+> exists (the [Developer Edition](/docs/editions/compare#developer-edition) is
+> retired).
 > Everywhere else the three scopes on this page grant nothing beyond the
 > owner's own records — they never fail *open*. See [Requirements](#requirements).
 
@@ -140,10 +140,11 @@ business-unit tree within one organization.
 - **Self-managed ObjectOS Enterprise:** a license whose features include
   `hierarchySecurity` (the default Enterprise feature set does). Without it,
   the scopes behave as `own`.
-- **ObjectOS Cloud:** a [Developer Edition](/docs/editions/compare#developer-edition)
-  organization, or the legacy Enterprise plan, which is no longer sold —
-  ObjectOS Cloud has no Enterprise plan, and ObjectOS Enterprise is a private
-  deployment (above). On Free and Team the scopes
+- **ObjectOS Cloud:** an organization on Enterprise, which ObjectOS Cloud opens
+  by invitation only ([Plans and Seats](/docs/cloud/plans-and-seats#enterprise)),
+  or an existing developer organization (the
+  [Developer Edition](/docs/editions/compare#developer-edition) is retired).
+  On Free and Team the scopes
   behave as `own`, and an environment refuses to publish metadata that uses
   them.
 - **ObjectOS Community:** not available; the scopes behave as `own`.
