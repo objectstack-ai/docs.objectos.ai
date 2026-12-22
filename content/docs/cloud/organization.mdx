@@ -1,7 +1,7 @@
 ---
 title: Organization and Members
 seoTitle: "ObjectOS Cloud Organization: Slug, Members, Invitations and Roles"
-description: Your ObjectOS Cloud organization — its slug, the cloud console, adding employees in the environment and inviting organization-level people, the membership roles, and why sign-in lives in the cloud rather than in an environment.
+description: Your ObjectOS Cloud organization — its slug, the cloud console, adding employees in the environment and inviting admins, the membership roles, and why sign-in lives in the cloud rather than in an environment.
 editions: [cloud]
 ---
 
@@ -46,8 +46,8 @@ days so nobody else can take it in the meantime
 
 ## Members and invitations
 
-Open **Members** in the sidebar. The page has two tabs: the members, with
-their roles, and the invitations still pending.
+Open **Members** in the sidebar. It lists the members, with their roles.
+Owners and admins also see the invitations still pending there.
 
 Everyone in the organization is a member with their own ObjectOS Cloud
 account. There are two ways in, and which one you use depends on who the
@@ -59,16 +59,24 @@ organization's apps are added by an administrator of the environment, in its
 below. The **Members** page has an **Add employees** button that opens that
 page in the production environment.
 
-**Organization-level people are invited here.** Choose **Invite members**,
-enter an email address and pick a role, for the people who manage the
-organization or who do not work in the environment: admins, and members such
-as billing staff or partners. They receive an invitation, and once they accept
-it they are members of the organization. If the environment is not ready,
-cannot be opened, or has no administrator who can sign in, you can also invite
-an ordinary member here.
+**Admins are invited here.** Choose **Invite members**, enter an email address
+and pick a role. They join the organization with that role once they accept
+the invitation. There are two roles to pick from:
+
+- **Admin** — manages members, billing and settings, and is also a full
+  administrator of the environment, who can see and change all of its data.
+  There is no separate billing role.
+- **Member** — can sign in to the environment; what they can do there is
+  assigned by an administrator of the environment.
+
+Invite an ordinary member here only when the environment cannot be used to add
+them: it is not ready, cannot be opened, or has no administrator who can sign
+in.
 
 From the lists, whoever manages the organization can **change a member's
-role**, **remove a member**, and **resend** or **revoke** a pending invitation.
+role** between admin and member, **remove a member**, and **resend** or
+**revoke** a pending invitation. The owner's role changes only when they
+[transfer ownership](#roles).
 
 ### Adding people on ObjectOS Cloud
 
@@ -115,7 +123,8 @@ positions, permission sets, managers.
   had not accepted their invitation yet, the invitation is withdrawn.
 - **Reactivating** them sends the invitation again.
 - An organization **owner** or **admin** cannot be deactivated from the
-  environment. Change their role or remove them on the **Members** page first.
+  environment. Change an admin's role or remove them on the **Members** page
+  first. The owner [transfers ownership](#roles) before that.
 
 ## Roles
 
@@ -125,9 +134,14 @@ comes from that environment's [permission sets and positions](/docs/configure/pe
 
 | Role | What it is for | Who can invite to it |
 |---|---|---|
-| **Owner** | Full control of the organization, its plan and its environment | An owner |
-| **Admin** | Manages the organization: members, environment, billing | An owner or admin |
-| **Member** | Uses the organization's environment and apps, or works with the organization without managing it (billing staff, partners) | An owner or admin; an environment administrator, by adding the person in **Setup → Users** |
+| **Owner** | Full control of the organization, its plan and its environment. An organization has one owner, the only person who can transfer ownership | Nobody: ownership is transferred, not invited |
+| **Admin** | Manages the organization: members, billing and settings. Also a full administrator of the environment | The owner or an admin |
+| **Member** | Uses the organization's environment and apps, with the access an environment administrator assigns | The owner or an admin; an environment administrator, by adding the person in **Setup → Users** |
+
+To **transfer ownership**, the owner opens an admin's menu on the **Members**
+page and chooses **Transfer ownership**. That admin becomes the owner, and the
+former owner becomes an admin. The owner cannot leave the organization or be
+removed from it without transferring ownership first.
 
 Owners and admins are the people this section means by "whoever manages the
 organization": they see the plan, the upgrade and the environment actions that
@@ -143,8 +157,9 @@ page.
 - **Promote** a member to admin, and they become an administrator of the
   environment.
 - **Demote** an admin to member, or **remove** them, and that administrator
-  standing ends. Removing someone and inviting them back as a member does not
-  bring it back.
+  standing ends. If you demote the environment's only administrator, they keep
+  it until another owner or admin signs in there. Removing someone and
+  inviting them back as a member does not bring it back.
 - An environment administrator can make another person an administrator of
   the environment. That person stays a plain member of the organization, and
   their standing in the environment is not touched by role changes on the
