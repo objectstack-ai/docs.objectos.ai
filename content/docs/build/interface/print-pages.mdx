@@ -1,0 +1,154 @@
+---
+title: Print Pages & PDF
+seoTitle: "Print Pages: Print Records and Download Them as PDF"
+description: Design a printable page for a record, print it from the browser, and let users download it as a PDF.
+editions: [community, cloud, enterprise]
+---
+
+A **print page** is a record page designed for paper: an invoice, a quote, a
+delivery note. There are two ways to use it:
+
+| | Print from the browser | Download a PDF |
+|---|---|---|
+| Setup | None beyond the page | A print service on the server |
+| User clicks | **Print**, then the browser's print dialog | One button that downloads the file |
+
+## Design the page
+
+Add `print` to a full record page:
+
+```ts
+import { definePage } from '@objectstack/spec/ui';
+
+export const InvoiceDocument = definePage({
+  name: 'invoice_document',
+  label: 'Invoice',
+  type: 'record',
+  object: 'invoice',
+  kind: 'full',
+  print: {
+    paperSize: 'A4',
+    orientation: 'portrait',
+    repeatHeader: true,
+    pageNumbers: true,
+  },
+  regions: [
+    {
+      name: 'header',
+      components: [{ type: 'element:text', properties: { content: 'ACME Ltd' } }],
+    },
+    { name: 'main', components: [{ type: 'record:details' }] },
+  ],
+});
+```
+
+This page does not set `isDefault`, so the invoice keeps its normal record
+page. An object can have several print pages.
+
+| Key | Effect |
+|---|---|
+| `paperSize` | `A4` (default), `A5`, `Letter` or `Legal` |
+| `orientation` | `portrait` (default) or `landscape` |
+| `margins` | Margin per side, in millimetres |
+| `pageNumbers` | Page number and total, bottom right |
+| `repeatHeader`, `repeatFooter` | Repeats that region on every sheet |
+| `repeatTableHeaders` | Repeats column headings on every sheet. On by default |
+| `avoidBreakInside` | Keeps each block on one sheet when it fits |
+
+Only blocks that print well are allowed. `os validate` names any that are not.
+
+> **Leave `avoidBreakInside` off when the page has a long table.** A table is
+> one block, so the setting moves the whole table to the next sheet and leaves
+> a gap on the first.
+
+## Print from the browser
+
+Open the print page for a record:
+
+```text
+/apps/APP/OBJECT/record/RECORD_ID/page/PAGE
+```
+
+Click **Print**. Only the page's own content is printed, without the menus
+around it. To get a file, choose "Save as PDF" in the browser's dialog.
+
+## Download a PDF
+
+The PDF is made on the server by the print service, which needs a Chromium
+browser. You add the service to the stack yourself.
+
+> **Changed in 19.0:** the PDF is downloaded and nothing is stored. Earlier
+> releases attached it to the record.
+
+### 1. Add the service
+
+```bash
+pnpm add @objectstack/service-print
+```
+
+Add this to the `plugins` list in `objectstack.config.ts`:
+
+```ts
+import { PrintServicePlugin } from '@objectstack/service-print';
+
+export const printService = new PrintServicePlugin();
+```
+
+### 2. Connect a browser
+
+Set the console address and **one** of the two browser settings:
+
+| Variable | Value |
+|---|---|
+| `OS_PRINT_CONSOLE_URL` | The console as that browser reaches it, such as `http://127.0.0.1:3000/_console` |
+| `OS_PRINT_CHROMIUM_PATH` | Path to Chromium on this server |
+| `OS_PRINT_BROWSER_ENDPOINT` | Address of a remote browser. Use `wss://` when it is on another host, because the user's session passes through it |
+
+The server checks the browser at startup and logs what to fix if it cannot use
+it.
+
+For Chinese, Japanese or Korean text, install a matching font where the browser
+runs, for example `fonts-noto-cjk`. Without it, those characters print as empty
+boxes.
+
+### 3. Add a button
+
+```ts
+import { defineAction } from '@objectstack/spec/ui';
+
+export const DownloadInvoicePdf = defineAction({
+  name: 'invoice_download_pdf',
+  label: 'Download PDF',
+  icon: 'file-text',
+  objectName: 'invoice',
+  type: 'api',
+  target: '/api/v1/print/records',
+  method: 'POST',
+  execution: 'perRecord',
+  recordIdParam: 'recordId',
+  bodyExtra: { app: 'sales', object: 'invoice', page: 'invoice_document' },
+  locations: ['record'],
+});
+```
+
+Set `app` to the app's name in the record's address, the part after `/apps/`.
+The file is named after the record.
+
+The page is rendered as the person who clicked, so it contains only what they
+may see. An administrator signed in as someone else cannot print.
+
+### If the download fails
+
+| Answer | Cause |
+|---|---|
+| `501` | The print service is not part of this deployment |
+| `503` | The service has no working browser. Check the startup log |
+| `400` | The page is not a record page of this object, or has no `print` |
+| `404` | The page or record does not exist, or the user cannot read the record |
+| `504` | The page took longer than 30 seconds to render |
+
+## Where to go next
+
+- [Pages](/docs/build/interface/pages) — page regions and blocks
+- [Actions](/docs/build/interface/actions) — buttons and where they appear
+- [Print pages](https://objectstack.ai/docs/ui/print-pages) — the full framework reference

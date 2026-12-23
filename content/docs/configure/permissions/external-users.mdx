@@ -1,0 +1,124 @@
+---
+title: External Users
+seoTitle: "External Users: Give Customers and Suppliers Portal Access"
+description: Let customers, suppliers and partners sign in and see only the records you grant them, without the access staff get.
+editions: [community, cloud, enterprise]
+---
+
+An **external user** is someone from outside, such as a customer, supplier or
+partner, who signs in to your organization. External users start with **no
+access to business data**. They see only what you grant.
+
+| | Member | External |
+|---|---|---|
+| Default permission sets for members | Yes | No |
+| Member directory | Visible | Only their own entry |
+| Objects shared with everyone (`public_read`, `public_read_write`) | Open, with object permission | Closed |
+| Business units | Can be placed in one | Never |
+| Business records | Through permissions and sharing | Only what they own or are explicitly granted |
+
+"External" is one of the organization's membership levels, next to Owner,
+Admin, Delegated Admin and Member. A person holds it alone: it cannot be
+combined with another level.
+
+## Invite an external user
+
+Invite them with the role `external`. You can give them a position in the same
+step:
+
+```bash
+curl -X POST https://your-host/api/v1/auth/organization/invite-member \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "buyer@customer.example",
+    "role": "external",
+    "positions": ["customer_portal"]
+  }'
+```
+
+Do not send a business unit. The invitation is refused if it has one.
+
+To change a current member to external, first remove them from their business
+units.
+
+## Give them access
+
+A person needs two things to see a record: permission on the **object**, and a
+reason to see that **row**.
+
+1. **Object permission.** Create a
+   [permission set](/docs/configure/permissions/permission-sets) with only what
+   external users need, and assign it directly or through an
+   organization-wide [position](/docs/configure/permissions/positions).
+2. **Rows.** Choose how each person's records are found:
+
+| Method | Good for |
+|---|---|
+| Records they own | Requests they submit themselves |
+| A share on one record | Exceptions |
+| A [sharing rule](/docs/configure/permissions/record-access) | Records that match a condition |
+| A row policy on the permission set | "Everything of their company" |
+
+### Example: customers see their company's orders
+
+Keep a list of which user belongs to which account, and let the policy read it.
+`membershipKeys` turns that list into a value the policy can use:
+
+```ts
+import { ObjectSchema } from '@objectstack/spec/data';
+import { definePermissionSet } from '@objectstack/spec';
+
+// One row per external user and the account they belong to
+export const AccountContact = ObjectSchema.create({
+  name: 'account_contact',
+  label: 'Account Contact',
+  sharingModel: 'private',
+  fields: {
+    user: { type: 'user', required: true },
+    account: { type: 'lookup', reference: 'account', required: true },
+    active: { type: 'boolean', defaultValue: true },
+  },
+  membershipKeys: {
+    portal_account_ids: {
+      userField: 'user',
+      valueField: 'account',
+      filter: 'active == true',
+    },
+  },
+});
+
+export const CustomerPortal = definePermissionSet({
+  name: 'customer_portal',
+  label: 'Customer Portal',
+  objects: { order: { allowRead: true } },
+  rowLevelSecurity: [
+    {
+      name: 'portal_orders',
+      object: 'order',
+      operation: 'select',
+      using: 'account in current_user.portal_account_ids',
+    },
+  ],
+});
+```
+
+Clear `active` on a contact's row and they stop seeing the account's orders.
+
+> **Protect the list.** Anyone who can add rows to `account_contact` can give a
+> person access to an account. Let only administrators write to it.
+
+Each person can belong to at most 1,000 accounts this way. Above that, the
+policy matches nothing.
+
+## Check the result
+
+Before you send invitations, sign in as a test external user, or ask the
+explain panel in Studio's **Access** section why that user can or cannot see a
+record. See [Diagnose & audit](/docs/configure/permissions#diagnose--audit).
+
+## Where to go next
+
+- [Record access](/docs/configure/permissions/record-access) — sharing rules and record shares
+- [Users & Organization](/docs/configure/users) — invitations and membership levels
+- [Row-level security](https://objectstack.ai/docs/permissions/rls) — the full policy reference

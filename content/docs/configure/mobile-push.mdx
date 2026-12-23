@@ -1,0 +1,137 @@
+---
+title: Mobile Push
+seoTitle: "Mobile Push: Send Notifications to iOS and Android"
+description: Send ObjectOS notifications to phones through Apple and Google, from your own mobile app or through the hosted relay.
+editions: [community, enterprise]
+---
+
+ObjectOS can send notifications to phones as push messages, alongside the
+in-app inbox and email. Push is off until you turn it on.
+
+> **The ObjectOS mobile app is not published yet.** As of ObjectStack 19.0,
+> push reaches phones that run **your own** app, built and signed by you and
+> connected through the direct transport. The hosted relay is meant for the
+> published ObjectOS app.
+
+## Choose a transport
+
+| | Direct | Relay |
+|---|---|---|
+| For | Your own signed app | The ObjectOS app |
+| Credentials | Your Apple key and Firebase project | None. Uses your [Cloud connection](/docs/cloud/cloud-connection) |
+| Message text | Goes to Apple or Google with the push | Stays on your server. The phone shows "You have a new notification" |
+| Without internet access to ObjectOS Cloud | Works, if the server can reach Apple and Google | Not available |
+
+The relay is the default when you set no transport.
+
+## Turn on direct push
+
+You need an Apple Developer signing key (`.p8`) for iOS, a Firebase service
+account for Android, or both.
+
+**1. Configure the stack.** Leave out the block for a platform you don't use.
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+  push: {
+    transport: 'direct',
+    apns: {
+      teamId: 'ABCDE12345',
+      keyId: 'KEY1234567',
+      topic: 'com.example.app', // your app's bundle ID
+      environment: 'production', // 'sandbox' for development builds
+      credentialRef: 'APNS_SIGNING_KEY',
+    },
+    fcm: {
+      projectId: 'example-app',
+      credentialRef: 'FCM_SERVICE_ACCOUNT',
+    },
+  },
+});
+```
+
+Both parts are needed. A `push` block without `requires: ['push']` is ignored,
+and the server logs a warning.
+
+**2. Provide the secrets.** Each `credentialRef` is the **name** of an
+environment variable, never the secret itself. Set `APNS_SIGNING_KEY` to the
+contents of the `.p8` file and `FCM_SERVICE_ACCOUNT` to the service account
+JSON. A key pasted into the configuration is refused.
+
+**3. Register devices.** After sign-in, your app sends its push token to the
+server:
+
+```bash
+curl -X POST https://your-host/api/v1/notifications/devices \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "token": "DEVICE_PUSH_TOKEN", "platform": "ios", "vendor": "apns" }'
+```
+
+To stop pushing to a device, for example at sign-out, call
+`DELETE /api/v1/notifications/devices/{deviceId}`.
+
+## Use the relay
+
+Require push and leave out the `push` block:
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+});
+```
+
+Then connect the server to ObjectOS Cloud, as described in
+[Cloud connection](/docs/cloud/cloud-connection). Push starts working without a
+restart. Until then, notifications still reach the in-app inbox.
+
+A server with `OS_CLOUD_URL=off` cannot use the relay and does not start with
+this configuration. Use the direct transport, or remove `push`.
+
+## Send a push
+
+Add `push` to the channels of a `notify` step in a
+[flow](/docs/build/automation/flows):
+
+```ts
+// One flow node
+{
+  id: 'tell_owner',
+  type: 'notify',
+  label: 'Tell the owner',
+  config: {
+    topic: 'crm_case.assigned',
+    recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+    channels: ['inbox', 'push'],
+    title: 'New case: {{ record.subject }}',
+    message: 'A case was assigned to you.',
+    actionUrl: '/crm_case/{{ record.id }}',
+  },
+}
+```
+
+Keep `inbox` in the list. A person with no registered device then still gets
+the message.
+
+## If a push does not arrive
+
+Look for the delivery in **Setup → Notifications → Delivery Log**.
+
+| What you see | Likely cause |
+|---|---|
+| `transport_not_configured` | Push is not set up, or the relay is waiting for the Cloud connection |
+| `invalid_recipient` | The person has no active device. A device whose token expired is switched off automatically |
+| `credential_unresolved` | The environment variable named in `credentialRef` is not set |
+
+A push that reaches at least one of a person's devices counts as delivered.
+
+## Where to go next
+
+- [Notifications](/docs/configure/notifications) — how notifications are routed
+- [Flows](/docs/build/automation/flows) — send notifications from automation
+- [Push service](https://objectstack.ai/docs/kernel/runtime-services/push-service) — the full framework reference

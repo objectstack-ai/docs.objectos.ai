@@ -1,0 +1,208 @@
+---
+title: Queues & Assignment Rules
+seoTitle: "Queues and Assignment Rules: Route New Records to a Team"
+description: Send new cases, leads and requests to a team, let members claim them, or hand each one to the next available person.
+editions: [community, cloud, enterprise]
+---
+
+New records often arrive with no owner: a case from a public form, a lead from
+a system import. **Queues** and **assignment rules** decide who gets them,
+without custom code.
+
+- A **queue** is a named group of people that records can wait in.
+- An **assignment rule** says which new records go to which queue or person.
+
+A rule can leave the record waiting until a member claims it, or pick a member
+right away.
+
+Both work on objects whose records belong to a person (`ownership: 'user'`).
+
+## Set them up in Setup
+
+Administrators manage their organization's own queues under
+**Setup → Routing & Approvals**:
+
+1. In **Queues**, create a queue. Its **API Name**, such as `after_sales`, is
+   what rules refer to.
+2. In **Queue Members**, add who belongs to it: users, teams, positions or
+   business units.
+3. In **Assignment Rules**, create a rule. Choose the object, an optional
+   condition, the queue or user to assign to and, for a queue, how to pick a
+   member.
+
+These pages need the `manage_platform_settings` permission.
+
+## Define them in a package
+
+To ship queues and rules with an app, declare them in the stack:
+
+```ts
+import { defineStack } from '@objectstack/spec';
+import { defineQueue } from '@objectstack/spec/security';
+import { defineAssignmentRule } from '@objectstack/spec/automation';
+
+export default defineStack({
+  // …objects and positions
+  queues: [
+    defineQueue({
+      name: 'support_intake',
+      label: 'Support Intake',
+      members: [{ type: 'position', value: 'service_agent' }],
+    }),
+    defineQueue({
+      name: 'escalations',
+      label: 'Escalations',
+      members: [{ type: 'position', value: 'support_lead' }],
+    }),
+  ],
+  assignmentRules: [
+    defineAssignmentRule({
+      name: 'case_intake',
+      object: 'crm_case',
+      entries: [
+        {
+          // Urgent cases wait in the queue until someone claims them.
+          name: 'urgent_to_escalations',
+          criteria: 'record.priority == "urgent"',
+          assignTo: { type: 'queue', value: 'escalations' },
+        },
+        {
+          // Everything else goes to the least busy agent.
+          name: 'everyone_else',
+          assignTo: { type: 'queue', value: 'support_intake' },
+          strategy: 'least_loaded',
+          load: 'record.status != "resolved" && record.status != "closed"',
+        },
+      ],
+    }),
+  ],
+});
+```
+
+Members of a queue declared in a package can only be positions, because a
+package cannot know an organization's users or teams.
+
+## How a rule chooses
+
+Entries are checked in order, and the first match wins. An entry with no
+`criteria` matches every record.
+
+| `strategy` | Result |
+|---|---|
+| Left out | The record waits in the queue with no owner |
+| `round_robin` | Members take turns |
+| `least_loaded` | The member with the fewest open records gets it |
+
+`least_loaded` needs `load`, a condition that says which records count as open
+work. ObjectOS does not guess it, because "open" differs for every object.
+
+An organization's own rules from Setup are checked before the rules in
+packages, lowest **Order** first.
+
+Rules have clear limits:
+
+- They run once, when a record is **created**. Updates never trigger them.
+- They skip a record that already has an owner. A record someone creates in the
+  Console, or imports themselves, belongs to that person.
+- They never block a create. If nobody can be chosen, the record waits in the
+  queue or stays without an owner.
+
+## Claim a waiting record
+
+In a list, turn on **In a queue** to see the records waiting for you. The
+toggle appears on objects that use queues. Open a record and click **Claim**
+to become its owner.
+
+If several people claim the same record, only one gets it. The others see that
+someone else claimed it first.
+
+While a record waits, members of its queue can find and edit it if their
+permissions on the object allow reading and editing. Once it is claimed, that
+access ends for the other members, unless something else grants it. Queue
+membership never allows deleting.
+
+An owner can return a record to its queue by clearing the owner. Moving a
+record to a **different** queue needs the transfer permission (`allowTransfer`).
+
+### Claim through the API
+
+A claim is an ordinary update that sets the owner to yourself:
+
+```bash
+curl -X PATCH https://your-host/api/v1/data/crm_case/CASE_ID \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "owner_id": "YOUR_USER_ID" }'
+```
+
+If someone was faster, the answer can be `409`, `404` or `403`, depending on
+timing. Treat all three as "no longer available" and reload the list.
+
+## Tell people about new work
+
+Assignment rules do not send notifications. To tell the new owner, add a
+[flow](/docs/build/automation/flows) that runs after the record is created:
+
+```ts
+import { defineFlow } from '@objectstack/spec';
+
+export const TellCaseOwner = defineFlow({
+  name: 'crm_case_tell_owner',
+  label: 'Tell the owner of a new case',
+  type: 'autolaunched',
+  status: 'active',
+  nodes: [
+    {
+      id: 'start',
+      type: 'start',
+      label: 'On create',
+      config: {
+        objectName: 'crm_case',
+        triggerType: 'record-after-create',
+        // Someone owns it, and it is not the person who filed it.
+        condition: '!isBlank(record.owner_id) && record.owner_id != record.created_by',
+      },
+    },
+    {
+      id: 'tell_owner',
+      type: 'notify',
+      label: 'Tell the owner',
+      config: {
+        topic: 'crm_case.assigned',
+        recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+        channels: ['inbox'],
+        title: 'New case: {{ record.subject }}',
+        message: 'A case was assigned to you: "{{ record.subject }}".',
+        actionUrl: '/crm_case/{{ record.id }}',
+      },
+    },
+    { id: 'end', type: 'end', label: 'End' },
+  ],
+  edges: [
+    { id: 'e1', source: 'start', target: 'tell_owner' },
+    { id: 'e2', source: 'tell_owner', target: 'end' },
+  ],
+});
+```
+
+Add the flow to the stack's `flows`, and declare
+`requires: ['automation', 'triggers']` so that record changes start it.
+
+A waiting record has no owner, so this flow tells nobody about it. To announce
+waiting records, notify the team that staffs the queue. A queue itself cannot
+be a notification recipient.
+
+## Use a queue elsewhere
+
+The same queue name also works as:
+
+- an **approver** in an [approval](/docs/build/automation/approvals):
+  `{ type: 'queue', value: 'support_intake' }`
+- a **recipient** of a [sharing rule](/docs/configure/permissions/record-access),
+  which shares the matching records with the queue's members
+
+## Where to go next
+
+- [Flows](/docs/build/automation/flows) — notifications and follow-up steps
+- [Positions](/docs/configure/permissions/positions) — who holds the positions a queue names
+- [Queues and assignment rules](https://objectstack.ai/docs/automation/queues-and-assignment-rules) — the full framework reference
