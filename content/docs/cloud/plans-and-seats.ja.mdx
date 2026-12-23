@@ -1,0 +1,107 @@
+---
+title: プランとシート
+seoTitle: "ObjectOS Cloud のプラン：Free、Team、Business とシート"
+description: ObjectOS Cloud のプラン（3 ユーザーまでの Free、3 シートからのユーザー単位の Team、近日提供予定の Business）、すべてのメンバーがシートを持つ理由、アップグレード、解約、シート数の変更の方法、請求元、そしてプランに含まれないものをコンソールのどこで確認できるか。
+editions: [cloud]
+translation:
+  source_sha: d7200ab592337172e418adcc33e7f1d98095f3aa26b0153d25bfc65a917670cc
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS Cloud で現在使えるプランは **Free** と **Team** の 2 つで、3 つ目の **Business** は近日提供予定です。プランは**組織**に属し、その環境に適用されます。ObjectOS Cloud の料金は**ユーザー単位**です。組織のすべてのメンバーがシートを 1 つ持ち、どのシートでも、データについて AI に質問し、AI にデータを操作させることができます。無料の閲覧者シートはありません。レコードやオブジェクトの数に上限を設けるプランはありません。
+
+| | **Free** | **Team** | **Business**：近日提供予定 | **Enterprise**：招待制 |
+|---|---|---|---|---|
+| 料金 | $0 | ユーザーあたり月額 $24、または年払いでユーザーあたり月額 $20 | 計画：ユーザーあたり月額 $48、または年払いで $40。まだ販売していません | 営業にお問い合わせください |
+| [メンバー](#every-member-holds-a-seat) | 3 人まで | 3 シートから。メンバーは購入したシートの数まで | 3 シートから | 契約による |
+| [環境](/docs/cloud/environments) | 1 | 1 | 1 | 1 |
+| [AI 利用枠](/docs/cloud/ai-credits-and-limits) | 組織全体で週に約 30 回の質問 | ユーザーあたり週に約 100 回の質問と [AI クレジットパック](/docs/cloud/ai-credits-and-limits#buy-ai-credits) | 計画：Team の 2 倍 | 契約による |
+| [環境ごとのストレージ](/docs/cloud/storage-and-limits) | 1 GB | 20 GB | 計画：100 GB | 上限なし |
+| [AI エージェントのアクセス（MCP）](/docs/configure/mcp#on-objectos-cloud) | 1 分あたり 20 リクエスト、1 日 1,000 | 1 分あたり 120 リクエスト、1 日の上限なし | Team と同じ | 1 分あたり 120 リクエスト、1 日の上限なし |
+| アプリ内 AI アシスタントでのアプリ構築 | — | 管理者。アシスタントがドラフトを保存し、人が公開します | Team と同じ | 管理者。Team と同様 |
+| ブランド付きのプラットフォームのサブドメイン | ✓ | ✓ | ✓ | ✓ |
+| [承認ワークフロー](/docs/build/automation/approvals) | ✓ | ✓ | ✓ | ✓ |
+| [スケジュールと相対時間のフロー](/docs/build/automation/flows) | — | ✓ | ✓ | ✓ |
+| [レコードレベルおよびフィールドレベルのセキュリティ](/docs/configure/permissions) | ✓ | ✓ | ✓ | ✓ |
+| サインイン | ObjectOS Cloud のサインイン | ObjectOS Cloud のサインイン | 計画：自社のアイデンティティプロバイダーによるシングルサインオン | ObjectOS Cloud のサインイン。契約により、自社のアイデンティティプロバイダーによるシングルサインオン |
+| サポート | コミュニティ | 標準 | 計画：優先 | 優先 |
+
+**Business** は開発中です。料金を比較できるように掲載しており、機能が完成した時点で、そのときに決まる料金で販売を開始します。それまでは、コンソールのどこでも販売しません。**Billing** では **Coming soon** と表示され、そのボタンで、提供開始時に知らせるよう私たちに依頼できます。
+
+ObjectOS Cloud 上の **Enterprise** は、私たちが招待によってのみ、終了日のある請求書払いで開設します。主に評価とパイロットのためのものです。販売している ObjectOS Enterprise は、自社のインフラストラクチャ上のプライベートデプロイです（[Enterprise](#enterprise)）。
+
+ObjectOS Cloud は[パブリックプレビュー](/docs/editions/public-preview)中です。料金はプレビュー期間の料金であり、変更があれば事前に告知されます。
+
+## すべてのメンバーがシートを持つ [#every-member-holds-a-seat]
+
+ObjectOS Cloud では、組織のすべてのメンバーがシートを 1 つ持ち、すべてのシートにアプリ内 AI が付きます。データについて AI に質問し、AI にデータを操作させることです。人、保留中の招待、[AI サービスアカウント](/docs/configure/mcp)はすべて数えられます。[MCP](/docs/configure/mcp) 経由で自分の AI クライアントを接続する開発者もメンバーとしてサインインするので、シートを 1 つ持ちます。
+
+- **Free** のメンバーは最大 **3** 人です。4 人目の招待またはメンバーシップは `ORGANIZATION_MEMBER_LIMIT_REACHED` で拒否され、メッセージは Team へのアップグレードを案内します。Free の環境では AI サービスアカウントを登録できません。
+- **Team** は **3 シート**からで、組織が持てるメンバーは購入したシートの数までです。それを超える次の招待、メンバーシップ、AI サービスアカウントは `ORGANIZATION_MEMBER_LIMIT_REACHED` で拒否され、メッセージはシートの追加を案内します（[シートを変更する](#change-seats)）。
+
+現在のプランで許される数より多くのメンバーをすでに持っていた組織は、そのメンバーを保持します。拒否されるのは新しい招待とメンバーシップだけです。
+
+購入するシートの数は組織の設定で、チェックアウト時に選び、[後から変更できます](#change-seats)。それによって、シートごとに計算される組織の **AI 利用枠**の大きさも決まります（[AI クレジットと上限](/docs/cloud/ai-credits-and-limits)）。
+
+## アップグレード [#upgrade]
+
+アップグレードは、オーナーまたは管理者が環境のページ（そのヘッダー、または **General → Plan and billing**「一般 → プランと請求」）から行います。
+
+1. **Upgrade Plan** を選びます。ダイアログで、プラン（Team）、請求の周期（月払い、またはユーザーあたり月額 $20 の年払い）、シートの数（3 以上）を尋ねられます。3 未満は拒否されます。
+2. 新しいタブで安全なチェックアウトが開きます。請求先は 1 つの環境ではなく、組織です。
+3. 支払いが完了すると組織のプランが変わり、その環境が再デプロイなしに新しいプランを取り込みます。
+
+Business はまだ購入できず、Enterprise へのセルフサービスのアップグレードもありません。ObjectOS Cloud 上の Enterprise は招待によって開設されます（[Enterprise](#enterprise)）。
+
+## サブスクリプションを管理する [#manage-your-subscription]
+
+オンラインのチェックアウトで購入した Team プランはサブスクリプションで、オーナーまたは管理者が環境の **General → Plan and billing** から管理します。**Current plan** の行にある **Manage subscription** を選ぶと、Paddle のカスタマーポータルが新しいタブで開きます。ポータルでは次のことができます。
+
+- サブスクリプションを**解約**する。更新が止まり、支払い済みの期間の終わりまでプランはそのまま使えます。その後、組織は Free に戻り、何も削除されません（[ダウングレード](#downgrading)）。
+- **支払い方法**を更新する。
+- **取引**を確認し、**請求書**をダウンロードする。
+
+サブスクリプションの期間中、**Home** の **Plan and usage** カードには、オーナーと管理者に向けて **Next charge:** とその日付が表示されます。解約後は **Cancels at period end:** と、プランが終了する日が表示されます。
+
+**Manage subscription** は Team プランで、オーナーと管理者に表示されます。請求書払いのプランには管理するオンラインのサブスクリプションがありません。Enterprise にはこのボタンが表示されず、請求書払いの Team プランではサブスクリプションがないという応答が返ります。こうしたプランの変更や解約は [sales@objectos.ai](mailto:sales@objectos.ai) にご連絡ください。
+
+## シートを変更する [#change-seats]
+
+オンラインで購入した Team のサブスクリプションでは、オーナーまたは管理者が環境の **General → Plan and billing** で、**Change seats**（シートを変更）を使ってシートの数を変更します（Cloud ではすべてのシートに AI が付きます）。新しい合計を入力します。
+
+- シートを追加すると、請求期間の残りの分がその場で請求されます。シートを減らすと、未使用の分が次回の請求に充当されます。
+- 合計を **3** 未満にすることも、組織がすでに持っているメンバー、保留中の招待、AI サービスアカウントの数より少なくすることもできません。
+
+新しい数は Paddle が確認すると表示され、通常は 1 分以内です。AI 利用枠とメンバー数の上限もそれに従います。カスタマーポータルでは、シート数もプランも変更できません。請求書払いのプランのシートの変更は [sales@objectos.ai](mailto:sales@objectos.ai) を通じて行います。
+
+## 支払い、請求書、返金 [#payment-invoices-and-refunds]
+
+コンソールでの購入（Team プランと [AI クレジットパック](/docs/cloud/ai-credits-and-limits#buy-ai-credits)）は、私たちの再販業者であり Merchant of Record である **Paddle.com** が販売します。Paddle がチェックアウトを運営し、売上税や VAT を計算し、領収書と請求書を発行します。そのため、カードの利用明細と領収書には ObjectOS ではなく **Paddle** と表示されます。請求書はカスタマーポータルにあります（[サブスクリプションを管理する](#manage-your-subscription)）。
+
+支払いが返金される条件と申請の方法は、www.objectos.ai の[返金・解約ポリシー](https://www.objectos.ai/en/refunds/)に記載されています。
+
+## プランに含まれないものを確認する [#see-what-your-plan-leaves-out]
+
+コンソールの 2 か所で、営業ページを挟まずに確認できます。
+
+- **Billing** はプランを並べて比較し、現在のプランに **Current plan** の印を付けます。表示されるのはオーナーと管理者だけです。
+- 環境の **Overview** タブには、折りたたまれた **Features that need a higher plan: N · View** の行があります。開くと、現在のプランに含まれない各機能が、それを含むプランとともに一覧されます。ロックされた機能がコンソールのほかの場所に現れる場合は、**Team plan and above** のような、そのプランの名前を示す短い印が付き、**Billing** へ移動できます。
+
+## ダウングレード [#downgrading]
+
+下位のプランに下げても、データが削除されることは決してありません。
+
+- 環境は動き続け、データも保持されます。アーカイブされた環境は、誰かが削除するまで残ります（[環境](/docs/cloud/environments#delete-the-environment)）。
+- Free のストレージの割り当てを超えた環境は、すべてのバイトを保持し、読み取りとエクスポートができる状態のまま、アップロードとインポートを受け付けなくなります（[ストレージと上限](/docs/cloud/storage-and-limits)）。
+
+## Enterprise [#enterprise]
+
+**ObjectOS Enterprise** は、自社のインフラストラクチャ上のプライベートデプロイとして、**Billing** からではなく契約で販売されます。カバーする内容は[ライセンスと料金](/docs/editions/license)にあります。
+
+ObjectOS Cloud では、Enterprise は**招待制のみ**です。主に評価とパイロットのために、終了日のある請求書払いで組織に開設します。セルフサービスでの購入も公開価格もありません。[営業にお問い合わせください](mailto:sales@objectos.ai)。以前のホスト型 Enterprise プランの組織は、そのプランを保持します。
+
+## 次へ [#next]
+
+- [エディションの比較](/docs/editions/compare)：Community と Enterprise と並べたプラン。
+- [AI クレジットと上限](/docs/cloud/ai-credits-and-limits)：AI 利用枠の仕組み。
