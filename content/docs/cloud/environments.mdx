@@ -1,7 +1,7 @@
 ---
 title: Environments
 seoTitle: "ObjectOS Cloud Environment: One Per Organization and Its Lifecycle"
-description: Every ObjectOS Cloud organization has exactly one environment, on every plan — its address, the environment page, and what suspend, archive, restore and delete each do to its data.
+description: Every ObjectOS Cloud organization has exactly one environment, on every plan — its address, the environment page, what suspending does to its data, and how it is deleted with its organization.
 editions: [cloud]
 ---
 
@@ -10,15 +10,15 @@ files, apps and address. Your organization's apps live in it, and your team
 signs in to it to use them.
 
 **Every organization has exactly one environment, on every plan.** It is the
-production environment: the first one you create when you set up the
-organization ([Start on ObjectOS Cloud](/docs/start/cloud)), and the only one.
+production environment, created together with the organization
+([Start on ObjectOS Cloud](/docs/start/cloud)), and the only one.
 One organization, one environment, many apps: you install and build as many
 apps as you need inside it.
 
 | | **The environment** |
 |---|---|
 | How many | Exactly one per organization, on every plan |
-| Address | Your organization's slug on the platform domain, or any other [platform subdomain](/docs/cloud/domains) you choose, free on every plan |
+| Address | On the platform domain, usually made from your organization's name, or any other [platform subdomain](/docs/cloud/domains) you choose, free on every plan |
 | Idle | Never archived for inactivity |
 | What it is for | The apps your team uses |
 
@@ -37,24 +37,32 @@ it](/docs/cloud/apps#deploy-from-the-cli) into your environment. See
 
 ## Create the environment
 
-On **Environments**, choose **Create Environment** and give it a name; the
+Creating your organization also creates its environment, with the same name; the
 platform assigns the address. The address can be changed later with **Change web
 address** ([Domains](/docs/cloud/domains)). A new environment starts in
 **Provisioning** and turns **Active** when its database is ready.
 
-To enter the environment, choose **Open**. It opens the environment's own
-console in a new tab, signed in as you.
+If the organization has no environment, because its setup did not finish,
+**Home** offers owners and admins **Create your system** or **Create again**.
+
+To enter the environment, choose **Open** on **Home**. It opens the
+environment's own console, signed in as you.
 
 ## The environment page
 
-Each environment has a page with two tabs.
+Owners and admins open the environment's page with **System** in the cloud
+console's sidebar. It has five tabs.
 
-- **Overview** — its address, status, plan and type, the apps installed in it,
-  and its access settings. A collapsed line, **Features that need a higher
-  plan**, counts what the current plan does not include and lists them when
-  opened.
-- **Settings** — every action, in five sections: **Apps**, **Plan and
-  billing**, **Name and domain**, **Access and sign-in** (including
+- **Overview** — its address, status and plan, what it uses of its storage and
+  AI allowance, and the latest activity. A collapsed line, **Features that need
+  a higher plan**, counts what the current plan does not include and lists them
+  when opened.
+- **Apps** — the apps installed in it.
+- **Web address and access** — its address, and the facts about access and
+  sign-in, to read.
+- **Activity** — who did what to the environment, and when.
+- **General** — the actions, in five sections: **Apps**, **Plan and billing**,
+  **Name and web address**, **Access and sign-in** (including
   [AI agent access](/docs/configure/mcp#on-objectos-cloud)) and **Lifecycle and
   danger zone**.
 
@@ -67,34 +75,31 @@ and admins.
 |---|---|---|
 | **Active** | Serving requests | — |
 | **Suspended** | All runtime traffic is blocked until you resume it | Kept |
-| **Archived** | Removed from active views; it no longer starts on a visit | Kept until someone deletes it |
 | **Failed** | Provisioning did not complete | None was created |
 
 **Suspend and Resume.** Suspending blocks every request to the environment,
 from people and from integrations alike. Nothing is deleted, and **Resume**
-brings it back as it was.
+brings it back as it was. An owner or admin does both on the **General** tab,
+under **Lifecycle and danger zone**.
 
-**Archive and Restore.** Archiving takes an environment out of use. **Restore**
-brings it back, with its data; it starts again on its next visit.
+### Delete the environment
 
-**Delete.** Deleting is a two-step act, so one click can never destroy data:
+The environment is deleted only together with its organization. Owners and
+admins cannot archive it or delete it on its own, and nothing deletes it for
+inactivity, on any plan.
 
-1. An environment that is not archived yet is **archived**, even if you asked
-   for permanent deletion.
-2. Deleting an **archived** environment with **Delete permanently if already
-   archived** checked destroys its database and all its files at once, with no
-   recovery.
+To delete both, the organization's owner opens **Organization settings** in the
+cloud console's sidebar, chooses **Danger zone**, and uses **Request
+cancellation** on the **Cancel organization** row. The dialog lists what has to
+be settled first, such as a subscription that would still renew, and asks for
+the organization's name.
 
-Deleting the production environment also asks you to check **Force-delete the
-production environment**. An environment whose provisioning failed holds no
-data and is deleted at once.
-
-### How long an archived environment is kept
-
-An archived environment is kept, with its database, files and domains, until
-someone deletes it. Nothing expires on a timer, on any plan: archiving is
-always your choice, and so is deleting. Only the explicit, permanent
-**Delete** above destroys the data.
+- **At once**, the environment is suspended and nobody can open it. Inviting
+  people, changing roles and adding seats are closed.
+- **For 7 days**, the owner can take the request back with **Withdraw request**
+  in the same place. An environment that the request suspended starts again.
+- **After that**, the platform deletes the environment and all its data for
+  good.
 
 ## Next
 
