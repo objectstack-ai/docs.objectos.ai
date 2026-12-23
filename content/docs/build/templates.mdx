@@ -46,9 +46,10 @@ pnpm install
 pnpm dev
 ```
 
-The scaffolder starts every project from its `blank` template. It no
-longer fetches the content templates by name: on ObjectStack 17.7,
-`--template todo` is refused as retired.
+The scaffolder asks which template to start from: `starter`, a small working
+app, or `blank`, an empty one. A run with no terminal, such as a script or CI,
+gets `starter`; name one with `--template blank`. It does not fetch the
+marketplace templates above by name.
 
 The project is a self-contained pnpm package — `*.object.ts`,
 `*.view.ts`, `*.flow.ts` files you can edit, lint, test, commit. When

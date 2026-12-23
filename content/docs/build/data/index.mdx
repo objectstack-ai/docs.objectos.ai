@@ -268,20 +268,18 @@ nothing and are simply deleted). Watch one cliff — a whitelist of
 *only* legacy values strips to `[]`, which closes the object's API
 rather than widening it.
 
-> **There is no soft delete — `enable.trash` was removed.**
-> Earlier docs pointed at `enable: { trash: true }` as the replacement
-> for the retired object-level `softDelete` prop. That was wrong in a way
-> worth stating plainly: `trash` never had a runtime consumer. Every
-> delete has always been a hard delete, so a default-true flag promising
-> a recycle bin was a false affordance — authors wrote `trash: false`
-> believing they were opting out of a soft delete that never ran. The key
-> (and its neighbour `enable.mru`) is now **rejected at parse time** with
-> guidance rather than ignored. Delete it from your source, or run
-> `os migrate meta --from 16` to rewrite it for you.
+> **Deleted records go to the recycle bin.** Deleting a record by its id
+> moves it, with the records the delete cascades to, into the recycle bin,
+> where it can be restored until its retention ends (30 days by default, or
+> `OS_RECYCLE_BIN_RETENTION_DAYS`). Administrators open it at **Setup → Audit
+> & Data → Recycle Bin**. Platform objects (`sys_*`) have no bin: their
+> deletes are permanent.
 >
-> For recoverability, use per-field `trackHistory` (an audit trail of what
-> changed) or a [`lifecycle`](#data-lifecycle-retention) policy. A real
-> recycle bin is not a shipped capability today.
+> The bin has no per-object switch. `enable.trash` and the object-level
+> `softDelete` were removed before it shipped and are **rejected at parse
+> time**, as is `enable.mru`: delete the keys. To limit how long records are
+> kept, declare a [`lifecycle`](#data-lifecycle-retention) policy; for an audit
+> trail of what changed, use per-field `trackHistory`.
 
 > **Also removed from the object surface:** `softDelete`, `versioning`,
 > `search` (use top-level `searchableFields`), `recordName` (use an
@@ -328,14 +326,14 @@ You don't have to declare these — they're always there:
 | Object | What |
 |---|---|
 | `sys_user` | User accounts |
-| `sys_org` | Organizations / tenants |
+| `sys_organization` | Organizations / tenants |
 | `sys_member` | Org membership |
-| `sys_position`, `sys_permission_set` | RBAC primitives |
+| `sys_user_position`, `sys_user_permission_set` | Who holds which position and permission set (their definitions are metadata, not rows) |
 | `sys_audit_log` | Audit trail (when audit capability loaded) |
 | `sys_file`, `sys_attachment` | File metadata (when storage loaded) |
 | `sys_comment`, `sys_activity` | Feed / chatter (when feed loaded) |
 | `sys_session`, `sys_api_key` | Auth artifacts |
-| `sys_webhook`, `sys_webhook_delivery` | Webhook subs (when enabled) |
+| `sys_webhook`, `sys_http_delivery` | Webhook subs (when enabled) |
 
 Reference them in `lookup` fields by name — e.g. `Field.lookup('sys_user', { label: 'Owner' })`.
 

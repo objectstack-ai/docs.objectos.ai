@@ -157,11 +157,11 @@ and the UI. See [Permission Sets](/docs/configure/permissions/permission-sets).
 
 ### How do I integrate Okta / Entra / Keycloak?
 
-OIDC. Configure the discovery URL + client id/secret in **Setup →
-Authentication** (or via env). Provider callback URL is
-`/api/v1/auth/oauth2/callback/<provider-id>`. See [Authentication](/docs/configure/authentication).
-An administrator can also connect the identity provider from the console,
-over OIDC or SAML 2.0, in **Setup → SSO Providers**: see
+An administrator connects the identity provider from the console, over OIDC or
+SAML 2.0, in **Setup → Login & Security → SSO Providers**. An OIDC provider
+can also be declared in the package or the deployment's configuration; its
+callback URL is then `/api/v1/auth/oauth2/callback/<provider-id>`. See
+[Authentication](/docs/configure/authentication),
 [SSO with Okta](/docs/configure/sso-okta) and
 [SSO with Microsoft Entra ID](/docs/configure/sso-entra-id).
 
@@ -198,8 +198,8 @@ GitHub for examples.
 
 ### Can I customize how ObjectOS looks?
 
-Branding (logo, accent color, default theme) is in **Setup →
-System Settings**. Deep UI customization means forking
+Branding (product name, logo, accent color) is in **Setup →
+Company Settings → Branding**. Deep UI customization means forking
 `@objectstack/client-react` or building your own front-end against the
 REST API.
 

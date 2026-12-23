@@ -1,101 +1,88 @@
 ---
 title: Forms
 seoTitle: "Forms: Create vs Edit, Sections, After Submit"
-description: Derive create and edit forms from one flat field set, group fields into sections without drift, and control what happens after submit.
+description: Lay out create and edit forms from one flat field set, group fields into sections without drift, and control what happens after submit.
 editions: [community, cloud, enterprise]
 ---
 
 **A form is a projection of your object's fields — not a second field
-list.** You declare fields once on the object; forms choose *which fields
-and where*. Data semantics (types, validation, defaults, field-level
-security) never live on the form, so forms can't drift into lying about
-the data.
+list.** You declare fields once on the object, and the create and edit forms
+are laid out from them. Data semantics (types, validation, defaults,
+field-level security) never live on a form, so forms can't drift into lying
+about the data.
 
-Form view *types* (`simple`, `tabbed`, `wizard`, `modal`, …) and the
-public-form REST contract are covered in
-[Views](/docs/build/interface/views). This page is about the layout
-questions: create vs edit, grouping, ordering.
+This page is about that layout — create vs edit, grouping, ordering — and
+about what a submitted form does next. Forms you write yourself, for a public
+link or an action, are declared as `form` items: see
+[Views → Forms](/docs/build/interface/views#forms).
 
 ## Create form ≠ edit form
 
 The new-record form should ask a handful of essentials; the edit form
-shows the full record in sections. **Don't author two forms.** The
-create-form subset is *derivable* from intent that already lives on each
-field:
+shows the full record in sections. **Don't author two forms.** Both come from
+the object, and what create leaves out is named by intent that already lives
+on each field:
 
 | Field signal | Effect on the create form |
 |:--|:--|
-| `required: true` | **Must** appear on create |
+| `required: true` | **Must** appear on create; `showOnCreate: false` beside it is refused |
+| `showOnCreate: false` | **Left out** of create; still on edit, the record page and lists |
 | `readonly` / formula / rollup / autonumber / system-stamped | **Never** on create — you can't set it |
-| `defaultValue` present | **Can be omitted** — it self-fills |
+| `defaultValue` present | Self-fills, so it is a good candidate for `showOnCreate: false` |
 | `hidden` | Off everywhere by default |
-| `group` | Which section the field belongs to |
+| `group` | Which section the field belongs to, once the object declares that group in `fieldGroups` |
 | *Declaration order* | **Is** the default display order — there is no `field.order` |
 
-So the sensible create form — *editable, required-or-core fields, in
-declaration order* — falls out of the object with zero authoring.
-Omission is correct: emit nothing extra and you still get a complete,
-correct form. The full edit form derives too, materializing each
-`field.group` into a section.
+### Leave a field out of create
 
-### Hand-shape the create form only when layout or flow diverges
-
-The escape hatch is a named form view bound to the create entry point.
-Author it as a **sparse override** — mostly a list of field names:
+Mark the fields a new record should not ask for:
 
 ```ts
-import { defineView } from '@objectstack/spec'
+import { ObjectSchema, Field } from '@objectstack/spec/data'
 
-const data = { provider: 'object' as const, object: 'showcase_contact' }
-
-export const ContactViews = defineView({
-  list: {
-    type: 'grid', data,
-    columns: [{ field: 'name' }, { field: 'email' }, { field: 'company' }, { field: 'stage' }],
-    // Bind the "+ Add record" entry point to the slim create form:
-    addRecord: { enabled: true, mode: 'form', formView: 'create' },
+export const Contact = ObjectSchema.create({
+  name: 'showcase_contact',
+  label: 'Contact',
+  fields: {
+    name:    Field.text({ label: 'Full name', required: true, group: 'contact' }),
+    email:   Field.email({ label: 'Email', required: true, group: 'contact' }),
+    company: Field.text({ label: 'Company', group: 'work' }),
+    // Edit-time only: the create form does not ask for it.
+    notes:   Field.text({ label: 'Notes', maxLength: 4000, group: 'notes', showOnCreate: false }),
   },
-
-  // Full edit form — grouped by field.group; bare strings inherit field defs.
-  form: {
-    type: 'simple', data,
-    sections: [
-      { name: 'contact', label: 'Contact', columns: 2, fields: ['name', 'email', 'phone'] },
-      { name: 'work',    label: 'Work',    columns: 2, fields: ['company', 'title'] },
-      { name: 'status',  label: 'Status',  columns: 2, fields: ['stage', 'lead_score'] },
-    ],
-  },
-
-  formViews: {
-    // Sparse create override: only the core fields, one section.
-    create: {
-      type: 'simple', data, title: 'New contact',
-      sections: [
-        { label: 'Who is this?', columns: 1, fields: ['name', 'email', 'phone', 'company'] },
-      ],
-    },
-  },
+  fieldGroups: [
+    { key: 'contact', label: 'Contact' },
+    { key: 'work',    label: 'Work' },
+    { key: 'notes',   label: 'Notes' },
+  ],
 })
 ```
 
-The binding is `addRecord.mode: 'form'` + `addRecord.formView: 'create'`.
-No `formViews.create` → the create entry derives a default. Present → it
-wins for create.
+New draws the Contact and Work sections; Edit draws all three. In Studio the
+field's **Show on create** switch writes the same key.
+
+New and Edit load no form of your own. There is no key that binds one to
+them: `addRecord.formView` and the `form` / `formViews` of a view container
+were removed, and a `form` item that nothing opens changes nothing on create
+or edit.
 
 | Your real need | Use |
 |:--|:--|
-| Create asks fewer fields (required + a few core) | **Pure derivation** — don't hand-write |
-| Create groups differently but is just a smaller subset | Usually still derivation |
-| Create is a wizard / multi-step, has create-only copy, conditional reveal | **Hand-write `formViews.create`** |
-
-> Rule of thumb: *different field subset* → derive. *Different layout or
-> flow* → override. Writing a full create form just to drop fields walks
-> straight into the two-artifact drift trap: add a required field, forget
-> the create form, get a runtime "missing required field" on create.
+| Create asks fewer fields | `showOnCreate: false` on the fields it should skip |
+| Sections differ from the declaration order | `fieldGroups`, with each group's own `fields` list |
+| A field or section appears only sometimes | `visibleWhen` on the field or the group |
+| A wizard, or an entry flow with its own copy | A [`form` item](/docs/build/interface/views#forms) opened by a `type: 'form'` action |
 
 Because the create fields are a subset of the edit fields *in the same
 order and groups*, "quick-create 4 fields → save → land on the full
-record" stays visually continuous. Derivation preserves that for free.
+record" stays visually continuous.
+
+### Dialog or page
+
+Where the form opens is a separate choice, made on the object with
+`editMode`: `'modal'` (the default) opens create and edit in a dialog over the
+current view, and `'page'` gives each its own bookmarkable page, which suits
+long forms.
 
 ## Field grouping and order
 
@@ -111,12 +98,16 @@ different lenses:
 
 There are **two** grouping concepts. Keep them distinct:
 
-**1. Semantic grouping — `field.group` (on the object).** A field's
-logical home. It travels with the model and seeds the *default*
-sectioning of auto-generated forms:
+**1. Semantic grouping — `fieldGroups` + `field.group` (on the object).** A
+field's logical home. It travels with the model and gives the create form, the
+edit form and the record page their sections:
 
 ```ts
-// Fields of an object; the object around them is omitted.
+// Keys of an object; its name and label are omitted.
+fieldGroups: [
+  { key: 'contact', label: 'Contact' },
+  { key: 'status',  label: 'Status' },
+],
 fields: {
   name:  Field.text({ label: 'Full name', group: 'contact' }),
   email: Field.email({ label: 'Email',    group: 'contact' }),
@@ -131,20 +122,28 @@ fields: {
 }
 ```
 
-**2. Layout grouping — form `sections` (on a view).** A specific form's
-explicit arrangement: which fields, which section, how many `columns`,
-collapsible. It inherits `field.group` as the default and overrides it
-per form when needed.
+`fieldGroups` is the half that creates the sections, in the order it lists
+them. A `group` that no entry declares creates none: the field is drawn with
+the ungrouped ones, and `os lint` reports it (`field-group-undeclared`). A group
+can also list its own `fields` to set their order, take one or two `columns`
+on the record page, and hide itself with `visibleWhen`.
+
+**2. Layout grouping — `sections` (on a `form` item).** The explicit
+arrangement of one form you wrote: which fields, which section, how many
+`columns`, collapsible. It applies to that form alone:
 
 ```ts
-// Keys of a view container; `data` and its other keys are omitted.
-form: {
+import { defineForm } from '@objectstack/spec'
+
+export const ContactIntakeForm = defineForm({
+  name: 'showcase_contact.intake',
+  object: 'showcase_contact',
   type: 'simple',
   sections: [
     { name: 'contact', label: 'Contact', columns: 2, fields: ['name', 'email', 'phone'] },
     { name: 'status',  label: 'Status',  columns: 2, fields: ['stage'] },
   ],
-}
+})
 ```
 
 **Order is the order you author in.** There is no `field.order` — field
@@ -158,11 +157,11 @@ and `sections` (and the fields inside them) are ordered lists.
 
 ## What happens after submit
 
-Add `submitBehavior` to a form view to control the post-submit
+Add `submitBehavior` to a `form` item to control the post-submit
 experience:
 
 ```ts
-// Keys of a form view; its other keys are omitted.
+// Keys of a form; its other keys are omitted.
 submitBehavior: {
   kind: 'thank-you',
   title: 'Thanks!',
@@ -172,10 +171,19 @@ submitBehavior: {
 
 | `kind` | Behavior |
 |:--|:--|
-| `thank-you` *(default)* | Replace the form with a confirmation panel (`title`, `message`) |
-| `redirect` | Navigate to `url` after `delayMs` (default 0) — great for marketing pages |
+| `thank-you` | Replace the form with a confirmation panel (`title`, `message`) |
+| `redirect` | Navigate to `url`, a path inside the app, after `delayMs` (default 0) |
 | `continue` | Reset the form for another response — kiosks, batch entry |
 | `next-record` | Advance to the next record in a queue (internal mode) |
+
+Leave it out and a public form shows the thank-you panel, while an internal
+form opens the record it just created.
+
+A `redirect` `url` must be a relative path starting with a single `/`. It may
+carry fields of the submitted record as `{{record.field_name}}`
+(`/records/{{record.id}}`). An absolute address such as
+`https://example.com/thanks` is refused, so a form cannot send its visitors to
+another site.
 
 Both public and internal forms also honor `?prefill_<field>=<value>` URL
 params — seed forms from email links or campaign pages. Prefill is a UX
@@ -183,17 +191,16 @@ shortcut, not a permissions bypass: values still go through validation
 and (for public forms) the server-side field whitelist.
 
 ```
-/console/f/contact-us?prefill_company=Acme&prefill_email=ada@example.com
-/console/forms/quick_create?prefill_lead_source=event_booth_2026
+/_console/f/contact-us?prefill_company=Acme&prefill_email=ada@example.com
+/_console/forms/lead.quick_create?prefill_lead_source=event_booth_2026
 ```
 
 ## Record detail is driven by roles, not a form binding
 
-There is no object-level key that pins a form view to the record-detail
+There is no object-level key that pins a form to the record-detail
 screen. Detail rendering derives from the object's cross-surface
 **semantic roles**: `nameField` (display name), `highlightFields` (the
-strip of most important fields), `stageField` (the lifecycle progress
-stepper), and `fieldGroups` + `Field.group` (sectioning shared by forms,
+strip of most important fields), `stageField` (the lifecycle stage), and `fieldGroups` + `Field.group` (sectioning shared by forms,
 modals, and detail pages). When a record page needs a bespoke layout
 beyond what the roles derive, assign the object a custom
 [Page](/docs/build/interface/pages).
@@ -204,8 +211,8 @@ beyond what the roles derive, assign the object a custom
   `contact_edit_form`). Guaranteed drift.
 - **Restating field type / validation / options on the form.** Data
   semantics live on the object only.
-- **Re-typing the grouping in every form.** Declare `field.group` once;
-  override only on real divergence.
+- **Writing a `form` item to shape create or edit.** Neither loads one; use
+  `fieldGroups` and `showOnCreate`.
 - **Adding structural nesting to the data model to satisfy a form.** The
   model stays flat; the form groups.
 
@@ -213,8 +220,8 @@ beyond what the roles derive, assign the object a custom
 
 | Page | Why |
 |:--|:--|
-| [Views](/docs/build/interface/views) | Form view types, public form sharing, the full view schema |
+| [Views](/docs/build/interface/views) | Declaring a `form` item, form types, public form sharing |
 | [Data model](/docs/build/data) | Where fields — and their intent — are declared |
-| [Actions](/docs/build/interface/actions) | `type: 'form'` actions that launch a form view |
+| [Actions](/docs/build/interface/actions) | `type: 'form'` actions that launch a form |
 | [Pages](/docs/build/interface/pages) | Custom record pages beyond derived layouts |
 | [Permissions](/docs/configure/permissions) | Field-level security forms respect |
