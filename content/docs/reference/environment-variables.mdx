@@ -36,9 +36,9 @@ the template shipped with your image wins.
 | Variable | Edition | Decides |
 |---|---|---|
 | `OS_EE_IMAGE` | Enterprise | Which image runs. Read by the bundled Compose stack, not by the runtime. Pin the **digest**, never a tag — see [Docker](/docs/deploy/docker). |
-| `OS_AUTH_SECRET` | Both | The base secret sessions are signed from. Unset, the sign-in endpoints are skipped and the server runs with no authentication. Must be **identical on every replica**. Rotating it invalidates every existing session. |
-| `OS_DATABASE_URL` | Both | The database the deployment runs on. Unset, the runtime writes a SQLite file under its home directory, which a container loses with its filesystem. In production, point this at your managed PostgreSQL — and on Enterprise, remove the bundled database service. |
-| `OS_SECRET_KEY` | Both | The key every stored secret is encrypted under: encrypted settings, `secret` fields, datasource credentials. Unset, the runtime mints one and keeps it on its own filesystem, which a container loses on restart. Set it to a 32-byte value (`openssl rand -hex 32`), keep it in your secret manager, and back it up with the database. On several replicas it is **required** and must be the *same* value on every one — see [Multi-node](#multi-node). |
+| `OS_AUTH_SECRET` | Both | The base secret sessions are signed from. Unset, the Community image refuses to start; `os start` outside it generates a secret and keeps it in its home directory, and a production `os serve` refuses to start. Must be **identical on every replica**. Rotating it invalidates every existing session. |
+| `OS_DATABASE_URL` | Both | The database the deployment runs on. Unset, the Community image refuses to start; outside it, the runtime writes a SQLite file under its home directory. In production, point this at your managed PostgreSQL — and on Enterprise, remove the bundled database service. |
+| `OS_SECRET_KEY` | Both | The key every stored secret is encrypted under: encrypted settings, `secret` fields, datasource credentials. Unset, the Community image refuses to start; outside it, the runtime mints one and keeps it on its own disk. Set it to a 32-byte value (`openssl rand -hex 32`), keep it in your secret manager, and back it up with the database. On several replicas it is **required** and must be the *same* value on every one — see [Multi-node](#multi-node). |
 | `OS_DB_USER`, `OS_DB_PASSWORD`, `OS_DB_NAME` | Enterprise | Provision the **bundled** database service in the shipped Compose stack. The credentials inside `OS_DATABASE_URL` must match them. Irrelevant once you use a managed database. |
 | `AI_GATEWAY_API_KEY` | Enterprise | The AI provider credential behind the "ask your data" agent. |
 
@@ -83,6 +83,7 @@ value is accepted; not deciding is not.
 | `OS_AUTH_MEMBERSHIP_POLICY` | Both | What a fresh sign-up joins. `auto` binds every new user to the deployment's default organization — right for a single-organization box, wrong where a membership *is* the tenant boundary. `invite-only` grants membership only by an explicit act: creating a workspace, accepting an invitation, an admin, or SSO provisioning. Also settable in **Setup → Authentication → Membership**; setting it here pins it and makes the Setup field read-only. |
 | `OS_AI_STUDIO_AGENTS` | Enterprise | Which in-product AI agents are mounted. `ask`, the assistant, is the only agent: the separate metadata-authoring `build` agent was removed, and a `build` entry is warned about at boot and ignored. Unset mounts `ask`. On a walled posture it must still be declared, and `ask` is the value. Building in the assistant is a different switch, `OS_AI_ADMIN_SKILL` ([Runtime services](#runtime-services)). |
 | `OS_PLATFORM_OWNER_EMAIL` | Both | Who the deployment's platform administrators are: one email address, or a comma-separated list. Under a walled posture it is the **only** source of platform-administrator standing — since ObjectStack 17.5 an `admin_full_access` grant no longer confers it there — and unset or blank, the runtime refuses to start. A listed account holds the standing only once its address is **verified**, so the deployment needs a way to verify it: an email transport, or a trusted federated sign-in. One unparseable entry voids the whole list. A change takes effect on restart. |
+| `OS_PLATFORM_OWNER_ORGANIZATION` | Both | The id or slug of the operators' own organization, under a walled posture. Findings about the whole deployment are then also shown there as notifications, not only in the log. Use an organization that holds operators only: its administrators can read the names of other organizations in them. |
 
 A single-organization deployment sees none of these checks. It may leave
 the last three unset: the first account to register becomes the platform
@@ -102,6 +103,8 @@ changes what is mandatory: a cluster driver, and the same `OS_SECRET_KEY` and
 | `OS_CLUSTER_DRIVER` | Enterprise | Turns on the shared coordinator. Unset means one replica on the built-in in-memory coordinator. |
 | `OS_REDIS_URL` | Enterprise | Where that coordinator lives. |
 | `OS_CLUSTER_REPLICAS` | Enterprise | How many application replicas the bundled stack starts. The runtime reads it too, as the topology you declared: above 1 without a multi-node license, the boot is refused. |
+| `OS_EXPECT_MULTI_NODE` | Enterprise | Set to `true` to declare several replicas when `OS_CLUSTER_REPLICAS` does not say so. Settings that would break across replicas then refuse the boot. |
+| `OS_STORAGE_LOCAL_ROOT_SHARED` | Enterprise | Set to `true` to declare that the local upload folder is one volume every replica mounts. Without it, several replicas with local file storage refuse to start. Nothing checks that the volume is really shared. |
 
 `OS_SECRET_KEY` **becomes required** once a cluster driver is set. With no
 cluster driver each replica mints and persists its own key; across replicas
@@ -150,6 +153,53 @@ the older URL — actually work.
 | `OS_MCP_STDIO_API_KEY` | Both | The API key that stdio transport is principal-bound to, resolved through the same authorization chain as HTTP MCP, so record- and field-level security still apply. Fails closed: with stdio enabled and no resolvable key, the transport does not start. |
 | `OS_AI_ADMIN_SKILL` | Enterprise | Whether administrators can build in the in-app assistant ([AI Builder](/docs/build/ai-builder)), a preview. Only `on`, `true`, `1` or `yes` turn it on; **unset is off**. While on, a person who holds `manage_metadata` can ask the assistant to build or change the app; the assistant saves drafts only, and a person publishes them in Studio. Metadata is scoped to the deployment, not to an organization, so leave it off on a database several organizations share. A change takes effect on restart. |
 
+## Limits and outbound requests
+
+| Variable | Edition | Default | Decides |
+|---|---|---:|---|
+| `OS_EGRESS_ALLOWED_TARGETS` | Both | — | Internal addresses that webhooks and flow HTTP steps may call. Since 18.6 they reach only public addresses unless listed here. Comma-separated host names, IP addresses, or CIDR blocks no wider than `/8`, with no scheme, port or wildcard. A wrong entry fails the boot. Link-local and cloud metadata addresses can never be allowed. See [Webhooks](/docs/configure/webhooks). |
+| `OS_HTTP_MAX_BODY_BYTES` | Both | 10 MiB | The largest request body the server accepts, in bytes (18.5). A larger one is answered `413 PAYLOAD_TOO_LARGE`. File uploads have their own limit, in the storage settings. |
+| `OS_RECYCLE_BIN_RETENTION_DAYS` | Both | `30` | How many days a deleted record can be restored (18.4). A positive whole number; anything else is refused. A change applies to later deletes. |
+| `OS_ORG_INVITATION_LIMIT` | Both | `100` | How many pending invitations one organization may hold (18.5). `off` removes the limit. |
+| `OS_EMAIL_APP_SEND_HOURLY_LIMIT` | Both | `200` | How many emails an organization's app code may send in an hour (18.4). |
+| `OS_KNOWLEDGE_POOL_MAX` | Both | `20` | Database connections each replica opens for the pgvector knowledge store, on top of its normal pool. |
+| `OS_KNOWLEDGE_STATEMENT_TIMEOUT_MS` | Both | `10000` | The longest one knowledge search may run, in milliseconds. |
+
+## Sign-in options
+
+| Variable | Edition | Decides |
+|---|---|---|
+| `OS_AUTH_DIRECT_SIGN_IN_ENABLED` | Both | Set to `true` to send people straight to your identity provider, without showing the sign-in page (18.5). |
+| `OS_AUTH_DIRECT_SIGN_IN_PROVIDER` | Both | Which provider to use. Needed only when several are configured. |
+| `OS_AUTH_DIRECT_SIGN_IN_LOCAL_PATH` | Both | `hidden` (default) keeps the password form at `/login?local=1`; `off` removes it. |
+| `OS_AUTH_DIRECT_SIGN_IN_AFTER_SIGN_OUT` | Both | After signing out, show the sign-in page (`hold`, the default) or the provider's own page (`identity-provider`). |
+| `OS_TURNSTILE_SITE_KEY`, `OS_TURNSTILE_SECRET_KEY` | Both | Set both to require a Cloudflare Turnstile check on email sign-up (18.3). |
+| `OS_TRUSTED_APP_SCHEMES` | Both | URL schemes of the mobile apps that may receive a sign-in, comma-separated, such as `ai.objectos.mobile` (18.4). Unset, none may. |
+| `OS_CORS_CREDENTIALS` | Both | Set to `false` to allow `OS_CORS_ORIGIN=*`. The other origins then call without cookies. |
+
+## Console and branding
+
+| Variable | Edition | Decides |
+|---|---|---|
+| `OS_PAGE_REACT_ENABLED` | Both | Set to `true` to run `kind: 'react'` pages. Off by default since 18.2: such a page shows a notice instead. |
+| `OS_CONSOLE_CSP_CONNECT_SRC` | Both | Other hosts the Console may load data from, separated by spaces, such as the tile server of your maps (18.2). |
+| `OS_CONSOLE_MAP_STYLE_URL` | Both | The default map style for map views. An `https:` address, and public to anyone who can reach the server (18.2). |
+| `OS_PRODUCT_NAME` | Both | The product name in the browser tab, the header and the sign-in pages. Default `ObjectOS`. |
+| `OS_APP_NAME` | Both | The name in emails and authenticator apps. Default `ObjectStack`. |
+| `OS_LOGO_URL`, `OS_FAVICON_URL`, `OS_BRAND_COLOR` | Both | Logo, browser-tab icon and brand color (hex). On a single-organization deployment, a logo or color set in Setup wins. |
+| `OS_PRODUCT_STAGE` | Both | The badge in the top bar: `preview` (the default), `beta`, or `ga` for none. |
+
+## Printing to PDF
+
+Print pages need a Chromium browser. Set `OS_PRINT_CONSOLE_URL` and **one** of
+the other two; setting both of those is refused. Added in 18.0.
+
+| Variable | Edition | Decides |
+|---|---|---|
+| `OS_PRINT_CONSOLE_URL` | Both | The Console address as that browser reaches it, `/_console` included. |
+| `OS_PRINT_CHROMIUM_PATH` | Both | The path of a Chromium on this server. |
+| `OS_PRINT_BROWSER_ENDPOINT` | Both | The WebSocket address of a browser elsewhere. Use `wss://` off this server, because the user's session travels over it. |
+
 ## Observability
 
 Export is opt-in. The exporter defaults to `noop`, so a deployment emits
@@ -178,7 +228,7 @@ violation is still logged, so the drift stays visible.
 | `OS_ALLOW_LAX_MEDIA_VALUES` | Both | A malformed `file` / `image` / `avatar` / `video` / `audio` value, where those values are checked strictly. |
 | `OS_ALLOW_LAX_VALUE_SHAPES` | Both | A malformed reference (`lookup`, `master_detail`, `user`, `tree`) or structured JSON value (`location`, `address`, …), where those values are checked strictly. |
 
-Media and value shapes are checked strictly on a database the 17.x runtime
+Media and value shapes are checked strictly on a database that 17.0 or later
 created. A database upgraded from an earlier major is checked strictly only
 once the matching migration has recorded its flag — see
 [CLI → Data migrations](/docs/reference/cli#data-migrations). Do
