@@ -1,0 +1,103 @@
+---
+title: 环境
+seoTitle: "ObjectOS Cloud 环境：每个组织一个，及其生命周期"
+description: 每个 ObjectOS Cloud 组织在每个套餐上都恰好有一个环境 —— 它的地址、环境页面、暂停会对数据做什么，以及它如何随组织一起删除。
+editions: [cloud]
+translation:
+  source_sha: 5fea6f0a9cc47eaca72235115ae09c43197a3170d0801b45699e49baa75a25da
+  guide_rev: 1
+  mode: auto
+---
+
+**环境**是一份正在运行的 ObjectOS 副本，拥有自己的数据库、文件、应用和
+地址。你的组织的应用存在于环境中，你的团队登录到环境来使用它们。
+
+**每个组织在每个套餐上都恰好有一个环境。** 它就是生产环境，与组织一同创建
+（[在 ObjectOS Cloud 上开始](/docs/start/cloud)），也是唯一一个。一个组织，一个环境，多个应用：你可以在其中安装和构建所需的任意多个
+应用。
+
+| | **环境** |
+|---|---|
+| 数量 | 每个组织恰好一个，所有套餐都是如此 |
+| 地址 | 位于平台域名下，通常由你的组织名称生成；也可以是你选择的任何其他[平台子域名](/docs/cloud/domains)，所有套餐都免费 |
+| 闲置 | 从不因不活跃而被归档 |
+| 用途 | 你的团队使用的应用 |
+
+无法创建第二个环境。各套餐的区别在于环境能容纳和允许什么（它的
+[存储](/docs/cloud/storage-and-limits)、它的
+[AI 额度](/docs/cloud/ai-credits-and-limits)），而不在于有多少个
+环境。
+
+## 开发复杂应用 [#developing-a-complex-app]
+
+如果一个应用需要的超出了 AI Builder 和控制台所能提供的，就在源码层面开发它，
+而不是在第二个环境中开发：用 `os dev` 在本地构建它并把它保存在 Git 中，然后
+[把它发布为包并安装](/docs/cloud/apps#deploy-from-the-cli)到你的环境中。完整
+流程见[应用](/docs/cloud/apps)。
+
+## 创建环境 [#create-the-environment]
+
+创建组织时，会同时创建它的环境，名称与组织相同；平台会分配地址。地址之后
+可以用 **Change web address**（修改网址）修改（[域名](/docs/cloud/domains)）。
+新环境从 **Provisioning**（开通中）状态开始，数据库就绪后变为
+**Active**（运行中）。
+
+如果组织因为开通没有完成而没有环境，**Home**（首页）会向所有者和管理员提供
+**Create your system**（创建你的系统）或 **Create again**（重新创建）。
+
+要进入环境，在 **Home** 上选择 **Open**（打开）。它会打开该环境自己的控制台，
+并以你的身份登录。
+
+## 环境页面 [#the-environment-page]
+
+所有者和管理员通过云控制台侧边栏中的 **System**（系统）打开环境的页面。它有
+五个标签页。
+
+- **Overview**（概览）—— 它的地址、状态和套餐，它用了多少存储和 AI 额度，
+  以及最近的操作。一行折叠的 **Features that need a higher plan**
+  （需要更高套餐的功能）统计当前套餐不包含的功能，展开后列出它们。
+- **Apps**（应用）—— 其中安装的应用。
+- **Web address and access**（网址与访问）—— 它的地址，以及有关访问和登录的
+  信息，仅供查看。
+- **Activity**（操作记录）—— 谁在什么时候对环境做了什么。
+- **General**（常规）—— 各项操作，分为五个部分：**Apps**（应用）、
+  **Plan and billing**（套餐与计费）、**Name and web address**（名称与网址）、
+  **Access and sign-in**（访问与登录，包括
+  [AI Agent 访问](/docs/configure/mcp#on-objectos-cloud)）和 **Lifecycle and
+  danger zone**（生命周期与危险操作）。
+
+会改变环境的操作提供给组织的所有者和管理员。
+
+## 生命周期 [#lifecycle]
+
+| 状态 | 含义 | 你的数据 |
+|---|---|---|
+| **Active**（运行中） | 正在处理请求 | — |
+| **Suspended**（已暂停） | 所有运行时流量都被阻止，直到你恢复它 | 保留 |
+| **Failed**（失败） | 开通未完成 | 从未创建 |
+
+**暂停与恢复运行。** 暂停会阻止对环境的每一个请求，无论来自人还是来自
+集成。不会删除任何东西，**Resume**（恢复）会让它恢复原样。所有者或管理员在
+**General** 标签页的 **Lifecycle and danger zone** 下进行这两项操作。
+
+### 删除环境 [#delete-the-environment]
+
+环境只会随它的组织一起删除。所有者和管理员不能单独归档或删除它；在任何套餐上，
+它也都不会因不活跃而被删除。
+
+要把两者一起删除，由组织的所有者在云控制台的侧边栏中打开
+**Organization settings**（组织设置），选择 **Danger zone**（危险操作），然后在
+**Cancel organization**（注销组织）一行使用 **Request cancellation**（申请注销）。
+对话框会列出需要先处理的事项，例如仍会续费的订阅，并要求输入组织的名称。
+
+- **立即生效**：环境被暂停，任何人都无法打开它。邀请人员、更改角色和增加席位
+  都会停用。
+- **7 天之内**：所有者可以在同一位置用 **Withdraw request**（撤回申请）撤回
+  申请。因申请而暂停的环境会重新运行。
+- **在那之后**：平台会永久删除环境及其全部数据。
+
+## 下一步 [#next]
+
+- [套餐与席位](/docs/cloud/plans-and-seats) —— 付费套餐增加了什么。
+- [存储与限制](/docs/cloud/storage-and-limits) —— 每个环境的存储额度。
+- [应用](/docs/cloud/apps) —— 在环境中安装、更新和发布应用。
