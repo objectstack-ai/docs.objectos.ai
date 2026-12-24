@@ -25,26 +25,28 @@ more than that person's own permissions.
 | Give the record to an auditor | The **AI Audit Log Export** permission set |
 
 The menu names are those of Enterprise 18.6.0. In a later release, search Setup
-for the page by name.
+for the page by name. **AI workforce** is for administrators of the
+organization. Open the trace and the report as a **platform administrator**: they
+read the AI audit log, which a member cannot read.
 
 ## AI workforce
 
 The page lists every AI in your active organization: what kind it is, whose it
 is, what it can reach and when it last acted. Only administrators of the
-organization can open it.
+organization can read it.
 
 | Kind | What one row is |
 |---|---|
 | **Built-in agent** | An agent of the product, such as `ask`. It acts as whichever member is chatting with it. |
 | **MCP client** | One application one member has allowed to connect. It acts as that member, within the scopes they granted. |
-| **Member credential over MCP** | A member's own API key or session used over MCP. This is one row per member; it does not say which key. |
+| **Member key or session over MCP** | A member's own API key or session used over MCP. This is one row per member; it does not say which key. |
 
 The page shows the first 50 AIs and says how many more there are. The API below
 returns all of them.
 
 ### Turn an AI off
 
-Write a reason, then choose **Turn off**. Its next call in this organization is
+Write a reason, then choose **Turn off** beside the AI. Its next call in this organization is
 refused, and stays refused until you choose **Turn back on**. Administrators of
 the organization see the reason; the AI and its user do not. Turning one AI off
 leaves the person's own access as it is.
@@ -61,7 +63,8 @@ account:read, opportunity:write
 `write` includes `read`. The AI then reaches only these objects, and still
 never more than its user can. **Remove limit** lifts it.
 
-Each of these changes is recorded in the AI audit log with who made it.
+Each of these changes is recorded in the AI audit log with who made it. The page
+does not refresh by itself: reopen it to see the change.
 
 ### The same over the API
 

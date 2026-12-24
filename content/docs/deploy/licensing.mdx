@@ -91,9 +91,11 @@ What each row means, and where it stops:
   of audit events to Splunk or Datadog. Nobody holds the permission set until
   an administrator assigns it, and every export is itself recorded. See
   [Audit Compliance](/docs/operate/audit-compliance).
-- **Access policy console.** Shows an administrator who a new IP allow-list or
-  a stricter multi-factor rule would lock out, before it is saved. The access
-  policy itself, and its enforcement, need no license. See
+- **Access policy console.** Shows an administrator which sign-ins the
+  organization's access policy refused or held, and who changed the policy. Who
+  a stricter policy would lock out is answered over the API; on 18.6.0 the
+  console does not show that answer. The access policy itself, and its
+  enforcement, need no license. See
   [Access Policy Console](/docs/configure/access-policy-console).
 - **Several nodes.** The license does not limit the node count unless your
   contract sets one. One node is the default and the topology we support;
