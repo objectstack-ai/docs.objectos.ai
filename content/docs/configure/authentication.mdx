@@ -30,7 +30,8 @@ support:
 ## Who may sign up (ObjectStack 17.3+)
 
 Self-registration is **closed by default**. Who may create their own
-account is one setting, **Setup → Authentication → Audience**:
+account is one setting, the **Audience** group of **Setup → Login & Security →
+Sign-in Methods**:
 
 | Audience | Who may sign up |
 |---|---|
@@ -66,7 +67,7 @@ a fresh install is exempt too.
 > to keep it.
 
 The audience is a different decision from the **membership policy**
-(**Setup → Authentication → Membership**, or `OS_AUTH_MEMBERSHIP_POLICY`
+(the **Membership** group of the same page, or `OS_AUTH_MEMBERSHIP_POLICY`
 — see
 [Environment Variables](/docs/reference/environment-variables#multi-organization-deployments)).
 The audience decides *whether* someone may become a user at all; the
@@ -186,7 +187,7 @@ configured authorization/token/userinfo endpoints.
 
 ## Setup → SSO Providers
 
-**Setup → Access Control → SSO Providers** is where a platform administrator
+**Setup → Login & Security → SSO Providers** is where a platform administrator
 connects the organization's own identity provider, over **OIDC** or **SAML
 2.0**, without touching configuration. It is a different route from the
 configuration-time providers above: its providers live in the database, are
@@ -221,8 +222,9 @@ identity provider. From the list, a platform administrator:
 - adjusts the provider later with **Edit OIDC Settings**, **Edit SAML
   Settings** (for example a new signing certificate), **Edit Attribute
   Mapping** and **Edit Groups Claim**;
-- maps the identity provider's groups to permission sets in **Setup → IdP
-  Group Mappings → Map SSO Group**.
+- maps the identity provider's groups to permission sets with **Map SSO
+  Group** on the **IdP Group Mappings** list. Setup's menu has no entry for that
+  list; open `/_console/apps/setup/sys_idp_group_mapping`.
 
 Step-by-step guides, with the exact values to paste on each side:
 

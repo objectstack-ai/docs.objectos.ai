@@ -1,6 +1,6 @@
 ---
 title: System Settings
-seoTitle: "System Settings: Branding, Feature Flags, Secrets"
+seoTitle: "System Settings: Branding, Resolution, Secrets"
 description: Configure tenant and user settings through manifests and a shared K/V store.
 editions: [community, cloud, enterprise]
 ---
@@ -50,36 +50,27 @@ Customer-facing settings usually include:
 | Area | Examples |
 |---|---|
 | Email | SMTP host, provider API key, from address, test email |
-| Branding | Product name, logo URL, accent color, default theme |
-| Feature flags | Tenant-level feature switches |
+| Branding | Product name, logo URL, accent color |
 | Storage | Local filesystem or object storage credentials |
 | AI providers | Model provider, API key, budget limits |
 | SSO | OIDC provider settings and test connection |
 
 ## Branding
 
-At **Setup → Configuration → Branding**. These settings control the workspace's
-display identity — its name, logo, and colours.
+At **Setup → Company Settings → Branding**. These settings control the name,
+logo and colour the console and the sign-in page show. A setting left empty
+falls back to the deployment's own branding. Where several organizations share
+one deployment (`group` or `isolated` tenancy), the page is not offered, and
+the operator sets the brand with environment variables.
 
 | Setting | Notes |
 |---|---|
-| `Workspace name` | Required. The name shown across the UI (default `ObjectStack`) |
-| `Support email` | Address surfaced to users for help (e.g. `support@example.com`) |
-| `Default theme` | `Match system`, `light`, or `dark` |
-| `Accent colour` | Hex colour with a picker (default `#6366f1`) |
-| `Logo URL` | URL of the workspace logo |
+| `Product name` | The name in the console, on the sign-in page, in the browser title and in sign-in emails. It is not your organization's name, which is on the Organization record |
+| `Accent colour` | The browser and installed-app theme colour. Each app keeps its own colours |
+| `Logo URL` | Shown on the sign-in page, the loading screen and the home header |
 
-## Feature flags
-
-At **Setup → Configuration → Feature Flags** `[Beta]`. Toggle experimental and
-beta features for this workspace — grouped as **Productivity** (AI Assistant,
-Kanban swimlanes) and **Collaboration** (Realtime cursors, Inline comments).
-Each is a tenant-level UI switch.
-
-> **Beta features may change without notice.** Pin a flag with an environment
-> variable (e.g. `OS_FEATURE_FLAGS_AI_ENABLED=true`) to lock it for the whole
-> deployment. Because environment overrides are locked, the `OS_FEATURE_FLAGS_*`
-> vars take precedence over the UI toggles.
+> The **Feature Flags** page was removed in ObjectStack 18.4: its switches
+> changed nothing.
 
 ## Secrets
 

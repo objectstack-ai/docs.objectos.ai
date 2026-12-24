@@ -70,9 +70,9 @@ export const ticketAssignedEmail = defineFlow({
       type: 'notify',
       label: 'Email the assignee',
       config: {
-        recipients: '{record.assignee}',
-        title: 'New ticket: {record.subject}',
-        message: 'You have been assigned {record.subject}, priority {record.priority}.',
+        recipients: { dialect: 'cel', source: 'record.assignee' },
+        title: 'New ticket: {{ record.subject }}',
+        message: 'You have been assigned {{ record.subject }}, priority {{ record.priority }}.',
         channels: ['email'],
       },
     },
@@ -92,11 +92,27 @@ Without `channels`, a notification goes to the in-app inbox only. To send
 a stored email template instead of inline text, set `template` (a
 `sys_email_template` name) in place of `title` and `message`.
 
-Field values and notification text in a node's `config` are templates:
-`{record.<field>}` reads the triggering record, `{<variable>}` a flow
-variable, `{$User.Id}` the current user, and `{NOW()}` / `{TODAY()}` are
-the date macros. Conditions are bare CEL with no braces — see
+A node's `config` has two kinds of slot, and each reads the run its own way:
+
+| Slot | Written as | Example |
+|---|---|---|
+| **A value** — recipients, a filter operand, a field to write | A CEL envelope | `{ dialect: 'cel', source: 'record.assignee' }` |
+| **Text** — a title, a message, a URL | A string with `{{ }}` holes | `'New ticket: {{ record.subject }}'` |
+
+In both, `record` is the triggering record and a flow variable is read by its
+name. In a CEL envelope `current_user.id` is the run's user, and
+`isoDate(today())` and `isoDatetime(now())` write today's date and the current
+time. A hole holds a path with an optional formatter
+(`{{ record.amount | currency }}`), never a calculation: compute the value in an
+`assignment` node first. Conditions are bare CEL — see
 [Conditions and branches](#conditions-and-branches).
+
+> The single-brace tokens of earlier releases (`'{record.owner}'`,
+> `'{$User.Id}'`, `'{TODAY()}'`) are refused, and the refusal names the
+> replacement. A CEL value is stricter than the token it replaces: reading a
+> variable or key that is absent fails the run, so guard one that may be
+> missing (`has(vars.x) ? vars.x : null`). `current_user` is `null` in a run
+> with no user, such as a schedule.
 
 The start node's `triggerType` picks the event, and its optional
 `condition` narrows it, for example `condition: "record.priority == 'high'"`:
@@ -144,7 +160,7 @@ export const nightlyCleanup = defineFlow({
       label: 'Mark open tasks past due',
       config: {
         objectName: 'task',
-        filter: { status: 'open', due_date: { $lt: '{TODAY()}' } },
+        filter: { status: 'open', due_date: { $lt: { dialect: 'cel', source: 'isoDate(today())' } } },
         fields: { status: 'overdue' },
         multi: true,  // update every match; without it, a filter that is not a single id is refused
       },
@@ -217,7 +233,10 @@ export const renewalReminder = defineFlow({
       id: 'notify_owner',
       type: 'notify',
       label: 'Notify Owner',
-      config: { recipients: '{record.owner}', title: 'Contract {record.name} ends on {record.end_date}' },
+      config: {
+        recipients: { dialect: 'cel', source: 'record.owner' },
+        title: 'Contract {{ record.name }} ends on {{ record.end_date }}',
+      },
     },
     { id: 'end', type: 'end', label: 'End' },
   ],
@@ -252,7 +271,7 @@ timeRelative: { object: 'purchase_order', dateField: 'due_date',
 ```
 
 Each launch puts the matching record on the automation context, so the
-start-node `condition` and `{record.<field>}` interpolation work exactly
+start-node `condition`, CEL values and `{{ record.<field> }}` holes work exactly
 as they do for record-change flows. The discovery query runs as system,
 with per-record failure isolation. `os validate` gains readiness checks —
 it warns when `timeRelative.object` names an object the stack doesn't
@@ -283,8 +302,8 @@ export const approveInvoice = defineFlow({
       label: 'Approve the invoice',
       config: {
         objectName: 'invoice',
-        filter: { id: '{invoice_id}' },
-        fields: { status: 'approved', approved_by: '{$User.Id}' },
+        filter: { id: { dialect: 'cel', source: 'invoice_id' } },
+        fields: { status: 'approved', approved_by: { dialect: 'cel', source: 'current_user.id' } },
       },
     },
     { id: 'end', type: 'end', label: 'End' },
@@ -356,7 +375,7 @@ that has to say no — a duplicate, an over-limit amount — ends on a refusing
   label: 'Refused: duplicate',
   config: {
     outcome: 'refused',  // 'completed' (the default) | 'refused'
-    message: 'Refused: {record.name} is already registered.',
+    message: 'Refused: {{ record.name }} is already registered.',
   },
 }
 ```
@@ -389,13 +408,20 @@ export const expenseRouting = defineFlow({
       id: 'ask_approver',
       type: 'notify',
       label: 'Ask the approver',
-      config: { recipients: '{record.approver}', title: 'Expense over 10,000: {record.name}' },
+      config: {
+        recipients: { dialect: 'cel', source: 'record.approver' },
+        title: 'Expense over 10,000: {{ record.name }}',
+      },
     },
     {
       id: 'auto_approve',
       type: 'update_record',
       label: 'Auto-approve',
-      config: { objectName: 'expense', filter: { id: '{record.id}' }, fields: { status: 'auto_approved' } },
+      config: {
+        objectName: 'expense',
+        filter: { id: { dialect: 'cel', source: 'record.id' } },
+        fields: { status: 'auto_approved' },
+      },
     },
     { id: 'end', type: 'end', label: 'End' },
   ],
@@ -472,12 +498,13 @@ back to the same shape as the TypeScript you'd hand-author. It is
 Studio's **Automations** pillar.
 
 A flow saved from Studio is stored in the deployment, beside the flows
-your installed packages ship. Two rules follow, both since ObjectStack
-17.6:
+your installed packages ship. Two rules follow:
 
-- **A packaged flow wins its name.** A stored flow that shares its name
-  with a packaged flow is shadowed and does not run; the startup log warns
-  about it. To customize a packaged flow, clone it under a new name.
+- **A packaged flow wins its name, unless you customize it.** Saving a
+  customization of a packaged flow in Studio writes it to the package's paired
+  `<package id>.custom` package, and that version runs in place of the packaged
+  one. A stored flow that belongs to no package and only shares the name is
+  shadowed and does not run; the startup log warns about it.
 - **Switch a stored flow with its `status`.** The on/off toggle switches
   packaged flows only. A flow authored in the deployment is switched off by
   saving it with `status: 'obsolete'`, and back on with `status: 'active'`.

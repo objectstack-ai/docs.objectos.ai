@@ -130,12 +130,19 @@ const opencc = OpenCC.Converter({ from: 'cn', to: 'twp' });
  * Every pair is applied to every converted run, so the output stays a function
  * of the Simplified text alone. Fences never reach this, as they never reach
  * the converter.
+ *
+ * `twp` also turns every 注销 into 登出 (sign out). That is right for a session
+ * and wrong for an organization, where 注销 closes it and its data is deleted
+ * later. Only the phrases that name the closing are put back; 登出 stays
+ * everywhere else.
  */
 const OVERRIDES = [
   ['籤核', '簽核'], // 签核 sign off
   ['會籤', '會簽'], // 会签 countersign
   ['籤名', '簽名'], // 请求签名 request signature, not 求签 + 名
   ['籤發', '簽發'], // 中签发 / 上签发 issue (a key), not 中签 + 发
+  ['登出組織', '註銷組織'], // 注销组织 close the organization, not sign out
+  ['申請登出', '申請註銷'], // 申请注销 request that closing
 ];
 
 /**

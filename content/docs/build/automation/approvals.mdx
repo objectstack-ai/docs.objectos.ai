@@ -259,7 +259,7 @@ export const opportunityApproval = defineFlow({
       label: 'Mark Approved',
       config: {
         objectName: 'opportunity',
-        filter: { id: '{record.id}' },
+        filter: { id: { dialect: 'cel', source: 'record.id' } },
         fields: { stage: 'negotiation' },
       },
     },
@@ -269,7 +269,7 @@ export const opportunityApproval = defineFlow({
       label: 'Mark Rejected',
       config: {
         objectName: 'opportunity',
-        filter: { id: '{record.id}' },
+        filter: { id: { dialect: 'cel', source: 'record.id' } },
         fields: { stage: 'closed_lost' },
       },
     },
@@ -305,7 +305,8 @@ While a request is pending:
 3. If you set `approvalStatusField`, the record's own field mirrors the request
    status, so views and reports can filter on it.
 4. The approver approves or rejects; the plugin resumes the paused flow down
-   the matching edge. Since 16.0 a decision can carry **file attachments**
+   the matching edge. A rejection must carry a reason (its `comment`): one
+   without it, or with a blank one, is refused. Since 16.0 a decision can carry **file attachments**
    (persisted on `sys_approval_action.attachments`, threaded through the
    decide/comment routes and the client SDK) — signed PDFs and evidence live
    with the decision.

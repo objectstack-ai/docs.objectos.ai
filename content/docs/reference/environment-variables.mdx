@@ -80,7 +80,7 @@ value is accepted; not deciding is not.
 | Variable | Edition | Decides |
 |---|---|---|
 | `OS_TENANCY_POSTURE` | Both; walled values Enterprise | Whether organizations are isolated from one another. Unset, or `single`, is one organization. The walled values are `isolated` and `group`. A walled posture **requires a license**: without one the runtime exits at startup rather than serve traffic while pretending to be isolated. |
-| `OS_AUTH_MEMBERSHIP_POLICY` | Both | What a fresh sign-up joins. `auto` binds every new user to the deployment's default organization — right for a single-organization box, wrong where a membership *is* the tenant boundary. `invite-only` grants membership only by an explicit act: creating a workspace, accepting an invitation, an admin, or SSO provisioning. Also settable in **Setup → Authentication → Membership**; setting it here pins it and makes the Setup field read-only. |
+| `OS_AUTH_MEMBERSHIP_POLICY` | Both | What a fresh sign-up joins. `auto` binds every new user to the deployment's default organization — right for a single-organization box, wrong where a membership *is* the tenant boundary. `invite-only` grants membership only by an explicit act: creating a workspace, accepting an invitation, an admin, or SSO provisioning. Also settable in **Setup → Login & Security → Sign-in Methods → Membership**; setting it here pins it and makes the Setup field read-only. |
 | `OS_AI_STUDIO_AGENTS` | Enterprise | Which in-product AI agents are mounted. `ask`, the assistant, is the only agent: the separate metadata-authoring `build` agent was removed, and a `build` entry is warned about at boot and ignored. Unset mounts `ask`. On a walled posture it must still be declared, and `ask` is the value. Building in the assistant is a different switch, `OS_AI_ADMIN_SKILL` ([Runtime services](#runtime-services)). |
 | `OS_PLATFORM_OWNER_EMAIL` | Both | Who the deployment's platform administrators are: one email address, or a comma-separated list. Under a walled posture it is the **only** source of platform-administrator standing — since ObjectStack 17.5 an `admin_full_access` grant no longer confers it there — and unset or blank, the runtime refuses to start. A listed account holds the standing only once its address is **verified**, so the deployment needs a way to verify it: an email transport, or a trusted federated sign-in. One unparseable entry voids the whole list. A change takes effect on restart. |
 | `OS_PLATFORM_OWNER_ORGANIZATION` | Both | The id or slug of the operators' own organization, under a walled posture. Findings about the whole deployment are then also shown there as notifications, not only in the log. Use an organization that holds operators only: its administrators can read the names of other organizations in them. |
@@ -145,7 +145,7 @@ the older URL — actually work.
 | `OS_DATABASE_AUTH_TOKEN` | Both | Auth token for managed drivers that use one. |
 | `OS_SKIP_SCHEMA_SYNC` | Both | Set to `1` to skip the boot-time schema sync. Use when schema is managed out of band — the Enterprise deploy bundle's stack already runs migrations as a separate one-shot step before any replica starts. |
 | `OS_TELEMETRY_DB` | Both | A dedicated datasource for lifecycle-classed system data. Set to `0` to opt out, or to a path or URL to opt in. |
-| `OS_STORAGE_LOCAL_ROOT` | Both | Where the local file-storage adapter keeps uploads, relative to the working directory (default `./.objectstack/data/uploads`). Back it up with the database. Setting it pins **Setup → Settings → File Storage → Root directory**. |
+| `OS_STORAGE_LOCAL_ROOT` | Both | Where the local file-storage adapter keeps uploads, relative to the working directory (default `./.objectstack/data/uploads`). Back it up with the database. Setting it pins **Setup → Audit & Data → File Storage → Root directory**. |
 | `OS_LIFECYCLE_DISABLED` | Both | Set to `1` to disable the lifecycle service (retention reaper, table rotation, audit archiver). Retention windows themselves are tuned through the `lifecycle.retention_overrides` setting, not through environment variables. |
 | `OS_AUTOMATION_SCHEDULED_WORK_ENABLED` | Both | Whether the deployment runs scheduled work that apps and packages declare: time-triggered [flows](/docs/build/automation/flows#scheduled-run-on-a-clock) (a schedule, or a time-relative sweep) and packaged `defineJob` cron jobs. Only `true`, `1`, `on` or `yes` turn it on; **unset is off**, the ObjectStack runtime's default since 17.5, in every tenancy posture. While it is off, nothing on a clock arms, and each such flow is reported as disabled by deployment policy. The platform's own scheduled work (approval escalation, retention, message dispatch) is not gated. Under `isolated`, a scheduled flow or job must also declare the organization it runs as. ⚠️ Whether your ObjectOS image or the deploy-bundle template sets this for you is not something this page can promise: set it explicitly if your app depends on scheduled flows, and read the effective value with `os doctor`. |
 | `OS_MCP_SERVER_ENABLED` | Both | Governs the Model Context Protocol server over HTTP at `/api/v1/mcp`, and only that surface. **On by default**: set an explicit falsy value (`false`, `0`, `off`, `no`) to disable it. An authenticated principal is always required. |
@@ -238,14 +238,14 @@ deployment's data actually holds.
 
 ## Pinning a system setting
 
-System settings — the tenant- and administrator-editable `ai`, `email`,
-`feature_flags` and similar namespaces — can be pinned at the deployment level
+System settings — the tenant- and administrator-editable `ai`, `mail`,
+`branding` and similar namespaces — can be pinned at the deployment level
 with a variable named `OS_` plus the namespace plus the key, uppercased, with
 `.` and `-` replaced by `_`. For example `ai.openai_base_url` becomes
-`OS_AI_OPENAI_BASE_URL`, and `feature_flags.ai_enabled` becomes
-`OS_FEATURE_FLAGS_AI_ENABLED`. A pinned setting is read-only in Setup.
+`OS_AI_OPENAI_BASE_URL`, and `branding.logo_url` becomes
+`OS_BRANDING_LOGO_URL`. A pinned setting is read-only in Setup.
 
-Google sign-in, configurable in **Setup → Authentication**, also reads
+Google sign-in, configurable in **Setup → Login & Security → Sign-in Methods**, also reads
 `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` at the deployment level.
 
 ## Retired names

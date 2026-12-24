@@ -12,8 +12,8 @@ the moment you define them; the only thing left to do is connect a
 client and prove it works.
 
 > To turn the surface off, set `OS_MCP_SERVER_ENABLED=false` — the
-> endpoint then returns 404 and the **Setup → Connect an Agent** page
-> disappears with it.
+> endpoint then returns 404 and the **Setup → Apps & AI →
+> Connect an AI Assistant** page disappears with it.
 
 > **On ObjectOS Cloud each environment has its own switch:** a new
 > environment's MCP endpoint starts **on**, an owner or admin can turn it off
@@ -77,12 +77,15 @@ key:
 
 ## Headless: API keys
 
-Mint a key from **Setup → Connect an Agent** (which also shows
-copy-paste-ready connect snippets per client), or over REST:
+Mint a key with **New API key** on the **Connect an AI Assistant** page, which
+also shows the connect steps per client. Any signed-in user opens it from the
+account menu; administrators also have it under **Setup → Apps & AI**. Or mint
+one over REST, from a signed-in session:
 
 ```bash
 curl -b cookies.txt -X POST https://your-deployment.example.com/api/v1/keys
-# → { "key": "osk_..." }  — shown once; store it in your secret manager
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }
+#   the key is shown once; store it in your secret manager
 ```
 
 Send it on every request in any of three equivalent forms:
@@ -92,6 +95,10 @@ Send it on every request in any of three equivalent forms:
 | `x-api-key` | `x-api-key: osk_...` |
 | `Authorization: ApiKey` | `Authorization: ApiKey osk_...` |
 | `Authorization: Bearer` | `Authorization: Bearer osk_...` (recognized by the `osk_` prefix) |
+
+A key expires 90 days after it was created unless you ask for another date, at
+most one year away, and stops working after 90 days without use — see
+[Keys expire](/docs/configure/api-access#keys-expire).
 
 > OAuth requires TLS — plain-HTTP deployments (except `localhost`) fall
 > back to **API-key-only**: the browser-login track is disabled rather
@@ -123,7 +130,7 @@ own switch and always runs under a real identity:
 
 ## What the agent gets
 
-Eleven data, action, and authoring tools, generated from your metadata:
+The core tools, generated from your metadata:
 
 | Tool | What it does |
 |---|---|
@@ -132,7 +139,9 @@ Eleven data, action, and authoring tools, generated from your metadata:
 | `validate_expression` | Lint a formula against the real object schema *before* saving it (16.0): errors (bare field refs, unknown fields with did-you-mean), warnings (type-soundness, date-equality pitfalls), the in-scope field/function inventory, and the inferred result type. Read-only, `data:read`-scoped, fail-closed on `sys_*` |
 | `aggregate_records` | Grouped aggregation (registered when the active driver supports it) |
 | `create_record` / `update_record` / `delete_record` | Write data |
+| `delete_records` | Delete many records of one object, at most 200 per call |
 | `list_actions` / `run_action` | Discover and invoke your business actions by name |
+| `resume_run` | Finish a flow action that paused on a screen, by submitting the screen's values |
 
 Two exposure rules to know:
 
@@ -156,15 +165,21 @@ Two exposure rules to know:
   `data:write`, and `actions:execute` scopes — tools outside the
   granted scopes are not even registered for that session. API-key and
   session callers get the full set, still permission-checked per call.
-  A fourth scope, `metadata:write`, serves build tools only where the
-  deployment provides them: on ObjectOS Cloud, see
+  A fourth scope, `metadata:write`, serves the build tools to a browser
+  sign-in, never to an API key: see
   [Build with an agent](#build-with-an-agent).
 - **Action bodies run as trusted app code** once invoked (the
   `ai.exposed` gate and `requiredPermissions` are checked at *invoke*
   time). Treat writing an action as a code-review-worthy act — that's
   the real security boundary.
-- An action can also declare `ai.requiresConfirmation`;
-  destructive-looking actions default to requiring it.
+- **A person confirms an action that asks for it.** An action declaring
+  `ai: { requiresConfirmation: true }` runs only once the person the agent
+  acts for confirms it: in the client when it can ask them, otherwise in the
+  app, where the call waits for their answer. The agent cannot confirm on
+  their behalf: `run_action` and `resume_run` refuse a call that carries
+  `confirm`, and an AI service account is refused such an action outright.
+- **Deleting needs `confirm: true`.** `delete_record` refuses a call without
+  it. A deleted business record goes to the recycle bin.
 
 ## Verify the connection
 
@@ -185,11 +200,53 @@ fully operational.
 > (`claude plugin marketplace add objectstack-ai/claude-plugin`), which
 > bundles the skill and a guided `/objectstack:connect` command.
 
+## Build with an agent
+
+An agent can also **build the app**: create and change its objects, views,
+pages, dashboards, flows, actions and permission sets, not only its records.
+Everything it builds is a **draft** until a person publishes it.
+
+**Ask for `metadata:write`.** The build tools are served only to a browser
+sign-in whose grant includes the `metadata:write` scope. If your client asks
+for scopes by name, add it; if you signed in without it, reconnect. An API key
+never opens the build tools. The scope opens the tools and nothing more: every
+call runs as you, and you need the `manage_metadata` permission, the same as
+for the [AI Builder](/docs/build/ai-builder). Without it the tools are not
+listed.
+
+| Tool | What it does |
+|---|---|
+| `list_metadata_items` | List the items of one metadata type, drafts included; with `contract: true` it also answers the type's schema |
+| `get_metadata_item` | Read one item's full definition, published or draft |
+| `save_metadata_draft` | Save one item as a draft and answer its publish verdict |
+| `list_drafts` | List the pending drafts, each with its publish verdict |
+| `delete_metadata_draft` | Discard one pending draft; the published version is not touched |
+
+**Every save names a package.** `save_metadata_draft` takes the `package` the
+draft goes into. A save without one is refused, and the refusal lists the
+packages you can write to. No tool creates a package: make one first in
+[Studio](/docs/build/packages#from-the-ui).
+
+**Every save is judged.** The reply carries what a publish would say:
+`verdict.refusals` names each rule the draft breaks, where, and how to fix it.
+The agent corrects the item and saves again until none is left.
+
+**Every save is a draft, in every environment.** That includes production. No
+build tool publishes. An agent that tells you it has created something has
+drafted it; the app shows it once it is published.
+
+**A person publishes in Studio → Changes.** Open the package in Studio and its
+**Changes** view (`/_console/studio/<package>/data`), review what the agent
+saved, and publish or discard it.
+
+The [`objectstack-mcp-build` skill](/docs/build/ai-skills) teaches an agent
+this order of work.
+
 ## On ObjectOS Cloud
 
 Everything above applies to an ObjectOS Cloud environment once its endpoint
-is on. Four things differ: the switch, the limits, where the connection
-details live, and that an agent can build the app as drafts.
+is on. Three things differ: the switch, the limits, and where the connection
+details live.
 
 ### Turn on AI agent access
 
@@ -214,9 +271,9 @@ older one, or one that was turned off.
    no redeploy. The row then reads **Now: on**, and the environment's
    **Overview** shows the same state.
 
-Once it is on, **Connect an Agent** appears inside the environment's own
-console, in two places that open the same page: **Account → Developer**, for
-every signed-in user, and **Setup → Integrations**, for users with Manage
+Once it is on, **Connect an AI Assistant** appears inside the environment's own
+console, in two places that open the same page: **Account → AI Assistant**, for
+every signed-in user, and **Setup → Apps & AI**, for users with Manage
 Platform Settings. That page shows the environment's endpoint URL — its
 address followed by `/api/v1/mcp` — a connect card per client, the skill file,
 and the API-key minter.
@@ -226,83 +283,8 @@ and the API-key minter.
 Interactive clients use the browser sign-in described above: the agent then
 acts as **you**, inside your own permissions, row-level security and field
 access. Headless clients — CI, scripts — use an [API key](#headless-api-keys)
-minted on **Connect an Agent** in the card **API keys · headless**; a key acts
+minted on **Connect an AI Assistant** with **New API key**; a key acts
 as the person who minted it and can never be minted for someone else.
-
-### Build with an agent
-
-An agent can also **build the app**: create and change its objects, fields,
-views, pages, dashboards, flows and actions, not only its records. Everything
-it builds is a **draft** until a person publishes it.
-
-**Ask for `metadata:write`.** The build tools are served only to a browser
-sign-in whose grant includes the `metadata:write` scope. The environment
-advertises it beside `data:read`, `data:write` and `actions:execute`, so a
-client that asks for the scopes an environment advertises gets it when you
-sign in. If your client asks for scopes by name, add `metadata:write`; if you
-signed in without it, reconnect. An [API key](#headless-api-keys) never opens
-the build tools. The scope opens the tools and nothing more: every call runs as
-you, and needs the `manage_metadata` or `studio.access` permission in that
-environment, the same as the [AI Builder](/docs/build/ai-builder).
-
-**What the tools do.**
-
-| Tools | What they do |
-|---|---|
-| `get_authoring_rules`, `get_metadata_schema` | The rules this environment builds by, and the shape of a metadata type |
-| `list_metadata`, `describe_metadata`, `list_packages`, `get_package` | What the environment holds now |
-| `propose_blueprint`, `apply_blueprint` | Design an app or a feature from a description, then stage the whole design |
-| `create_object`, `add_field`, `modify_field`, `delete_field` | Change objects and fields |
-| `create_metadata`, `update_metadata`, `apply_edit` | Create any type the environment builds, change one, or apply a structured edit to an existing app |
-| `create_seed` | Add sample data |
-| `create_package` | Create a package to build in |
-| `verify_build` | Check the drafts against the platform's rules and report what it refuses |
-
-Each call names its package (`packageId` or `targetApp`); nothing carries a
-working package from one call to the next. `toggle_flow` and `test_flow` are
-not served here, because a flow an agent stages is a draft that does not run.
-
-**Every write is a draft, in every environment.** That includes production.
-No tool publishes and no tool discards. Each write's result says the change is
-not live and carries a `staged` block naming the drafts and the address where
-they are published.
-
-**A person publishes in Studio → Changes.** Open the package in Studio and its
-**Changes** view (`/_console/studio/<package>/data` in the environment), review
-what the agent staged, and publish or discard it. An agent that tells you it
-has created something has drafted it; the app shows it once it is published.
-
-**Removing or narrowing needs `confirm: true`.** `delete_field`,
-`modify_field`, `apply_edit` and `update_metadata` take a `confirm` argument. A
-call that would remove a field, change a field's type or drop a step from a
-flow stages nothing without `confirm: true`, and the answer names what
-publishing it would lose. A change that only adds never needs it.
-
-**How much an agent can build.** Build calls are MCP requests, so the
-[request limits](#limits) apply to them. Two more limits count building
-([Storage and Limits](/docs/cloud/storage-and-limits#drafts-and-authoring-writes)):
-
-| | Free | Team and above |
-|---|---|---|
-| Build writes through MCP, per environment per UTC day | 200 | 2,000 |
-| Unpublished drafts per environment, made any way | 500 | 500 |
-
-Reads and `verify_build` do not count as writes. Past either limit the tool
-call is refused with `RATE_LIMIT_EXCEEDED`, the count, and what resets it: the
-next UTC day for writes, a publish or a discard for drafts.
-
-> **Why is my flow refused?** It uses something an agent cannot build here, and
-> the refusal names which: a scheduled or time-relative flow on Free, an
-> approval step on Free, or a kind
-> that is built in source and published as a [package](/docs/build/packages).
-
-An agent builds flows started by a record change or a button, from create,
-update and delete record, assignment, decision, loop and wait steps. Scheduled
-and time-relative flows are built on Team and above, and approval steps on
-Team and above ([plans](/docs/cloud/plans-and-seats)). Scripts,
-webhooks, API-triggered and screen flows, and the types script, webhook, API,
-job, email template, translation, theme, plugin, agent, skill and data source
-are built in source on any plan.
 
 ### Limits
 
@@ -319,6 +301,17 @@ Past a limit the endpoint answers `429` with `Retry-After` and the code
 `RATE_LIMIT_EXCEEDED`; the message says which limit was hit and when it
 resets. What counts as a request, and the draft and authoring-write limits
 beside it, are on [Storage and Limits](/docs/cloud/storage-and-limits#mcp-limits).
+
+[Building with an agent](#build-with-an-agent) has two more limits:
+
+| | Free | Team and above |
+|---|---|---|
+| Build writes through MCP, per environment per UTC day | 200 | 2,000 |
+| Unpublished drafts per environment, made any way | 500 | 500 |
+
+Reads do not count as writes. Which kinds of flow an environment runs also
+depends on its [plan](/docs/cloud/plans-and-seats).
+
 The switch is kept across a plan change, so a downgrade or upgrade never
 turns it on or off.
 
@@ -329,8 +322,8 @@ endpoint within seconds, cutting off every connected agent — browser sign-ins
 and API keys alike. It does not revoke anything else:
 
 - **API keys keep working for the REST API.** To retire a key itself, delete it
-  from **Account → Developer → API Keys** (your own) or **Setup → Access
-  Control → API Keys** (everyone's, with Manage Platform Settings).
+  from **Account → Developer → API Keys** (your own) or **Setup →
+  Integrations & Developer → API Keys** (everyone's, with Manage Platform Settings).
 - **Browser sign-ins are not revoked**, but their tokens are accepted only by
   the MCP endpoint, so while it is off they reach nothing.
 
@@ -339,8 +332,8 @@ and API keys alike. It does not revoke anything else:
 | Symptom | Cause |
 |---|---|
 | No **AI agent access (MCP)** row on the environment's **Settings** | Only owners and admins of the organization see it |
-| **Connect an Agent** is in neither **Account → Developer** nor **Setup → Integrations** | AI agent access is off (an older environment, or one that was turned off) — [turn it on](#turn-on-ai-agent-access); if it was turned on a moment ago, reload |
-| **Connect an Agent** is under **Account → Developer** only | You lack Manage Platform Settings in that environment; the Account entry opens the same page |
+| **Connect an AI Assistant** is in neither **Account → AI Assistant** nor **Setup → Apps & AI** | AI agent access is off (an older environment, or one that was turned off) — [turn it on](#turn-on-ai-agent-access); if it was turned on a moment ago, reload |
+| **Connect an AI Assistant** is under **Account → AI Assistant** only | You lack Manage Platform Settings in that environment; the Account entry opens the same page |
 | `429` from the client | The environment's agents went past its limit; wait the `Retry-After` seconds, and look for an agent repeating the same call |
 | No build tools on the connection | The sign-in did not grant `metadata:write`, or the client uses an API key; reconnect with the browser sign-in and grant it |
 | A build tool answers `PERMISSION_DENIED` | You lack `manage_metadata` and `studio.access` in that environment |

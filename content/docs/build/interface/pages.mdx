@@ -21,7 +21,7 @@ const homePage = {
       { type: 'metric_card', id: 'total_revenue', label: 'Total Revenue',
         properties: { dataset: 'sales', values: ['revenue'], format: 'currency' } },
     ]},
-    { name: 'main', width: 'large', components: [
+    { name: 'main', components: [
       { type: 'list_view', id: 'recent_deals', label: 'Recent Deals',
         properties: { object: 'opportunity', view: 'recent_open', limit: 10 } },
     ]},
@@ -37,38 +37,52 @@ const homePage = {
 | `label` | `string` | yes | Display label |
 | `type` | `enum` | — | Page type (default `'record'`, see below) |
 | `object` | `string` | — | Associated object (for `record` type) |
-| `template` | `string` | — | Layout template name (default `'default'`) |
+| `template` | `enum` | — | Layout template: `'default'`, `'header-sidebar-main'`, `'three-column'` or `'dashboard'` (see [Regions](#regions)) |
 | `regions` | `PageRegion[]` | — | Layout zones with components |
 | `variables` | `PageVariable[]` | — | Local state variables |
-| `isDefault` | `boolean` | — | Is the default page for its type |
-| `assignedProfiles` | `string[]` | — | Profiles that can access this page |
+| `isDefault` | `boolean` | — | Is the default record page of its `object`. Refused on any other page type |
 
 ### Page types
 
 | Type | Use for |
 |:--|:--|
 | `record` | Custom detail pages tied to one object's records |
-| `home` | App landing / entry points |
+| `home` | Overviews and start pages, at the widest content width |
 | `app` | General application layouts |
-| `utility` | Tools, settings, wizards |
+| `utility` | Tools, settings, wizards, at the narrowest content width |
 | `list` | Data-driven interface surfaces |
 
 Only these five types are valid — earlier roadmap types that never
 shipped a renderer were removed from the schema.
 
+A page carries no access list of its own. Gate the data it shows with
+[permission sets](/docs/configure/permissions/permission-sets), and its
+navigation entry with `requiredPermissions`.
+
 ## Regions
 
-Regions are the layout zones; each holds components:
+Regions are the layout zones; each holds components, and its `name` is the slot
+of the page's `template` it fills:
 
 ```ts
 // Keys of a page; its other keys, and the regions' components, are omitted.
 regions: [
   { name: 'sidebar', width: 'small', components: [/* … */] },
-  { name: 'content', width: 'large', components: [/* … */] },
+  { name: 'main', components: [/* … */] },
 ]
 ```
 
-`width` accepts `'small'`, `'medium'`, `'large'`, or `'full'`.
+| `template` | Regions it places |
+|:--|:--|
+| `default` | `header`, `sidebar`, `main`, `aside`, `footer` |
+| `header-sidebar-main` | `header`, `sidebar`, `main` |
+| `three-column` | `header`, `sidebar`, `main`, `aside`, `footer` |
+| `dashboard` | `header`, `footer`, and any other name, each a grid cell |
+
+A region the template does not place is refused, and each slot takes one
+region. `width` accepts `'small'`, `'medium'`, `'large'`, or `'full'`; `main`
+fills the width its template leaves it, so it takes only `'full'`, which drops
+the page's maximum width.
 
 ## Components
 
@@ -83,7 +97,7 @@ Components are the building blocks inside regions:
   properties: { chartType: 'line', dataset: 'sales',
                 dimensions: ['close_month'], values: ['revenue'] },
   events: { onClick: "navigate_to('opportunity_detail', { id: $event.id })" },
-  visibleWhen: "'sales_manager' in os.user.positions",
+  visibleWhen: "'sales_manager' in current_user.positions",
 }
 ```
 
@@ -100,7 +114,7 @@ parse error since 16.0, not a silently ignored no-op.
 | `id` | `string` | Unique component instance id |
 | `properties` | `object` | Component-specific configuration |
 | `events` | `object` | Event handlers (action expressions) |
-| `visibleWhen` | `string` | CEL visibility predicate — component rendered only when TRUE. (`visibility` is a deprecated alias, still accepted and normalized to `visibleWhen`.) |
+| `visibleWhen` | `string` | CEL visibility predicate — component rendered only when TRUE. The older spelling `visibility` is refused |
 | `style` / `className` | — | Ad-hoc CSS |
 | `responsiveStyles` | `object` | **Preferred** styling channel: desktop-first per-breakpoint style maps (`large` base, then `medium` / `small` / `xsmall` overrides), compiled to scoped CSS — prefer design tokens like `var(--space-8)` |
 
@@ -111,13 +125,13 @@ The standard, namespaced component types:
 | Structure | `page:header`, `page:footer`, `page:sidebar`, `page:tabs`, `page:accordion`, `page:card`, `page:section` |
 | Record context | `record:details`, `record:highlights`, `record:related_list`, `record:activity`, `record:chatter`, `record:path`, `record:alert`, `record:quick_actions`, `record:reference_rail`, `record:history` |
 | Navigation | `app:launcher`, `nav:menu`, `nav:breadcrumb` |
-| Utility | `global:search`, `global:notifications`, `user:profile` |
-| AI | `ai:chat_window`, `ai:suggestion` |
-| Elements | `element:text`, `element:number`, `element:image`, `element:divider`, `element:button`, `element:filter`, `element:form`, `element:record_picker`, `element:text_input` |
+| Utility | `global:search`, `global:notifications` |
+| AI | `ai:suggestion` |
+| Elements | `element:text`, `element:number`, `element:image`, `element:divider`, `element:button`, `element:record_picker`, `element:text_input` |
 
 Components may also carry `dataSource` (per-element object binding for
-multi-object pages), `responsive`, and `aria` configuration. Custom
-string types are accepted for project-specific widgets.
+multi-object pages) and `aria` configuration. Custom string types are
+accepted for project-specific widgets.
 
 ## Variables
 
@@ -142,7 +156,8 @@ variables: [
 > the main region.
 
 Surface a page from an [app](/docs/build/interface/apps) with a `page`
-navigation entry, or make it the app's landing page via `homePageId`.
+navigation entry. An app opens on its first navigation item, so to make a page
+the one an app opens on, put its entry first.
 
 ## Doc pages
 
@@ -180,7 +195,7 @@ doc with the same bare name and coexist — neither overwrites the other.
 
 | Page | Why |
 |:--|:--|
-| [Apps](/docs/build/interface/apps) | Put pages in navigation, set `homePageId` |
+| [Apps](/docs/build/interface/apps) | Put pages in navigation, choose what the app opens on |
 | [Views](/docs/build/interface/views) | The object surfaces pages embed |
 | [Forms](/docs/build/interface/forms) | Roles-derived record layouts vs custom record pages |
 | [Dashboards](/docs/build/interface/dashboards) | Analytics-focused layout instead of free-form |

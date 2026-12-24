@@ -55,7 +55,8 @@
  * the smallest whole around it: a name, a label, a start and an end node — never a key the
  * fragment itself was meant to carry. The phrases it knows:
  *
- *   One list view · One form view                    a list or form view (three ways, as #307)
+ *   One list view                                    a list view (three ways, as #307)
+ *   One form · Keys of a form                        a `defineForm` item, its name and object supplied
  *   One flow node · The `config` of an `X` node      in a minimal flow (a `start` config is the start)
  *   …config.timeRelative (variants)                 a start node's time-relative trigger
  *   Keys of a `T` flow on `O`. The nodes are omitted: `a` is an `http` node, …   (#307's wrap)
@@ -64,7 +65,7 @@
  *   Keys of an app · One navigation item
  *   One dashboard · Keys of a dashboard · Keys of a dashboard widget
  *   One page · Keys of a page · One page component
- *   Keys of a form view · Keys of a view container · Keys of a permission set
+ *   Keys of a view container · Keys of a permission set
  *
  * "Keys of a dashboard; each widget's dataset, values and title are omitted" supplies exactly the
  * widget keys it names. A new kind is a row in `KINDS` plus a fixture it passes and one it refuses;
@@ -334,10 +335,11 @@ export function makeEvaluator(tc) {
 
   /* -------- fragment kinds: what a partial block says, in its first comment, that it is -------- */
   const DATA = { provider: 'object', object: 'doc_sample' };
+  const FORM = { name: 'doc_sample.form', object: 'doc_sample' };
   const STAND_IN = {
     http: { url: 'https://example.com/hook', method: 'POST' },
-    update_record: { objectName: 'doc_sample', filter: { id: '{record.id}' }, fields: { status: 'done' } },
-    notify: { recipients: '{record.owner}', title: 'Doc sample' },
+    update_record: { objectName: 'doc_sample', filter: { id: { dialect: 'cel', source: 'record.id' } }, fields: { status: 'done' } },
+    notify: { recipients: { dialect: 'cel', source: 'record.owner' }, title: 'Doc sample' },
   };
   const node = (id, type, config) => ({ id, type, label: id, ...(config ? { config } : {}) });
   const flowAround = (inner, extra = {}) => ({
@@ -353,11 +355,7 @@ export function makeEvaluator(tc) {
       judge('defineView({ list: fragment })', () => b.defineView({ list: v }));
       judge('…with the omitted data supplied, as a listViews entry', () => b.defineView({ listViews: { v: { ...v, data: DATA } } }));
     } },
-    { id: 'one form view', test: /\bone form view\b/i, judge: (v, _m, b) => {
-      judge('FormViewSchema.parse(fragment)', () => ui.FormViewSchema.parse(v));
-      judge('defineView({ form: fragment })', () => b.defineView({ form: v }));
-      judge('…with the omitted data supplied', () => b.defineView({ form: { ...v, data: DATA } }));
-    } },
+    { id: 'one form', test: /\bone form\b/i, judge: (v, _m, b) => b.defineForm({ ...FORM, ...v }) },
     { id: 'one flow node', test: /\bone flow node\b/i, judge: (v, _m, b) => b.defineFlow(flowAround([v])) },
     { id: 'the config of a node', test: /\bthe `?config`? of an? `([a-z_]+)` node\b/i, judge: (v, m, b) => {
       const config = v.config ?? v;
@@ -402,7 +400,7 @@ export function makeEvaluator(tc) {
     { id: 'one page', test: /\bone page\b(?! component)/i, judge: (v, _m, b) => b.definePage(v) },
     { id: 'keys of a page', test: /\bkeys of a page\b/i, judge: (v, _m, b) => b.definePage({ name: 'doc_sample', label: 'Doc sample', type: 'app', regions: [], ...v }) },
     { id: 'one page component', test: /\bone page component\b/i, judge: (v, _m, b) => b.definePage({ name: 'doc_sample', label: 'Doc sample', type: 'app', regions: [{ name: 'main', components: [v] }] }) },
-    { id: 'keys of a form view', test: /\bkeys of a form view\b/i, judge: (v) => judge('FormViewSchema.parse', () => ui.FormViewSchema.parse({ type: 'simple', data: DATA, sections: [{ fields: ['name'] }], ...v })) },
+    { id: 'keys of a form', test: /\bkeys of a form\b/i, judge: (v, _m, b) => b.defineForm({ ...FORM, type: 'simple', sections: [{ name: 'main', fields: ['name'] }], ...v }) },
     { id: 'keys of a view container', test: /\bkeys of a view container\b/i, judge: (v, _m, b) => b.defineView(v) },
     { id: 'keys of a permission set', test: /\bkeys of a permission set\b/i, judge: (v, _m, b) => b.definePermissionSet({ name: 'doc_sample', label: 'Doc sample', objects: {}, ...v }) },
   ];
@@ -715,7 +713,7 @@ function gate(argv) {
  */
 const fence = (code, lang = 'ts') => `\`\`\`${lang}\n${code}\n\`\`\``;
 const page = (...parts) => `# Fixture\n\n${parts.join('\n\n')}\n`;
-const FLOW = (extra = '', node = `{ id: 'note', type: 'notify', label: 'Note', config: { recipients: '{record.owner}', title: 'Hi' } }`) => `defineFlow({
+const FLOW = (extra = '', node = `{ id: 'note', type: 'notify', label: 'Note', config: { recipients: 'usr_1', title: 'Hi' } }`) => `defineFlow({
   name: 'f', label: 'F', type: 'record_change', status: 'active',${extra}
   nodes: [
     { id: 'start', type: 'start', label: 'S', config: { objectName: 'ticket', triggerType: 'record-after-create' } },
@@ -748,7 +746,7 @@ const CASES = [
   ['constructors are the parse: accepted, and an unknown key', page(fence(`defineView({ list: { type: 'grid', columns: ['a'] } });`), fence(`defineView({ list: { type: 'grid', columns: ['a'] }, actions: ['go'] });`)), ['PASS', 'FAIL']],
   ['defineDataset does not parse, so the gate parses what it returns', page(fence(`defineDataset({ name: 'sales', label: 'Sales', object: 'deal', dimensions: [{ name: 'stage', field: 'stage', type: 'string' }], measures: [{ name: 'deal_count', aggregate: 'count' }] });`), fence(`defineDataset({ name: 'sales', label: 'Sales', object: 'deal', dimensions: [{ name: 'stage', field: 'stage', type: 'string' }], measures: [{ name: 'deal_count', aggregate: 'count', certified: true }] });`)), ['PASS', 'FAIL']],
   ['a Field.* statement is judged as a field of an object', page(fence(`Field.text({ label: 'Code', maxLength: 8 })`), fence(`Field.text({ label: 'Code', pattern: '^[A-Z]+$' })`)), ['PASS', 'FAIL']],
-  ['every builtin node is also parsed against its executor contract', page(fence(FLOW()), fence(FLOW('', `{ id: 'note', type: 'notify', label: 'Note', config: { recipients: '{record.owner}', title: 'Hi', subject: 's' } }`))), ['PASS', 'FAIL']],
+  ['every builtin node is also parsed against its executor contract', page(fence(FLOW()), fence(FLOW('', `{ id: 'note', type: 'notify', label: 'Note', config: { recipients: 'usr_1', title: 'Hi', subject: 's' } }`))), ['PASS', 'FAIL']],
   ['a stack with requires is judged again with the flows on its page', page(fence(FLOW()), fence(`export default defineStack({ requires: ['automation'] });`)), ['PASS', 'FAIL']],
   ['…and passes with what those flows need', page(fence(FLOW()), fence(`export default defineStack({ requires: ['automation', 'triggers'] });`)), ['PASS', 'PASS']],
   ['a relative import binds what an earlier or later block declares; an undeclared one is refused', page(fence(`import { defineStack } from '@objectstack/spec';\nimport * as objects from './src/objects';\nexport default defineStack({ manifest: { id: 'a.b', namespace: 'acme', version: '1.0.0', type: 'app', name: 'A' }, objects: Object.values(objects) });`), fence(`export const Task = ObjectSchema.create({ name: 'acme_task', fields: { subject: Field.text({ label: 'S' }) } });`), fence(`import { Missing } from './src/missing';`)), ['PASS', 'PASS', 'FAIL']],
@@ -762,7 +760,7 @@ const CASES = [
   ['a fragment with no comment saying what it is', page(fence(KANBAN), fence(`config: { approvers: [] }`)), ['FAIL', 'FAIL']],
   ['keys whose every value is built by Field.* are fields of an object', page(fence(`a: Field.text({ label: 'A' }),\nb: Field.number({ label: 'B', min: 1 }),`), fence(`a: Field.text({ label: 'A', helpText: 'x' }),`)), ['PASS', 'FAIL']],
   ['one list view: #307 added the top-level columns the old kanban lacked', page(fence(`// One list view; the container and \`data\` are omitted.\n${KANBAN}`), fence(`// One list view; the container and \`data\` are omitted.\n{ type: 'kanban', kanban: { groupByField: 'status', columns: ['subject'] } }`)), ['PASS', 'FAIL']],
-  ['one form view', page(fence(`// One form view; the container and \`data\` are omitted.\n{ type: 'simple', sections: [{ fields: ['a'] }] }`), fence(`// One form view; the container and \`data\` are omitted.\n{ type: 'simple', sections: [{ fields: ['a'] }], submitBehavior: { kind: 'confetti' } }`)), ['PASS', 'FAIL']],
+  ['one form', page(fence(`// One form; its name and object are omitted.\n{ type: 'simple', sections: [{ fields: ['a'] }] }`), fence(`// One form; its name and object are omitted.\n{ type: 'simple', sections: [{ fields: ['a'] }], submitBehavior: { kind: 'confetti' } }`)), ['PASS', 'FAIL']],
   ['one flow node: the retired step shape is refused', page(fence(`// One flow node; the flow around it is omitted.\n{ id: 'approve', type: 'approval', label: 'Approve', config: { approvers: [{ type: 'manager' }] } }`), fence(`// One flow node; the flow around it is omitted.\n{ type: 'action', action: 'approve_invoice', inputs: {} }`)), ['PASS', 'FAIL']],
   ['the config of a node, including a start node', page(fence(`// The \`config\` of an \`approval\` node; the node around it is omitted.\nconfig: { approvers: [{ type: 'manager' }], behavior: 'unanimous' }`), fence(`// The \`config\` of a \`start\` node; the rest of the flow is omitted.\nconfig: { objectName: 'deal', triggerType: 'record-after-update', condition: 'record.amount > 1' }`), fence(`// The \`config\` of an \`approval\` node; the node around it is omitted.\nconfig: { approvers: [{ type: 'manager' }], resolveAs: 'department' }`)), ['PASS', 'PASS', 'FAIL']],
   ["a start node's config.timeRelative, in variants", page(fence(`// Two variants of the start node's config.timeRelative.\ntimeRelative: { object: 'doc', dateField: 'due', withinDays: 30 }\ntimeRelative: { object: 'doc', dateField: 'due', offsetDays: [7] }`), fence(`// Two variants of the start node's config.timeRelative.\ntimeRelative: { object: 'doc', dateField: 'due', withinDays: 30, offsetDays: [7] }`)), ['PASS', 'FAIL']],
@@ -780,8 +778,8 @@ const CASES = [
   ['one page', page(fence(`// One page.\nconst home = { name: 'home', label: 'Home', type: 'home', regions: [] };`), fence(`// One page.\nconst home = { name: 'home', label: 'Home', type: 'portal', regions: [] };`)), ['PASS', 'FAIL']],
   ['keys of a page', page(fence(`// Keys of a page; its other keys are omitted.\nvariables: [{ name: 'tab', type: 'string' }]`), fence(`// Keys of a page; its other keys are omitted.\nvariables: [{ name: 'tab', type: 'date' }]`)), ['PASS', 'FAIL']],
   ['one page component', page(fence(`// One page component; the page and region around it are omitted.\n{ type: 'chart', id: 'trend', properties: { dataset: 'sales', values: ['revenue'] } }`), fence(`// One page component; the page and region around it are omitted.\n{ type: 'chart', id: 'trend', object: 'deal', categoryField: 'stage' }`)), ['PASS', 'FAIL']],
-  ['keys of a form view', page(fence(`// Keys of a form view; its other keys are omitted.\nsubmitBehavior: { kind: 'thank-you', title: 'Thanks' }`), fence(`// Keys of a form view; its other keys are omitted.\nsubmitBehavior: { kind: 'confetti' }`)), ['PASS', 'FAIL']],
-  ['keys of a view container', page(fence(`// Keys of a view container; its other keys are omitted.\nform: { type: 'simple', sections: [{ fields: ['a'] }] }`), fence(`// Keys of a view container; its other keys are omitted.\nactions: ['approve']`)), ['PASS', 'FAIL']],
+  ['keys of a form', page(fence(`// Keys of a form; its other keys are omitted.\nsubmitBehavior: { kind: 'thank-you', title: 'Thanks' }`), fence(`// Keys of a form; its other keys are omitted.\nsubmitBehavior: { kind: 'confetti' }`)), ['PASS', 'FAIL']],
+  ['keys of a view container', page(fence(`// Keys of a view container; its other keys are omitted.\nlist: { type: 'grid', columns: ['a'] }`), fence(`// Keys of a view container; its other keys are omitted.\nform: { type: 'simple', sections: [{ fields: ['a'] }] }`)), ['PASS', 'FAIL']],
   ['keys of a permission set', page(fence(`// Keys of a permission set; its other keys are omitted.\nobjects: { deal: { allowRead: true, allowExport: true } }`), fence(`// Keys of a permission set; its other keys are omitted.\nobjects: { deal: { read: true } }`)), ['PASS', 'FAIL']],
 ];
 

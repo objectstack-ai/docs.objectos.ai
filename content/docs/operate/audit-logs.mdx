@@ -7,7 +7,7 @@ editions: [community, enterprise]
 
 The audit log is the record of what happened on your deployment: who
 changed what, when, and from where. This page is the deep reference for the
-diagnostics surfaces under **Setup → Diagnostics**. For the operator overview of
+related logs in Setup. For the operator overview of
 logs, metrics, and request identity, see
 [Observability](/docs/operate/observability).
 
@@ -23,7 +23,7 @@ Reach for the audit log when you need to prove or investigate:
 
 ## Audit Logs
 
-At **Setup → Diagnostics → Audit Logs** (`sys_audit_log`). The object is
+At **Setup → Audit & Data → Audit Log** (`sys_audit_log`). The object is
 **read-only**. You can filter, group, and inspect rows, but nothing can edit
 or delete them from Setup or through the data API.
 
@@ -101,12 +101,14 @@ record — every field you can read in full, and nothing else. The `Object` and
 `old_value`/`new_value` tell you *how*; `actor`, `ip_address`, and `user_agent`
 tell you *who* and *from where*.
 
-> For regulated environments, add protection at the storage layer —
-> make the table append-only at the database and define a retention policy.
+> Rows are sealed hour by hour into signed checkpoints, and `os audit verify`
+> reports any row changed or removed outside the platform. Sealing detects a
+> change but does not prevent one: where a regulation asks for that, also make
+> the table append-only at the database, and define a retention policy.
 
 ## Notification Events
 
-At **Setup → Diagnostics → Notification Events** (`sys_notification`). This is
+At **Setup → Notifications → Notification Events** (`sys_notification`). This is
 the **ingress log of the notification system** — one row per `emit()`, written
 before any delivery decision. Use it to diagnose why a notification did or did
 not reach an inbox; the routing and materialization that follow are documented
@@ -140,7 +142,7 @@ Downstream, each event is materialized into per-user inbox messages
 
 ## Sessions
 
-At **Setup → Diagnostics → Sessions**. Sessions lists active and recent
+At **Setup → Login & Security → Active Sessions**. Sessions lists active and recent
 sign-in sessions, so you can investigate a user's activity or revoke access.
 Pair it with the `Auth` audit view when reviewing a sign-in incident.
 

@@ -17,7 +17,7 @@ conditions, flow decisions. Learn the syntax once, use it everywhere.
 | **Dynamic defaults** (``defaultValue: cel`...` ``) | Evaluate at insert time, not compile time |
 | **Field predicates** (`visibleWhen`, `readonlyWhen`, `requiredWhen`) | Show / lock / require a field conditionally |
 | **[Validation rules](/docs/build/data/validation-rules)** (`condition`) | Flag invalid records |
-| **[Views](/docs/build/interface/views)** (`visibleOn`, `conditionalFormatting`) | Conditional sections and row styling |
+| **[Views](/docs/build/interface/views)** (`visibleWhen`, `conditionalFormatting`) | Conditional sections and row styling |
 | **[Flows](/docs/build/automation/flows)** (decisions, hook conditions) | Branch on record state |
 
 This page covers how builders *use* formulas. The full language —
@@ -237,6 +237,6 @@ located error.
 | [CEL reference](/docs/reference/cel) | The full language: operators, stdlib, expression envelope |
 | [Data Model](/docs/build/data) | Where formula fields live |
 | [Validation Rules](/docs/build/data/validation-rules) | CEL conditions that block bad writes |
-| [Views](/docs/build/interface/views) | CEL in `visibleOn` and `conditionalFormatting` |
+| [Views](/docs/build/interface/views) | CEL in `visibleWhen` and `conditionalFormatting` |
 | [Flows](/docs/build/automation/flows) | CEL in decisions and hook conditions |
 | [Field Types](/docs/reference/field-types) | `formula`, `summary`, `autonumber` and friends |

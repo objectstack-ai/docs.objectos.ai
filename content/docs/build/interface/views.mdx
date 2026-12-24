@@ -1,30 +1,30 @@
 ---
 title: Views
 seoTitle: "Views: List, Kanban, Calendar, Gantt and Form"
-description: List, Form, Kanban, Calendar, Gantt and more — how every object surface is declared.
+description: List, Kanban, Calendar, Gantt and more, plus the forms that open by link or by action — how each is declared.
 editions: [community, cloud, enterprise]
 ---
 
-A **view** is how a user sees and edits records. Views are
-declarative metadata — same lifecycle as objects: declare them once,
-ship them with your package, render anywhere.
+A **view** is how a user sees many records: a grid, a kanban board, a
+calendar. A **form** collects one record. Both are declarative metadata —
+same lifecycle as objects: declare them once, ship them with your package,
+render anywhere — and each is its own kind of item:
 
-Two kinds:
-
-- **List views** — visualise many records (grid, kanban, calendar, …)
-- **Form views** — view / edit a single record (simple, tabbed,
-  wizard, …)
+- **List views** — declared with `defineView`, listed under `views`
+- **Forms** — declared with `defineForm`, listed under `forms`: a public form,
+  or one an action opens. The console's New and Edit forms are not among
+  them; they are laid out from the object itself (see
+  [Forms](/docs/build/interface/forms))
 
 Schema source:
 [`packages/spec/src/ui/view.zod.ts`](https://github.com/objectstack-ai/objectstack/blob/main/packages/spec/src/ui/view.zod.ts).
 
 ## The shortest possible declaration
 
-Every object automatically gets a default grid list + simple form even
-if you declare no views. To override or extend them, declare the
-object's views in a `defineView` container, beside the object rather
-than inside it: `list` is the default list, `form` the default form,
-and each view names its object through `data`.
+Every object automatically gets a default grid list, and create and edit
+forms, even if you declare nothing. To shape its lists, declare them in a
+`defineView` container, beside the object rather than inside it: `list` is
+the default list, and each view names its object through `data`.
 
 ```ts
 // src/ui/views/support_ticket.view.ts
@@ -37,13 +37,6 @@ export const SupportTicketViews = defineView({
     type: 'grid',
     data,
     columns: ['subject', 'status', 'priority', 'assignee'],
-  },
-  form: {
-    type: 'simple',
-    data,
-    sections: [
-      { name: 'details', label: 'Details', fields: ['subject', 'description', 'priority', 'status', 'assignee'] },
-    ],
   },
 });
 ```
@@ -59,9 +52,8 @@ export default defineStack({
 ```
 
 For multi-view objects (e.g. a Kanban *and* a calendar over the same
-data), add named views to the same container: `listViews` for the view
-switcher, `formViews` for forms opened by name. Every list view keeps a
-top-level `columns`, whatever its type:
+data), add named views to the same container's `listViews`, which feeds the
+view switcher. Every list view keeps a top-level `columns`, whatever its type:
 
 ```ts
 export const SupportTicketViews = defineView({
@@ -80,18 +72,11 @@ export const SupportTicketViews = defineView({
       sort: [{ field: 'assignee', order: 'asc' }],
     },
   },
-  formViews: {
-    quick: { type: 'modal', data, sections: [{ name: 'quick', label: 'Quick edit', fields: ['status', 'priority', 'assignee'] }] },
-    full: {
-      type: 'tabbed', data,
-      sections: [
-        { name: 'details', label: 'Details', fields: ['subject', 'description'] },
-        { name: 'triage', label: 'Triage', fields: ['status', 'priority', 'assignee'] },
-      ],
-    },
-  },
 });
 ```
+
+A view container holds lists only: `form` and `formViews` are refused there.
+Declare a form with `defineForm` instead ([Forms](#forms), below).
 
 The container and its rules are documented in full in ObjectStack's
 [View metadata](https://objectstack.ai/docs/ui/views).
@@ -130,13 +115,14 @@ naming its object, as above.
   sort:   [ { field: 'created_at', order: 'desc' } ],
   pagination: { pageSize: 25 },
   searchableFields:   ['subject','description'],
-  filterableFields:   ['status','priority','assignee'],
+  userFilters: {                                        // the quick-filter bar
+    element: 'dropdown',
+    fields: [{ field: 'status' }, { field: 'priority' }, { field: 'assignee' }],
+  },
 
-  navigation: { mode: 'drawer' },                       // 'page' | 'drawer' | 'modal' | 'split' | 'popover' | 'new_window' | 'none'
   selection:  { type: 'multiple' },                     // 'none' | 'single' | 'multiple'
 
   rowActions:  ['close_ticket','assign_to_me'],
-  bulkActions: ['bulk_close','bulk_export'],
 
   conditionalFormatting: [
     { condition: P`record.priority == 'urgent'`, style: { background: '#fef2f2', fontWeight: '600' } }   // style values are strings
@@ -148,7 +134,14 @@ naming its object, as above.
 ```
 
 `filter` and `sort` compile to [ObjectQL](/docs/reference/objectql);
-`rowActions` and `bulkActions` reference [actions](./actions) by name.
+`rowActions` references [actions](./actions) by name. The actions a selection of
+rows offers are not set on the view: they are the object's actions whose
+`locations` include `selection`.
+
+A list opens a record one way in every view: its **name** opens the full page,
+and the side-panel icon shown on hover opens it in a drawer over the list. Set
+`navigation: { preventNavigation: true }` for rows that should open nothing;
+`navigation.mode` no longer chooses between a page and a drawer.
 
 ### Kanban
 
@@ -247,46 +240,59 @@ The inline `xAxisField` / `yAxisFields` / `aggregation` / `groupByField` shape
 was removed in 9.0 — every chart, dashboard widget, and report now binds a
 dataset. For richer, cross-object analytics use the dedicated reports surface.
 
-## Form view types
+## Forms
+
+A form is a `defineForm` item. Its `name` is `<object>.<key>`, `object` is what
+a submission creates a record in, and the rest of its body sits at the top
+level, with no `data`:
+
+```ts
+// src/forms/support_ticket.form.ts
+import { defineForm } from '@objectstack/spec';
+
+export const TicketIntakeForm = defineForm({
+  name: 'support_ticket.intake',
+  object: 'support_ticket',
+  label: 'New ticket',
+  type: 'tabbed',
+  sections: [
+    { name: 'overview', label: 'Overview', fields: ['subject','priority','description'] },
+    { name: 'customer', label: 'Customer', fields: ['customer','contact','email','phone'] },
+  ],
+  submitBehavior: { kind: 'continue' },   // 'thank-you' | 'redirect' | 'continue' | 'next-record'
+});
+```
+
+List it on the stack beside the views: `forms: [TicketIntakeForm]`.
 
 | `type` | Layout |
 |:--|:--|
 | `simple` | Single column or sections (default) |
 | `tabbed` | Tabbed sections |
 | `wizard` | Step-by-step flow |
-| `split` | Master-detail two-pane |
-| `drawer` | Side panel form |
-| `modal` | Dialog form |
 
-```ts
-// One form view; the container and `data` are omitted (see above).
-{
-  type: 'tabbed',
-  sections: [
-    { label: 'Overview', fields: ['subject','status','priority','assignee'] },
-    { label: 'Customer', fields: ['customer','contact','email','phone'] },
-    { label: 'Resolution', fields: ['resolution_notes','resolved_at'] }
-  ],
-  submitBehavior: { kind: 'next-record' }   // 'thank-you' | 'redirect' | 'continue' | 'next-record'
-}
-```
+`type` is the layout only; `modal`, `drawer` and `split` are refused, because
+where a form opens is decided by what opens it. That is a public link (below)
+or an [action](./actions) of type `form` whose `target` is the form's name. A
+form that nothing opens is reported by `os validate` (`form-consumer-less`).
 
 ### Public forms
 
 Forms can be made anonymous-accessible:
 
 ```ts
-// One form view; the container and `data` are omitted (see above).
-{
+export const ContactUsForm = defineForm({
+  name: 'lead.contact_us',
+  object: 'lead',
   type: 'simple',
-  sections: [ { fields: ['name','email','message'] } ],
+  sections: [ { name: 'about_you', label: 'About you', fields: ['name','email','message'] } ],
   sharing: {
     enabled: true,
     publicLink: 'contact-us',                // slug under /forms/
-    allowAnonymous: true
+    allowAnonymous: true,
   },
-  submitBehavior: { kind: 'thank-you' }
-}
+  submitBehavior: { kind: 'thank-you' },
+});
 ```
 
 This automatically exposes `GET /api/v1/forms/contact-us` and
@@ -295,8 +301,8 @@ don't require authentication. See [REST API → Public forms](/docs/reference/re
 
 ## Visibility, ARIA, theming
 
-- `visibleOn: P\`...\`` — on form **sections** and **fields**, hide them
-  based on user / record / env (CEL predicate)
+- ``visibleWhen: P`...` `` — on form **sections** and **fields**, hide them
+  based on the user or the record (CEL predicate)
 - `aria: { label, description, ... }` — ARIA attributes for screen readers
   (list and form views)
 - `appearance: { showDescription, allowedVisualizations: [...] }` — on list
@@ -316,7 +322,7 @@ view shows up. See [AI Builder](/docs/build/ai-builder).
 ## See also
 
 - [Data model](/docs/build/data) — the objects views read from
-- [Actions](./actions) — what `rowActions` / `bulkActions` reference
+- [Actions](./actions) — what `rowActions` references
 - [ObjectQL](/docs/reference/objectql) — what `filter` / `sort` compile to
-- [CEL](/docs/reference/cel) — `conditionalFormatting`, `visibleOn`
+- [CEL](/docs/reference/cel) — `conditionalFormatting`, `visibleWhen`
 - [`@objectstack/spec/ui/view.zod.ts`](https://github.com/objectstack-ai/objectstack/blob/main/packages/spec/src/ui/view.zod.ts) — schema

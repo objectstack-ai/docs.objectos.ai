@@ -7,7 +7,7 @@ editions: [community, cloud, enterprise]
 Everything about *who exists* in your deployment — people, the org tree
 they sit in, the teams they collaborate in, and the service accounts
 that act on their behalf — is managed from
-**Setup → People & Organization** (`/apps/setup`).
+**Setup → Users & Organization** (`/apps/setup`).
 
 The underlying identity objects (`sys_user`, `sys_organization`,
 `sys_member`, `sys_business_unit`, `sys_team`, `sys_invitation`,
@@ -23,7 +23,7 @@ for what each one represents.
 
 ## Build the organization (business units)
 
-**Setup → People & Organization → Business Units.**
+**Setup → Users & Organization → Business Units.**
 
 The business-unit tree is the *one* hierarchy in the access model: it
 decides visibility depth (`unit`, `unit_and_below`) and delegated-admin
@@ -54,7 +54,7 @@ Three similarly-named things, three different jobs — don't mix them up:
 
 ## Add people
 
-**Setup → People & Organization → Users.** Three ways in, all
+**Setup → Users & Organization → Users.** Three ways in, all
 first-class:
 
 | Path | When to use | What happens |
@@ -64,7 +64,7 @@ first-class:
 | **Import** (toolbar) | Bulk onboarding from CSV/Excel | Wizard with column mapping and dry-run preview; up to 500 rows per batch. Pick the sign-in policy — the default **auto** (16.0) invites every reachable row and falls back to a one-time temporary password only for unreachable ones; or choose explicitly: no password (first sign-in via OTP/magic/reset link), send invitations, or one-time temporary passwords |
 
 Pending invitations are listed under
-**Setup → People & Organization → Invitations**.
+**Setup → Users & Organization → Invitations**.
 
 **On ObjectOS Cloud** the toolbar is different, because sign-in lives in
 ObjectOS Cloud rather than in the environment. **Invite User**, **Create
@@ -174,7 +174,7 @@ and re-anchor their position assignments — see
 
 ## Teams
 
-**Setup → People & Organization → Teams.** Teams are flat collaboration
+**Setup → Users & Organization → Teams.** Teams are flat collaboration
 groups: sharing rules and record shares can target them, but they never
 carry permission sets. Use them when a cross-department group needs to
 see a set of records without changing anyone's job function or the org
@@ -215,12 +215,12 @@ user:
 1. **Create User** for the integration (no invite needed).
 2. Assign it the smallest permission set that covers the integration's
    objects — never an admin set.
-3. Mint an API key for it, from **Setup → Connect an Agent** or over
-   REST:
+3. Signed in as that user, mint an API key from **Account → Developer → API
+   Keys** or over REST; a key always belongs to whoever mints it:
 
 ```bash
 curl -b cookies.txt -X POST https://crm.example.com/api/v1/keys
-# → { "key": "osk_..." }  — shown once; store it in your secret manager
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }  — shown once
 ```
 
 Key usage, headers, and rotation are covered in

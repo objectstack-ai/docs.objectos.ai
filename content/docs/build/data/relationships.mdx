@@ -153,10 +153,14 @@ export const Enrollment = ObjectSchema.create({
     }),
   },
   indexes: [
-    { fields: ['student', 'course'], unique: true },  // one enrollment per pair
+    { fields: ['student', 'course'], unique: 'organization' },  // one enrollment per pair
   ],
 });
 ```
+
+A unique index names its scope: `'organization'` allows one row per pair within
+each organization, `'global'` one across the whole deployment. An index with
+`unique: true` is refused.
 
 Each side sees the junction records as a related list, and the junction
 object itself is a natural home for attributes of the pairing (grade,

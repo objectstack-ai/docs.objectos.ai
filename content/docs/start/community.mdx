@@ -132,8 +132,8 @@ REST endpoints, generated views, audit log entries, permission gates.
 No file edited, no restart. See [Build → AI Builder](/docs/build/ai-builder)
 for the full vocabulary.
 
-> **Hand-coding in your IDE?** Run `npx skills add objectstack-ai/objectstack/skills`
-> to teach Claude Code / Cursor / Copilot / Codex how to author
+> **Hand-coding in your IDE?** Install the
+> ObjectStack skills to teach Claude Code / Cursor / Copilot / Codex how to author
 > ObjectStack metadata — the ontology ObjectOS runs — against the real Zod
 > schemas. See [Build → IDE Skills](/docs/build/ai-skills).
 
@@ -290,10 +290,10 @@ have:
 - **A generated list, form and record page** — open
   `http://localhost:3000/_console/apps/com.example.my-app/my_app_task`. To put
   Tasks in the app's menu, add an entry to `src/apps/main.app.ts` (below).
-- **A Task row in the permission-set editor** — Setup → Permission Sets, open
-  a set, *Design in Studio*: create, read, edit and delete for that set.
+- **A Task row in the permission-set editor** — Setup → Access &
+  Sharing → Positions and Permissions, open a set in Studio: create, read, edit and delete for that set.
 - **Audit log entries** — each create, update and delete, listed under
-  Setup → Audit Logs.
+  Setup → Audit & Data → Audit Log.
 
 ```bash
 curl -c cookies.txt -H 'Content-Type: application/json' \
