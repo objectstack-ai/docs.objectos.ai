@@ -134,7 +134,7 @@ export async function GET() {
     'This is the ObjectOS product and developer documentation, grouped by the ' +
       'sections used in the site navigation. Every page below is also available ' +
       'as Markdown by appending `.mdx` to the URL exactly as listed (for ' +
-      `example \`${localeUrl(LANG, 'docs/quickstart.mdx')}\`), and ` +
+      `example \`${localeUrl(LANG, 'docs/start/community.mdx')}\`), and ` +
       `\`${SITE_URL}/llms-full.txt\` carries the full text of every page in ` +
       'one file. Both are English-only: the locale-prefixed URLs under Other ' +
       'Languages below have no `.mdx` form.',

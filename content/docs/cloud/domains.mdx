@@ -1,7 +1,7 @@
 ---
 title: Domains
 seoTitle: "ObjectOS Cloud Domains: Branded Platform Subdomains"
-description: Every ObjectOS Cloud environment answers at a branded platform subdomain, free on every plan. Change the label, or add a second one, from the environment's settings.
+description: Every ObjectOS Cloud environment answers at a branded platform subdomain, free on every plan. See them all in one list, and change, add or remove one from the environment's page.
 editions: [cloud]
 ---
 
@@ -15,31 +15,66 @@ your choice on the platform domain.
 | How many | Add as many as you like |
 | Certificate | Covered by the platform's own |
 
-Platform subdomains are free on every plan, as ruled on
-[cloud#1087](https://github.com/objectstack-ai/cloud/issues/1087).
+Platform subdomains are free on every plan.
 
 ObjectOS Cloud does not offer pointing a domain you own at an environment.
 
+## See every address
+
+Open the environment's page and choose the **Web address and access** tab. Owners
+and admins reach the page with **System** in the cloud console's sidebar. The
+**Web addresses** list holds every address the environment answers at, on every
+plan, with the main address first. The main address is the one to give people.
+
+Two kinds of address appear in the list:
+
+- **Built in** — an address starting with `os-` that comes with the environment.
+  It keeps working whatever you change, and it cannot be removed.
+- **Platform subdomain** — an address with a readable first part, such as `acme`.
+  A new environment usually starts with one made from your organization's name.
+
 ## Change the address
 
-Your environment's address is your organization's
-[slug](/docs/cloud/organization#the-organization-slug) on the platform domain.
-It is free on every plan, and so is any other branded label you choose.
+Changing the address replaces the main address. An owner or admin does it on the
+**General** tab, under **Name and web address**, with **Change web address**.
 
-To change it, open the environment's **Settings → Name and domain** and choose
-**Change Hostname**. Type just the label: the platform domain is added for you.
-A label is 4 to 63 lowercase letters, digits and dashes, with no dash at either
-end and no two in a row, and a few reserved words are refused. It does not have
-to start with your organization's slug.
+The dialog asks for the first part of the address only; the platform domain after
+it is fixed. The first part is 4 to 63 lowercase letters, digits and hyphens, with
+no hyphen at either end and no two in a row, and a few reserved words are refused.
+
+What happens to the present address depends on its kind, and the dialog says which
+applies:
+
+- **The built-in address keeps working.** It still opens the environment after the
+  change.
+- **A platform subdomain stops working at once**, whether you chose it or it came
+  from your organization's name. Links and bookmarks to it no longer open the
+  environment, and another organization can take the address.
+
+To move to a new address without breaking old links, add the new one first, as
+described below, then make it the main address.
 
 ## Add a second address
 
-To add a second platform subdomain instead of replacing the first, use
-**Add Domain** in the same section. The address shown on the environment's
-**Overview** is the one to give people.
+To add another platform subdomain and keep the present one, choose
+**Add web address**, also on the **General** tab under **Name and web address**.
+This dialog asks for the first part only too. The new address opens the
+environment alongside the others.
+
+To make it the main address, choose **Set as main address** on its row under
+**Web address and access**. The earlier main address keeps working.
 
 Sessions belong to one address: switching between two of them means signing in
 again.
+
+## Remove an address
+
+An owner or admin can remove an address with **Remove** on its row under
+**Web address and access**. It stops opening the environment at once, and links
+that use it stop working.
+
+Two addresses cannot be removed: the built-in one and the main one. To remove the
+main address, set another address as the main one first.
 
 ## Next
 

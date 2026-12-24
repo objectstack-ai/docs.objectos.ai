@@ -58,7 +58,7 @@ is freed.
 
 Every environment's [MCP endpoint](/docs/configure/mcp#on-objectos-cloud)
 accepts a set number of requests, shared by every agent connected to that
-environment. Ruled on [cloud#3203](https://github.com/objectstack-ai/cloud/issues/3203).
+environment.
 
 - **Free:** 20 requests a minute and 1,000 a UTC day.
 - **Team and above:** 120 requests a minute, with no daily cap.
@@ -88,8 +88,7 @@ Authoring writes that arrive through MCP — the build tools that create or chan
 metadata — are also counted per UTC day: **200** on Free and **2,000** on Team
 and above. Reads and checks are not counted. Both refusals use the same
 `RATE_LIMIT_EXCEEDED` answer as the request limit, with the count, the limit
-and when it resets. Ruled on
-[cloud#3303](https://github.com/objectstack-ai/cloud/issues/3303).
+and when it resets.
 
 ## Next
 

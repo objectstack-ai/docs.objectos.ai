@@ -257,12 +257,10 @@ details live.
 ### Turn on AI agent access
 
 Exposing an environment's data to an outside AI client is the organization's
-decision, so each environment has its own switch, on every plan (ruled on
-[cloud#1248](https://github.com/objectstack-ai/cloud/issues/1248)). A **new
+decision, so each environment has its own switch, on every plan. A **new
 environment starts with it on**, and an owner or admin can
-[turn it off](#turn-it-off) at any time (ruled on
-[cloud#3628](https://github.com/objectstack-ai/cloud/issues/3628)). An
-environment created before that keeps the switch it had, so an older
+[turn it off](#turn-it-off) at any time. An environment created before new
+environments started with it on keeps the switch it had, so an older
 environment may still be off.
 
 The steps below are needed only for an environment whose endpoint is off: an
@@ -295,8 +293,7 @@ as the person who minted it and can never be minted for someone else.
 ### Limits
 
 Each environment's endpoint accepts a set number of requests, shared by every
-agent connected to it (ruled on
-[cloud#3203](https://github.com/objectstack-ai/cloud/issues/3203)):
+agent connected to it:
 
 | Plan | Per minute | Per UTC day |
 |---|---|---|
