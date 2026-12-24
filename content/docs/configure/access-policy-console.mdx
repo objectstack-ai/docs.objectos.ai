@@ -1,0 +1,64 @@
+---
+title: Access Policy Console
+seoTitle: "Access Policy Console: Preview Who You Would Lock Out"
+description: Before you save an IP allow-list or require multi-factor authentication, see which members it would lock out — and afterwards, which sign-ins it refused and who changed it.
+editions: [enterprise]
+---
+
+An IP allow-list or a multi-factor rule can lock out the people who need the
+system, sometimes the administrator who saved it. The access policy console
+shows who would be affected **before** you save, and what the policy did
+afterwards.
+
+| Part | Edition |
+|---|---|
+| The access policy: allowed IP ranges, multi-factor level and session limits for an organization, and their enforcement | Every self-managed edition |
+| The console: the preview and the reports on this page | Enterprise license |
+
+On Enterprise 18.6.0 the console is at Setup → Apps → **Access policy
+console**.
+
+## Preview a lock-out
+
+1. Open the console and choose **Preview lock-out**.
+2. Enter the IP ranges you plan to allow, one per line, the multi-factor level
+   you plan to require, or both. The level is **Off**, **Administrators** or
+   **Everyone**.
+3. Read the result. **Nothing is saved.**
+4. When it looks right, choose **Edit access policy** and save the policy there.
+
+The answer separates two groups:
+
+| Result | Meaning |
+|---|---|
+| **Locked out** | Members who would be refused from every address they are known to use, and members who would be held because multi-factor is required and they have not set it up |
+| **Refused from some addresses** | Members who could still sign in from one address but not from another, for example from the office and not from home |
+
+The preview judges members by the addresses of their open sessions and of their
+sign-ins in the last 30 days. Two limits follow from that:
+
+- A member with no known address cannot be judged by address.
+- It judges up to **2,000 members**. In a larger organization it says how many
+  it did not judge.
+
+## See what the policy did
+
+| Report | Shows |
+|---|---|
+| **Sign-ins refused by the network list** | The account, the address it came from and the time. Repeated refusals from one address are combined into one row with a count. |
+| **Sign-ins held for multi-factor authentication** | Each sign-in held because the account has not set up an authenticator app |
+| **Policy changes** | Who changed the policy, when, and the value before and after |
+
+You can search the reports and export them as CSV, Excel or JSON.
+
+## A safe way to introduce a restriction
+
+1. Preview it, and collect the addresses that are missing from the list.
+2. For multi-factor, start with **Administrators**, then move to **Everyone**.
+3. Tell the people in the result before you save.
+4. Check the refused sign-ins the next morning.
+
+## Next
+
+- [Authentication](/docs/configure/authentication) — sign-in methods and multi-factor.
+- [Audit Compliance](/docs/operate/audit-compliance) — keep and export the record.

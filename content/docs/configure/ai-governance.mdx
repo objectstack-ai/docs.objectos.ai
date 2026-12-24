@@ -1,0 +1,143 @@
+---
+title: AI Governance
+seoTitle: "AI Governance: See, Limit and Turn Off Every AI"
+description: See every AI that acts in your organization, turn one off, limit it to named objects, trace what it did, and report on it — for the in-product AI and for external agents over MCP.
+editions: [enterprise]
+---
+
+With AI governance, an administrator can answer four questions about AI in
+their organization: which AI acts here, what it may touch, what it did, and how
+to stop it. It covers the **in-product AI** and **external agents**, such as
+Claude or Cursor, that connect over [MCP](/docs/configure/mcp). It is part of
+every ObjectOS Enterprise license.
+
+One rule holds with or without it: an AI acts **as a person**, and never gets
+more than that person's own permissions.
+
+| You want to | Go to |
+|---|---|
+| See every AI, turn one off, limit it | Setup → Apps → **AI workforce** |
+| Follow one conversation step by step | Setup → Diagnostics → **AI call trace** |
+| Sum up a month or a quarter | Setup → Apps → **AI governance report** |
+| Give the record to an auditor | The **AI Audit Log Export** permission set |
+
+The menu names are those of Enterprise 18.6.0. In a later release, search Setup
+for the page by name.
+
+## AI workforce
+
+The page lists every AI in your active organization: what kind it is, whose it
+is, what it can reach and when it last acted. Only administrators of the
+organization can open it.
+
+| Kind | What one row is |
+|---|---|
+| **Built-in agent** | An agent of the product, such as `ask`. It acts as whichever member is chatting with it. |
+| **MCP client** | One application one member has allowed to connect. It acts as that member, within the scopes they granted. |
+| **Member credential over MCP** | A member's own API key or session used over MCP. This is one row per member; it does not say which key. |
+
+The page shows the first AIs in the list and says how many more there are. The
+API below returns all of them.
+
+### Turn an AI off
+
+Write a reason, then choose **Turn off**. Its next call in this organization is
+refused, and stays refused until you choose **Turn back on**. Administrators of
+the organization see the reason; the AI and its user do not. Turning one AI off
+leaves the person's own access as it is.
+
+### Limit an AI to some objects
+
+List the objects it may use, each with `:read` or `:write`, then choose **Limit
+access**:
+
+```text
+account:read, opportunity:write
+```
+
+`write` includes `read`. The AI then reaches only these objects, and still
+never more than its user can. **Remove limit** lifts it.
+
+Each of these changes is recorded in the AI audit log with who made it.
+
+### The same over the API
+
+| Request | Body |
+|---|---|
+| `GET /api/v1/ai-governance/workforce` | — |
+| `POST /api/v1/ai-governance/workforce/disable` | `{ "actorId", "reason" }` |
+| `POST /api/v1/ai-governance/workforce/restore` | `{ "actorId" }` |
+| `POST /api/v1/ai-governance/workforce/scope` | `{ "actorId", "grants" }` |
+| `POST /api/v1/ai-governance/workforce/scope/clear` | `{ "actorId" }` |
+
+`actorId` is the `id` of a row in the list. Each call works on the caller's
+active organization only, and answers `403` to anyone who does not administer
+it.
+
+## AI call trace
+
+The trace shows what the in-product AI did in one turn: the question, every
+model call with its model, tokens, latency and cost, every tool call in order
+with its object, arguments, decision and result, and the answer. Calls that
+were refused or failed have a list of their own. Search by conversation or turn
+to follow one task.
+
+Calls from external agents are listed separately, because they belong to no
+conversation in ObjectOS. For these, the names of the arguments are recorded
+and their values are not.
+
+## AI governance report
+
+Choose this month, last month, this quarter or last quarter. The report counts:
+
+- calls by the in-product AI by agent, and by external agents by application;
+- calls by user;
+- what was refused, by decision and by code, and who ran into a usage limit;
+- the objects the AI touched and the tools it used;
+- activity per day or per week.
+
+Each table exports as CSV, Excel or JSON for a person who holds the export
+permission below. The report is computed when you open it. It is not sent by
+email on a schedule.
+
+## Export the AI audit log
+
+Assign the permission set **AI Audit Log Export** to the person who hands the
+log to an auditor. Nobody holds it by default, administrators included. The
+holder exports up to 50,000 rows per call, and each export is recorded in the
+[audit log](/docs/operate/audit-logs):
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o ai-audit.csv \
+  "$BASE/api/v1/data/sys_ai_audit_log/export?format=csv"
+```
+
+To send tool calls of the in-product AI to Splunk or Datadog as they happen,
+see [Audit Compliance](/docs/operate/audit-compliance#stream-to-splunk-or-datadog).
+
+## Keep sensitive data from the AI
+
+- **Field permissions apply before the AI sees the data.** A field the person
+  may not read is removed from the result before it reaches the model. The same
+  holds for external agents. Set it up with
+  [field-level security](/docs/configure/permissions/field-level-security).
+- **Text that looks like a card number, an API key or a token** is masked in
+  what the in-product AI's tools return and in the recorded arguments.
+- **What a person types or pastes into the chat is not masked.** It goes to the
+  model as written.
+- **Limit daily use** with `OS_AI_DAILY_QUOTA`, the number of messages each
+  person may send to the in-product AI in a day. A refusal is recorded. It is a
+  usage guardrail, not a billing meter.
+
+## Where it does not apply
+
+- **ObjectOS Cloud**, on the Free and Team plans, has no AI governance pages.
+- **The artifact-pinned shape** (`OS_ARTIFACT_URL`) does not load them. Use the
+  image's own app or the composed shape
+  ([Run shapes](/docs/deploy#three-run-shapes)).
+
+## Next
+
+- [MCP](/docs/configure/mcp) — how external agents connect, and the scopes a member grants.
+- [Security & Compliance](/docs/reference/security#audit-events) — which AI events are recorded.
+- [Licensing](/docs/deploy/licensing) — what an Enterprise license unlocks.

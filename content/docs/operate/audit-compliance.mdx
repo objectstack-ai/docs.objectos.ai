@@ -1,0 +1,129 @@
+---
+title: Audit Compliance
+seoTitle: "Audit Compliance: Retention, Export, Splunk, Datadog"
+description: How long an ObjectOS Enterprise deployment keeps its audit log, where older rows go, who can export them, and how to stream audit events to Splunk or Datadog.
+editions: [enterprise]
+---
+
+Security reviews ask three questions about an audit log: how long you keep it,
+how an auditor gets a copy, and whether it reaches your monitoring system. This
+page answers them for ObjectOS Enterprise. What the log records, and how to
+read it in the app, is on [Audit Logs](/docs/operate/audit-logs).
+
+| Question | Answer |
+|---|---|
+| How long is it kept? | 90 days in the main database, then 7 years in an archive you choose |
+| Who can export it? | Only people an administrator gives the **Audit Log Export** permission set. Nobody holds it by default. |
+| Can it feed our SIEM? | Yes: Splunk and Datadog, about a second after each event |
+
+Retention works without a license. Export and streaming are the **audit
+compliance** feature of an Enterprise license
+([Licensing](/docs/deploy/licensing#what-an-enterprise-license-unlocks)).
+
+## Retention and the archive
+
+An audit row stays in the main database for **90 days**. An hourly job then
+moves it to the archive, where it stays for **7 years** before it is deleted.
+`OS_AUDIT_ARCHIVE_URL` says where the archive is:
+
+| Value | What happens |
+|---|---|
+| `file:/data/audit-archive.db` | A SQLite file in the data volume. New installations made with the install script start with this. The kit's `backup.sh` includes it. |
+| `postgres://USER@HOST:5432/DBNAME` | A second PostgreSQL database, which must exist already. Put its password in `OS_DATASOURCE_ARCHIVE_PASSWORD`, never in the URL. Back it up yourself: `backup.sh` covers only the main database. |
+| `off`, or not set | No archive. **Nothing is ever deleted**, and the table keeps growing. A deployment installed before 4.4.0 is in this state until you add the setting. |
+
+The boot log has one `[audit-retention]` line that says which of these applies.
+The runtime refuses to start when the archive is the main database itself, or
+when the URL contains a password.
+
+To add an archive to a running deployment, set the variable in `.env` and run
+`docker compose up -d`. The backlog moves in batches, from about an hour later.
+
+**Keep rows longer in the main database.** For the whole deployment:
+
+```bash
+OS_LIFECYCLE_RETENTION_OVERRIDES={"sys_audit_log":{"maxAge":"365d"}}
+```
+
+An administrator can set the same value for one organization in Setup, under
+the **Data Lifecycle** settings. A value in `.env` wins over it. The 7 years in
+the archive cannot be changed.
+
+## Export
+
+**Give someone the right to export.** Assign the permission set **Audit Log
+Export** to the person, in Setup or through the API. It allows reading and
+exporting the audit log, and nothing else. The first administrator does not
+hold it either; they can assign it to themselves.
+
+```bash
+curl -X POST "$BASE/api/v1/data/sys_user_permission_set" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "usr_123", "permission_set": "audit_log_export"}'
+```
+
+**Export.** The holder downloads the log as CSV, Excel or JSON:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o audit.csv \
+  "$BASE/api/v1/data/sys_audit_log/export?format=csv"
+```
+
+- `format` is `csv`, `xlsx` or `json`. `filter` narrows the export by date,
+  user, action or object.
+- One call returns at most **50,000 rows**. Split a longer period by date.
+- **Every export is itself recorded** in the audit log: who exported, how many
+  rows, and which fields the filter used.
+- The export covers the rows in the main database. Rows that have moved to the
+  archive are not in it.
+
+Without the license the permission set does not exist, and an export of the
+audit log is refused with `403`.
+
+The log of AI activity has a permission set of its own; see
+[AI Governance](/docs/configure/ai-governance#export-the-ai-audit-log).
+
+## Stream to Splunk or Datadog
+
+Set three variables in `.env` and run `docker compose up -d`:
+
+| Variable | Value |
+|---|---|
+| `OS_AUDIT_SIEM_URL` | The full address of the collector. Splunk: `https://SPLUNK_HOST:8088/services/collector/event`. Datadog: `https://http-intake.logs.datadoghq.com/api/v2/logs`, or your site's intake host. A URL with credentials in it refuses the boot. |
+| `OS_AUDIT_SIEM_FORMAT` | `splunk-hec` or `datadog` |
+| `OS_AUDIT_SIEM_TOKEN` | The Splunk HEC token, or the Datadog API key |
+| `OS_AUDIT_SIEM_ACTIONS` | Optional. The actions to send, comma-separated, such as `login,login_failed,account_locked,export,config_change`. Not set, everything is sent. |
+| `OS_AUDIT_SIEM_QUEUE_MAX` | Optional. How many events wait in memory while the collector is unreachable. The default is 10,000. |
+
+The boot log has one `[audit-siem]` line that says where events go, or that
+streaming is off.
+
+| Event | Sent as |
+|---|---|
+| Sign-in, sign-out, failed sign-in, locked account | `login`, `logout`, `login_failed`, `account_locked` |
+| Data export, the audit log included | `export` |
+| Permission change | `create`, `update` or `delete` on the permission records |
+| Setting change | `config_change` |
+| Record change, import, action run | `create` / `update` / `delete`, `import`, `action_invocation` |
+| Tool call by the in-product AI | `ai_tool_call` |
+
+An event says who did what, on which record, when, and from which address.
+**The values of record fields are never sent.** The before and after values
+stay in the audit log.
+
+### What streaming does not do
+
+- **It does not report every use of an API key or OAuth token, or report
+  runs.** The audit log does not record those, so there is nothing to send. A
+  record changed with an API key is sent, as a record change.
+- **It is not a guaranteed queue.** A failed delivery is retried up to five
+  times. Events beyond that, beyond the queue limit, or still waiting when the
+  service stops are not sent, and the service log says how many were dropped. The
+  audit log keeps every row, so fill a gap with an export.
+- **Syslog is not supported.**
+
+## Next
+
+- [Audit Logs](/docs/operate/audit-logs) — what is recorded, and who sees which rows.
+- [Backup](/docs/operate/backup) — include the archive in your backup.
+- [Security & Compliance](/docs/reference/security) — the overview for a security review.
