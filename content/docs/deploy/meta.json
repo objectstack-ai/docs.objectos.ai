@@ -1,5 +1,5 @@
 {
   "title": "Deploy",
   "defaultOpen": false,
-  "pages": ["index", "docker", "kubernetes", "air-gapped", "licensing", "multi-organization", "enterprise-releases"]
+  "pages": ["index", "docker", "kubernetes", "enterprise-install", "air-gapped", "offline-bundle", "licensing", "multi-organization", "enterprise-releases"]
 }
