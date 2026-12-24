@@ -1,0 +1,144 @@
+---
+title: SCIM Provisioning
+seoTitle: "SCIM 2.0 Provisioning: Create and Deactivate Users"
+description: Let your identity provider create, update and deactivate ObjectOS users over SCIM 2.0 — turn it on, connect Okta or Microsoft Entra ID, map groups to permission sets, and see what happens when someone leaves.
+editions: [community, enterprise]
+---
+
+With SCIM 2.0, your identity provider manages the accounts in ObjectOS. Assign
+a person there, and their account appears here. Deactivate them there, and
+their access here ends within seconds of the request.
+
+SCIM manages accounts. Signing in is [single sign-on](/docs/configure/authentication),
+which you set up separately, usually with the same provider.
+
+| | **Community** | **Enterprise** |
+|---|---|---|
+| SCIM 2.0 | Included, off until you set `OS_SCIM_ENABLED=true` | On by default with a license. `OS_SCIM_ENABLED=false` turns it off. |
+| Seeing what the provider did | The audit log | The audit log and the [SCIM provisioning page](#enterprise-adds) |
+
+> We tested this end to end with a SCIM client that sends the requests Okta and
+> Microsoft Entra ID send, and not yet against a live Okta or Entra ID tenant.
+> Try it with one test user first.
+
+## Before you start
+
+- A **platform administrator** account. Only a platform administrator can create
+  SCIM credentials and map groups.
+- An `https://` address of your deployment that the identity provider can
+  reach. This page writes it as `https://objectos.example.com`.
+
+## 1. Create a credential
+
+1. In Setup, open **SCIM Credentials** and choose **Mint Credential**.
+2. Enter a **Connection ID**, a name that stays the same, such as `okta-prod`.
+   Every change this connection makes is recorded under it.
+3. Add a label and an expiry date if you want them.
+4. Copy the token. **It is shown once** and cannot be read again.
+
+To replace a token, create a second credential with the same Connection ID,
+switch the identity provider to it, check that a sync has succeeded, and then
+use **Revoke Credential** on the old one.
+
+## 2. Connect the identity provider
+
+| Setting | Value |
+|---|---|
+| Base URL (Entra ID: **Tenant URL**) | `https://objectos.example.com/api/v1/auth/scim/v2` |
+| Authentication | Bearer token: the one you copied (Entra ID: **Secret Token**) |
+| Unique identifier for users | `userName` |
+
+**Okta.** In the app's **General** tab, set **Provisioning** to **SCIM**. In
+**Provisioning → Integration**, enter the values above with **HTTP Header** as
+the authentication mode, and enable **Push New Users**, **Push Profile Updates**
+and **Push Groups**. In **To App**, enable **Create Users**, **Update User
+Attributes** and **Deactivate Users**. Then assign people to the app.
+
+**Microsoft Entra ID.** Create an enterprise application that is not in the
+gallery. In **Provisioning**, choose **Automatic** and enter the values above.
+Keep the default attribute mappings, set the scope to **Sync only assigned
+users and groups**, and assign the people. Try one person with **Provision on
+demand** before you turn provisioning on. Entra ID then syncs about every 40
+minutes.
+
+A new account is an ordinary member of the default organization and has no
+password. If people should sign in only through single sign-on, do not give
+these accounts one.
+
+**Managers.** Since ObjectStack 18.6, the `manager` attribute sets the person's
+manager in ObjectOS. If your provider sends complete user records and does not
+map `manager`, a sync clears the managers you entered by hand. Map it first.
+
+## 3. Map groups to permission sets
+
+A group in your identity provider can grant **one ordinary permission set**. It
+can never make anyone an administrator; such a mapping is refused. Save a
+mapping over the API, as a platform administrator:
+
+```bash
+curl -X POST "$BASE/api/v1/auth/admin/scim/set-group-mapping" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"connectionId": "okta-prod", "groupDisplayName": "Sales", "permissionSet": "sales_user"}'
+```
+
+- **Match by ID when the provider sends one.** Entra ID sends the group's
+  Object ID: use `groupExternalId` instead of `groupDisplayName`, and renaming
+  the group changes nothing.
+- **A mapping by name matches the exact name.** Rename the group in the
+  provider and its members lose the permission set until you update the
+  mapping. Update the mapping together with the rename.
+- A group without a mapping grants nothing. A person removed from a group loses
+  what the group gave them.
+
+## When someone leaves
+
+When the provider deactivates a person, ObjectOS does this in the same request:
+
+- it refuses their password, their open browser sessions, their API keys and
+  the AI agents they connected over MCP;
+- it takes back the permission sets their groups gave them;
+- it suspends every [AI service account](/docs/configure/mcp) they are the
+  accountable owner of, so the keys of those accounts are refused;
+- it keeps their account, their memberships and everything they created, so
+  that someone can take over the work.
+
+In our test each of these took effect within a second of the request. The
+provider's own delay comes on top: with Entra ID it can be 40 minutes, so use
+**Provision on demand** when it is urgent.
+
+**The last administrator cannot be deactivated.** The request is refused, so
+that someone can always sign in.
+
+**When you reactivate someone**, they get back the permission sets their groups
+give them. Three things differ:
+
+- **API keys stay revoked**, since ObjectStack 18.4. The person creates new ones.
+- **A local password** comes back on ObjectStack 18.6, and so on Enterprise
+  18.6.0: if the person had one, set a new one before you reactivate them. From
+  19.0, deactivating deletes the password, and only single sign-on comes back.
+- **Their AI service accounts stay suspended.** Once the person is active again,
+  or another accountable owner is named, an administrator resumes each account.
+  Its keys then work again.
+
+## Enterprise adds
+
+**The SCIM provisioning page** shows a platform administrator what each
+connection has done. On Enterprise 18.6.0 it is at Setup → Access Control →
+**SCIM provisioning**.
+
+| Section | Shows |
+|---|---|
+| **Connections** | Each credential: who created it, whether it is active, when it expires |
+| **Last sync per connection** | When the provider last changed something, and how many changes it has made |
+| **Recent SCIM operations** | Every account created, updated or deactivated and every group change. A person who holds the [Audit Log Export](/docs/operate/audit-compliance#export) permission set can export it. |
+| **Refused SCIM requests** | What ObjectOS refused, with the status and the reason |
+| **Group mappings** | Which group grants which permission set |
+
+A request with a wrong token belongs to no connection and is not listed. Look
+for it in the provider's own log.
+
+## Next
+
+- [SSO with Okta](/docs/configure/sso-okta) and [SSO with Microsoft Entra ID](/docs/configure/sso-entra-id) — sign-in with the same provider.
+- [Permission Sets](/docs/configure/permissions/permission-sets) — what a group mapping grants.
+- [Audit Compliance](/docs/operate/audit-compliance) — export the record of every change.

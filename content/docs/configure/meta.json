@@ -1,5 +1,5 @@
 {
   "title": "Configure",
   "defaultOpen": false,
-  "pages": ["index", "users", "runtime", "data-sources", "data-sync", "authentication", "sso-okta", "sso-entra-id", "permissions", "storage", "ai", "mcp", "system-settings", "localization", "currencies-and-units", "working-calendars", "notifications", "mobile-push", "api-access", "webhooks", "email"]
+  "pages": ["index", "users", "runtime", "data-sources", "data-sync", "authentication", "sso-okta", "sso-entra-id", "scim", "access-policy-console", "permissions", "customer-managed-keys", "storage", "ai", "mcp", "ai-governance", "system-settings", "localization", "currencies-and-units", "working-calendars", "notifications", "mobile-push", "api-access", "webhooks", "email"]
 }
