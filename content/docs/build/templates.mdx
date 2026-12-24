@@ -6,8 +6,9 @@ editions: [community, cloud, enterprise]
 ---
 
 Templates are **forkable starter packages**. Each one is a real,
-shaped app that you can install from the marketplace in one click, or
-clone with the CLI to get a TypeScript codebase to extend.
+shaped app whose source you clone to get a TypeScript codebase to extend.
+They are not listed in the marketplace: to install a finished app in one
+click, see [Marketplace](/docs/build/marketplace).
 
 Templates exist for two reasons:
 
@@ -16,7 +17,7 @@ Templates exist for two reasons:
 2. **Give engineering teams a starting point** — when you want code
    under source control, not just AI-generated metadata in your DB.
 
-## What ships in the default catalog
+## The templates
 
 | Template | Domain | Forkable starter for… |
 |---|---|---|
@@ -27,31 +28,29 @@ Templates exist for two reasons:
 Source: [github.com/objectstack-ai/templates](https://github.com/objectstack-ai/templates).
 Apache-2.0. Fork without asking.
 
-## Install in 30 seconds (zero code)
-
-In ObjectOS:
-
-1. Open **Marketplace** → search for the template.
-2. Click **Install**.
-3. Refresh — the new app shows up in your nav.
-
-Done. Records, views, flows, permissions — all live.
-
 ## Fork as a codebase (for engineers)
 
+Clone the templates repository and run the one you want:
+
 ```bash
-npm create objectstack@latest my-app
-cd my-app
+git clone https://github.com/objectstack-ai/templates.git
+cd templates/packages/helpdesk
 pnpm install
 pnpm dev
 ```
 
-The scaffolder asks which template to start from: `starter`, a small working
-app, or `blank`, an empty one. A run with no terminal, such as a script or CI,
-gets `starter`; name one with `--template blank`. It does not fetch the
-marketplace templates above by name.
+To start from an empty project of your own instead, use the scaffolder:
 
-The project is a self-contained pnpm package — `*.object.ts`,
+```bash
+npm create objectstack@latest my-app
+```
+
+It asks which template to start from: `starter`, a small working app, or
+`blank`, an empty one. A run with no terminal, such as a script or CI, gets
+`starter`; name one with `--template blank`. It does not fetch the templates
+above by name.
+
+Either way the project is a self-contained pnpm package — `*.object.ts`,
 `*.view.ts`, `*.flow.ts` files you can edit, lint, test, commit. When
 you're happy:
 
@@ -87,7 +86,9 @@ and the polymorphic platform services (`sys_comment`, `sys_attachment`,
 ## AI Builder + templates together
 
 You can fork a template and **still** use the AI Builder on top of it.
-Install `helpdesk`, then say:
+Build `helpdesk`, install its artifact into your deployment
+(`os package install ./dist/objectstack.json`,
+[Marketplace](/docs/build/marketplace#installing-from-the-cli)), then say:
 
 > *"Add a `csat_score` integer field to `hd_ticket`, range 1–5, ask
 > for it on close."*

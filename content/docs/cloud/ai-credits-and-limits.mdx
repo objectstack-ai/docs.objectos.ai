@@ -1,7 +1,7 @@
 ---
 title: AI Credits and Limits
-seoTitle: "ObjectOS Cloud AI Allowance: Weekly Limit, Pacing and Credit Packs"
-description: How the in-product AI is metered on ObjectOS Cloud — one allowance for building and asking, a rolling weekly limit and a five-hour pace, credit packs, the model each plan uses, and what a refusal says.
+seoTitle: "ObjectOS Cloud AI Allowance: Weekly Limit and Credit Packs"
+description: How the in-product AI is metered on ObjectOS Cloud — one allowance for building and asking, a rolling weekly limit, credit packs, the model each plan uses, and what a refusal says.
 editions: [cloud, enterprise]
 ---
 
@@ -21,17 +21,15 @@ for it, and a more capable model, where your plan offers a choice, draws more.
 The allowance is counted per **environment**. **Home** in the cloud console
 shows how much of this week's allowance has been used.
 
-## Two rolling windows
+## A rolling weekly limit
 
-Every plan has the same two limits, and both are **rolling**: usage counts for
-a fixed length of time and then drops out, so room comes back continuously
-rather than on a calendar date. Ruled on
-[cloud#2059](https://github.com/objectstack-ai/cloud/issues/2059).
+Every plan has one limit, and it is **rolling**: usage counts for 7 days and
+then drops out, so room comes back continuously rather than on a calendar date.
+There is no shorter pacing window on any plan.
 
-| Window | What it is | Free | Team and above |
-|---|---|---|---|
-| **7 days** | The budget: how much AI work fits in a week | One weekly allowance for the organization; a hard limit | An allowance per seat, multiplied by the organization's seats and split into a personal share and a team pool ([below](#personal-share-and-team-pool)); [credit packs](#buy-ai-credits) raise it |
-| **5 hours** | The pace: how much fits in a short burst, so one runaway session cannot spend the week | Applies, but sits above Free's weekly allowance | Per seat, multiplied by the seats; credit packs do not raise it |
+| | Free | Team and above |
+|---|---|---|
+| **The 7-day budget**: how much AI work fits in a week | One weekly allowance for the organization; a hard limit | An allowance per seat, multiplied by the organization's seats and split into a personal share and a team pool ([below](#personal-share-and-team-pool)); [credit packs](#buy-ai-credits) raise it |
 
 ## How much that is
 
@@ -62,13 +60,12 @@ allowance for the organization.
 ## When a limit is reached
 
 The request is refused with HTTP `429`, and the chat shows a message that says
-which limit it was and when it frees up:
+when the allowance frees up:
 
 | Situation | Code | Message |
 |---|---|---|
 | Free, weekly allowance used | `AI_DESIGN_QUOTA_EXHAUSTED` | *You've used this week's free AI quota. It resets on DATE — upgrade to keep going.* |
 | Paid, weekly allowance used | `AI_ALLOWANCE_EXHAUSTED` | *Your AI allowance for this week is used up. It resets on DATE, or buy a credit pack to continue now.* |
-| Any plan, five-hour pace reached | `AI_DESIGN_QUOTA_EXHAUSTED` on Free, `AI_ALLOWANCE_EXHAUSTED` on a paid plan | *You've hit the five-hour AI usage limit. It resets within five hours — then you're good to go.* |
 
 The date is when the oldest usage still counted leaves the window; the error's
 `details.resetsAt` carries the same moment as an ISO timestamp. Nothing else in
@@ -86,8 +83,6 @@ by Paddle, which appears on your receipt and statement
 - The pack is added to the environment you bought it from once the payment
   completes, and it lasts **7 days** from then. Packs bought in the same week
   add up.
-- A credit pack raises the **7-day** budget only. The five-hour pace is a rate
-  limit and no purchase lifts it.
 - Credit packs are for paid plans only. Free does not show the button, and a
   purchase from a Free organization is refused; the way past Free's weekly
   limit is the [upgrade to Team](/docs/cloud/plans-and-seats#upgrade).
