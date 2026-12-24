@@ -12,9 +12,10 @@ approves it, and if nobody does, nothing is ever written.
 
 Write holds are part of [AI governance](/docs/deploy/licensing#what-an-enterprise-license-unlocks),
 so they need a license that grants it. ObjectOS Cloud does not have them. This
-page describes Enterprise releases newer than 4.5.0; releases 4.4.0 and 4.5.0
-hold writes too, but do not check who
-[holds a position now](#when-a-position-approves).
+page describes Enterprise releases newer than 4.5.0. Releases 4.4.0 and 4.5.0
+hold writes too, but follow older rules on
+[who can approve](#who-can-approve-or-reject): some approvals there close the
+request and write nothing.
 
 ## What a rule holds
 
@@ -114,7 +115,7 @@ counts. **The person who asked never approves their own write**, whatever
 position they hold, and a request cannot be reassigned to them.
 
 An **administrator** who is not one of the approvers can reject a held write or
-reassign the request. Their approval never makes the write.
+reassign the request. Their approval is refused.
 
 ### When a position approves
 
@@ -147,13 +148,27 @@ request stays open, so another approver can still decide it.
 
 ### When a user, a manager or a queue approves
 
-The approvers are fixed when the write is held: that user, that manager, or the
-queue's members at that moment. **Only they can approve it.** If a stand-in, a
-person the request was reassigned to or an administrator approves instead, the
-request closes as approved but **nothing is written**, and the audit trail
-records `approval_ignored`. A rejection by any of them does count.
+The approvers are chosen when the write is held: that user, that manager, or the
+queue's members at that moment. ObjectOS checks every approval before it is
+recorded:
 
-Name a position when an approver may be away.
+| Person | Approve |
+|---|---|
+| Was chosen when the write was held, and has not handed the request on | Yes |
+| Stands in for an out-of-office approver, while the delegation is active | Yes, if that approver is still a member of the organization |
+| Was given the request by someone else | Yes, if they are a member of the organization |
+| Stands in, but the delegation has ended | No |
+| Handed the request on, or reassigned it to themselves | No |
+| An administrator who is none of the above | No |
+
+A refused approval answers `403` with an explanation and is not recorded. The
+request stays open. Rejecting is not limited in this way: a rejection writes
+nothing, so it counts from an administrator and from anyone the request waits
+for.
+
+The difference from a position: a person who leaves the queue, or is no longer
+the manager, after the write was held can still approve it. Name a position when
+only the people who hold the role now may decide.
 
 ## After the decision
 
@@ -162,7 +177,7 @@ Name a position when an approver may be away.
   apply at that moment. If they have lost access since, or an administrator has
   turned that AI off, the write is refused.
   A bulk delete removes only the records it matched when it was held.
-- **Rejected:** nothing is written.
+- **Rejected or withdrawn:** nothing is written.
 - **Nobody decides:** at the time limit the request is closed as rejected and
   nothing is written. An approval that arrives later writes nothing either. The
   same happens when no approver holds the position any more. If the write is
@@ -187,9 +202,10 @@ that ties the steps together:
 | `decision_refused` | Someone who may not decide tried to; the request stays open |
 | `approved` | An approver agreed: `decidedBy`, with `decidedFor` for a stand-in and `reassignedBy` for a reassigned request |
 | `executed` | The write was made |
-| `refused` | Not made: the person or the AI was no longer allowed to, or the approver did not hold the position |
+| `refused` | Not made: the person or the AI was no longer allowed to, or the approver no longer qualified |
 | `failed` | Not made: the write ended in an error |
 | `rejected` | An approver or an administrator said no |
+| `withdrawn` | The person who asked, or an administrator, withdrew the request: `decidedBy` |
 | `expired` | The time limit passed |
 | `approval_ignored`, `decision_ignored` | A decision that could not count for this write; nothing was written |
 

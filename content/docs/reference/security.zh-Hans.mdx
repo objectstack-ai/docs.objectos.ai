@@ -3,7 +3,7 @@ title: 安全与合规
 description: 保护了什么、如何保护、谁负责 —— 面向安全评审。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 2df0f1728b71a0a01b067111437d924ab62982abd58b4d73531e4f349eff666d
+  source_sha: f272fa9f668c2154638ab1e0d6b8361818c2af8176a498facac66d5261d4b227
   guide_rev: 1
   mode: auto
 ---
@@ -234,17 +234,21 @@ user prompt
 在获得 AI 治理许可时（ObjectOS Enterprise），每个受治理的 AI 事件都会向
 `sys_ai_audit_log` 写入一行只追加的记录：
 
-- `tool_call` —— 产品内置 AI 的每次工具调用：谁发起的、哪个 Agent 和工具、它触及的
-  对象、经过脱敏的参数摘要、决定（允许或拒绝）以及结果
+- `tool_call` —— 产品内置 AI 的每次工具调用，以及外部 Agent 通过 `/mcp` 进行的每次
+  工具调用：谁发起的、哪个 Agent 和工具、它触及的对象、参数摘要、决定（允许或拒绝）
+  以及结果
 - `quota_refusal` —— 被配额拒绝的一轮对话：按用户的消息额度，或环境的令牌护栏
 - `guardrail_refusal` —— 被 Agent 自身护栏（时间限制、令牌预算、被屏蔽的工具）拒绝的
   一轮对话或一次工具调用
 
-审计记录覆盖的是产品内置的 AI。通过 `/mcp` 调用数据工具的外部 Agent 不会写入
-`sys_ai_audit_log` 行；RLS / FLS 和字段脱敏对它仍然适用。
+对于内置 AI，参数摘要经过脱敏。对于外部 Agent，参数摘要只包含参数的名称和所写入
+字段的名称，绝不包含它们的值；Agent 以它的 OAuth 客户端标明，使用 API 密钥进行的
+调用则只标明人员，不标明客户端。RLS / FLS 和字段脱敏对外部 Agent 与对其他所有人一样
+适用。从 Enterprise 4.4.0 起，通过 `/mcp` 的调用会写入审计记录。
 
-导出审计日志目前还不是包含在内的功能。按模型统计的令牌数和成本记录在 `ai_traces` 上，
-而不在审计记录上。
+导出这份日志需要 **AI Audit Log Export** 权限集，它从 Enterprise 4.4.0 起随产品提供。
+默认没有人拥有它，管理员也不例外：由管理员把它分配给负责向审计人员提交日志的人。
+按模型统计的令牌数和成本记录在 `ai_traces` 上，而不在审计记录上。
 
 ### 提示注入态势 [#prompt-injection-posture]
 
