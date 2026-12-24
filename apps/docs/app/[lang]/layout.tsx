@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { i18n } from '@/lib/i18n';
+import { offeredLocales } from '@/lib/seo';
 import { fumadocsTranslations, uiText } from '@/lib/ui-text';
 import { DocsRootProvider } from './root-provider';
 
@@ -36,6 +37,21 @@ function documentLanguage(lang: string): string {
     : i18n.defaultLanguage;
 }
 
+/**
+ * The locales the language switcher lists: the ones that have translated pages
+ * (`offeredLocales`), plus the one being read.
+ *
+ * A locale with no translated page is still routable, so a reader can be on
+ * `/de/docs/...`. The switcher shows the current locale as its selected entry,
+ * and leaving it out would render a control with nothing selected, so it is
+ * kept for that reader only.
+ */
+function switcherLocales(lang: string): readonly string[] {
+  const offered = offeredLocales();
+  const current = documentLanguage(lang);
+  return i18n.languages.filter((l) => offered.includes(l) || l === current);
+}
+
 export default async function LanguageLayout({
   params,
   children,
@@ -50,7 +66,7 @@ export default async function LanguageLayout({
       <body className="flex flex-col min-h-screen">
         <DocsRootProvider
           locale={lang}
-          locales={i18n.languages.map((l) => ({
+          locales={switcherLocales(lang).map((l) => ({
             name: LANGUAGE_NAMES[l] || l,
             locale: l,
           }))}

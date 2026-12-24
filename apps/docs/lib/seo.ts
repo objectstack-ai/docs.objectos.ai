@@ -73,6 +73,42 @@ export function translatedLocales(slugs: string[]): string[] {
   });
 }
 
+let localesWithTranslations: readonly string[] | undefined;
+
+/**
+ * The locales the site offers a reader: English, and every locale that has at
+ * least one translated docs page.
+ *
+ * `i18n.languages` is the set of locales the site can route and render chrome
+ * for. A locale in that set with no `*.<locale>.mdx` file serves every page as
+ * the English fallback behind translated navigation, and those pages are already
+ * kept out of search (`noindex`, English canonical, no hreflang entry — see
+ * `translatedLocales`). Offering such a locale in the language switcher, or
+ * announcing it in `/llms.txt`, promises a translation that is not there. So
+ * those two surfaces list this set instead.
+ *
+ * It is computed from the content, not kept as a second list beside
+ * `i18n.languages`: a locale appears here with its first translated page and
+ * needs no edit to this file. The locale stays routable either way, so a link to
+ * `/de/docs/...` keeps working.
+ *
+ * Node runtime only, for the reason at the top of this file: it reads
+ * `lib/source.ts`, which `middleware.ts` must never reach.
+ */
+export function offeredLocales(): readonly string[] {
+  if (localesWithTranslations) return localesWithTranslations;
+
+  const englishPaths = new Set(
+    source.getPages(i18n.defaultLanguage).map((page) => page.path),
+  );
+  localesWithTranslations = i18n.languages.filter(
+    (lang) =>
+      lang === i18n.defaultLanguage ||
+      source.getPages(lang).some((page) => !englishPaths.has(page.path)),
+  );
+  return localesWithTranslations;
+}
+
 /**
  * hreflang alternates map for a logical path, over the locales that actually
  * have a translation of it, plus an x-default pointing at the English
