@@ -1,0 +1,90 @@
+---
+title: 离线包
+seoTitle: "用离线包安装 ObjectOS Enterprise"
+description: 在没有外网的主机上安装和升级 ObjectOS Enterprise：在联网的机器上制作离线包、带进内网、检查，然后从它安装。
+editions: [enterprise]
+translation:
+  source_sha: ac2608ad0b4ca7fccf398a41cee96af428437b5c0778131001df02c30c04c89f
+  guide_rev: 1
+  mode: auto
+---
+
+离线包包含一台断网主机运行 ObjectOS Enterprise 所需的一切：镜像、脚本、Helm chart 和你的应用包。你在有外网的地方制作它，带进内网，再从它安装。
+
+你还需要一个**物理隔离许可证**。普通许可证要在线校验，在这里无法使用：参见[物理隔离部署](/docs/deploy/air-gapped)。
+
+## 没有网络时哪些可用 [#what-works-without-a-network]
+
+| 可用 | 不可用 |
+|---|---|
+| 安装、升级、备份和恢复 | 从镜像仓库拉取镜像。由离线包代替。 |
+| 物理隔离许可证，在镜像内部校验 | 普通的在线许可证 |
+| 从文件安装应用包 | 浏览应用市场 |
+| Console，使用你自己的数据 | 把部署连接到 ObjectOS Cloud |
+| AI，使用你网络内部的模型端点 | 来自公共提供商的 AI |
+
+## 1. 制作离线包 [#1-build-the-bundle]
+
+在一台联网、装有 Docker 并已用拉取令牌登录镜像仓库的机器上运行：
+
+```bash
+./offline-bundle.sh create \
+  --image <image reference from your release>@sha256:<digest> \
+  --package ./our-app-1.2.0.json \
+  --archive
+```
+
+Linux 机器和 Mac 都可以：脚本始终获取 `linux/amd64` 镜像。每个应用重复一次 `--package`。`--archive` 还会写出一个 `.tar` 文件及其校验和。
+
+离线包中**没有许可证，也没有密钥**。请单独携带许可证文件。
+
+## 2. 带进内网并检查 [#2-carry-it-in-and-check-it]
+
+```bash
+sha256sum -c objectos-ee-offline-<version>.tar.sha256
+tar -xf objectos-ee-offline-<version>.tar
+```
+
+把校验和与你在联网一侧记下的进行比较。加载离线包的每个脚本也会检查其中的每个文件，并在遇到第一处不一致时停止。
+
+## 3. 安装 [#3-install]
+
+```bash
+objectos-ee-offline-<version>/kit/install.sh \
+  --bundle objectos-ee-offline-<version> \
+  --license-file ./license.txt \
+  --url https://os.internal.example \
+  --admin-email you@example.com
+```
+
+从这里开始就是普通的安装，参见[安装 Enterprise](/docs/deploy/enterprise-install)。没有外网时 Caddy 无法获取公共证书，所以请使用你自己的证书，或在你自己的代理上终止 TLS。
+
+然后检查许可证。这项检查在一个没有网络的容器中运行：
+
+```bash
+cd objectos-ee-offline-<version>/kit && ./license-check.sh
+```
+
+## 4. 安装你的应用 [#4-install-your-apps]
+
+```bash
+OS_RUNTIME_EMAIL=you@example.com ./install-packages.sh ../packages/*.json
+```
+
+脚本会询问密码，然后把每个包直接安装到这个部署中。这个账号必须有权管理元数据。
+
+## 升级 [#upgrade]
+
+制作新的离线包之前，先在联网的机器上确认你的许可证是否涵盖新镜像：`./license-check.sh --image <new reference>`。然后制作离线包，带进内网，在你的部署目录中运行：
+
+```bash
+<new bundle>/kit/offline-bundle.sh load <new bundle>   # prints the reference to use
+./upgrade.sh preflight --to <that reference>
+./upgrade.sh run --to <that reference>
+```
+
+请如上所示，使用**新**离线包里的 `offline-bundle.sh`。[Enterprise 升级](/docs/operate/enterprise-upgrade)说明了 `upgrade.sh` 的两个步骤。
+
+## Kubernetes [#kubernetes]
+
+从离线包加载镜像，推送到你集群自己的镜像仓库，然后安装离线包 `helm/` 目录中的 chart，把 `image.repository` 和 `image.digest` 设为你镜像仓库中的那份副本。推送可能会改变摘要，所以请使用你的镜像仓库打印出的摘要。离线包中的离线指南有相关命令，并说明如何确认镜像没有变化。

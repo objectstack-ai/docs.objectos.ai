@@ -1,0 +1,113 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: AI 治理
+seoTitle: "AI 治理：檢視、限制和停用每一個 AI"
+description: 檢視在你的組織中行事的每一個 AI，停用其中一個，把它限制在指定的物件上，追蹤它做過什麼，並生成報告。產品內 AI 和通過 MCP 接入的外部 Agent 都包括在內。
+editions: [enterprise]
+translation:
+  source_sha: 7282dbaf08b6f7623e9a81de3abe4c9a4423d5d39f04d56c7670194219bca6f8
+  guide_rev: 1
+  mode: auto
+---
+
+有了 AI 治理，管理員可以回答關於組織中 AI 的四個問題：哪些 AI 在這裡行事、它可以觸及什麼、它做過什麼，以及如何讓它停下來。它涵蓋**產品內 AI** 和通過 [MCP](/docs/configure/mcp) 接入的**外部 Agent**，例如 Claude 或 Cursor。每個 ObjectOS Enterprise 許可證都包含它。
+
+> 產品內 AI 本身是**預覽**功能，不在合同範圍內。圍繞它做規劃之前，請先閱讀[許可](/docs/deploy/licensing)。
+
+無論有沒有 AI 治理，有一條規則始終成立：AI **以某個人的身份**行事，得到的許可權絕不會超過這個人自己的許可權。
+
+| 你想要 | 前往 |
+|---|---|
+| 檢視每一個 AI，停用或限制其中一個 | Setup → Apps → **AI workforce**（AI 員工） |
+| 逐步跟蹤一次對話 | Setup → Diagnostics → **AI call trace**（AI 呼叫追蹤） |
+| 彙總一個月或一個季度 | Setup → Apps → **AI governance report**（AI 治理報告） |
+| 把記錄交給審計人員 | **AI Audit Log Export** 許可權集 |
+
+這些選單名稱以 Enterprise 18.6.0 為準。在更高的版本中，請在 Setup 裡按名稱搜尋該頁面。**AI workforce** 供組織的管理員使用。請以**平臺管理員**身份開啟追蹤和報告：它們讀取 AI 審計日誌，普通成員無法讀取。
+
+## AI 員工 [#ai-workforce]
+
+這個頁面列出你當前組織中的每一個 AI：它是哪一類、屬於誰、能觸及什麼、上次行事是什麼時候。只有該組織的管理員可以讀取它。
+
+| 類別 | 一行代表什麼 |
+|---|---|
+| **Built-in agent**（內建 Agent） | 產品自帶的一個 Agent，例如 `ask`。誰在和它對話，它就以誰的身份行事。 |
+| **MCP client**（MCP 客戶端） | 某位成員允許接入的一個應用。它以這位成員的身份行事，並且不超出成員授予的範圍。 |
+| **Member key or session over MCP**（成員經 MCP 使用的金鑰或會話） | 成員自己的 API 金鑰或會話被用於 MCP。每位成員一行，不會說明是哪一個金鑰。 |
+
+頁面顯示前 50 個 AI，並說明還有多少個。下面的 API 會返回全部。
+
+### 停用一個 AI [#turn-an-ai-off]
+
+寫下原因，然後在該 AI 旁邊選擇 **Turn off**。它在這個組織中的下一次呼叫會被拒絕，並且一直被拒絕，直到你選擇 **Turn back on**。組織的管理員能看到原因，AI 和它的使用者看不到。停用一個 AI 不會改變這個人自己的訪問許可權。
+
+### 把 AI 限制在部分物件上 [#limit-an-ai-to-some-objects]
+
+列出它可以使用的物件，每個物件後面加上 `:read` 或 `:write`，然後選擇 **Limit access**：
+
+```text
+account:read, opportunity:write
+```
+
+`write` 包含 `read`。此後這個 AI 只能觸及這些物件，並且仍然不會超過它的使用者所能觸及的範圍。**Remove limit** 解除限制。
+
+以上每一項改動都會連同操作人一起記入 AI 審計日誌。頁面不會自動重新整理，重新開啟它才能看到改動。
+
+### 通過 API 完成同樣的操作 [#the-same-over-the-api]
+
+| 請求 | 請求體 |
+|---|---|
+| `GET /api/v1/ai-governance/workforce` | — |
+| `POST /api/v1/ai-governance/workforce/disable` | `{ "actorId", "reason" }` |
+| `POST /api/v1/ai-governance/workforce/restore` | `{ "actorId" }` |
+| `POST /api/v1/ai-governance/workforce/scope` | `{ "actorId", "grants" }` |
+| `POST /api/v1/ai-governance/workforce/scope/clear` | `{ "actorId" }` |
+
+`actorId` 是列表中一行的 `id`。每次呼叫只作用於呼叫者的當前組織，對不管理該組織的人返回 `403`。
+
+## AI 呼叫追蹤 [#ai-call-trace]
+
+追蹤顯示產品內 AI 在一輪對話中做了什麼：問題，每次模型呼叫及其模型、token 數、延遲和費用，按順序排列的每次工具呼叫及其物件、引數、決定和結果，以及回答。被拒絕或失敗的呼叫另有一份列表。按對話或輪次搜尋，可以跟蹤一項任務。
+
+來自外部 Agent 的呼叫單獨列出，因為它們不屬於 ObjectOS 中的任何對話。對這些呼叫，只記錄引數的名稱，不記錄引數的值。
+
+## AI 治理報告 [#ai-governance-report]
+
+選擇本月、上月、本季度或上季度。報告統計：
+
+- 產品內 AI 的呼叫（按 Agent），以及外部 Agent 的呼叫（按應用）；
+- 每個使用者的呼叫；
+- 被拒絕的內容（按決定和程式碼），以及誰碰到了用量上限；
+- AI 觸及的物件和使用的工具；
+- 每天或每週的活動量。
+
+持有下文所述匯出許可權的人，可以把每張表匯出為 CSV、Excel 或 JSON。報告在你開啟時計算，不會定時用郵件傳送。
+
+## 匯出 AI 審計日誌 [#export-the-ai-audit-log]
+
+把許可權集 **AI Audit Log Export** 分配給負責向審計人員提交日誌的人。預設沒有人持有它，管理員也不例外。持有者每次呼叫最多匯出 50,000 行，每次匯出都會記入[審計日誌](/docs/operate/audit-logs)：
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o ai-audit.csv \
+  "$BASE/api/v1/data/sys_ai_audit_log/export?format=csv"
+```
+
+要把產品內 AI 的工具呼叫即時傳送到 Splunk 或 Datadog，參見[審計合規](/docs/operate/audit-compliance#stream-to-splunk-or-datadog)。
+
+## 不讓 AI 接觸敏感資料 [#keep-sensitive-data-from-the-ai]
+
+- **欄位許可權在 AI 看到資料之前就已生效。** 這個人無權讀取的欄位，會在結果到達模型之前被移除。外部 Agent 也是如此。通過[欄位級安全](/docs/configure/permissions/field-level-security)來設定。
+- **看起來像卡號、API 金鑰或令牌的文本**，會在產品內 AI 的工具返回的內容和記錄下來的引數中被遮蓋。
+- **使用者在對話中輸入或貼上的內容不會被遮蓋。** 它會原樣傳送給模型。
+- **限制每日用量**：`OS_AI_DAILY_QUOTA` 是每個人每天可以向產品內 AI 傳送的訊息數。被拒絕的請求會被記錄。它是用量護欄，不是計費表。
+
+## 不適用的情況 [#where-it-does-not-apply]
+
+- **ObjectOS Cloud** 的 Free 和 Team 計劃沒有 AI 治理頁面。
+- **固定產物的形態**（`OS_ARTIFACT_URL`）不會載入這些頁面。請使用映象自帶的應用或組合形態（[執行形態](/docs/deploy#three-run-shapes)）。
+
+## 下一步 [#next]
+
+- [MCP](/docs/configure/mcp) —— 外部 Agent 如何接入，以及成員授予的範圍。
+- [安全與合規](/docs/reference/security#audit-events) —— 記錄哪些 AI 事件。
+- [許可](/docs/deploy/licensing) —— Enterprise 許可證解鎖什麼。

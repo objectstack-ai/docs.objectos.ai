@@ -3,7 +3,7 @@ title: 升级与回滚
 description: 在备份数据库之后，通过更换固定的确切镜像来升级或回滚自管理的 ObjectOS 部署 —— 以及每个 ObjectStack 版本要求运维人员执行的步骤。
 editions: [community, enterprise]
 translation:
-  source_sha: 0fb6da372d565253c470c0b0742da7d34bc7c8bdc941cca0f4298cb54137a6be
+  source_sha: 56c4b07af5d3b5225c88d865303f995c788a9133343bf91312ffdd41d3e6de8e
   guide_rev: 1
   mode: auto
 ---
@@ -47,9 +47,10 @@ translation:
 
 上面的步骤对每个版本都相同。ObjectOS 底层的一些 ObjectStack 版本还要求运维人员
 采取行动：在新镜像启动之前设置一个变量、运行一次数据迁移、轮换一个凭据。Community
-镜像的版本**就是** ObjectStack 版本；在 Enterprise 上，镜像的
-[发布清单](/docs/deploy/docker#the-image-can-tell-you-what-it-is)说明了它内嵌的是
-哪个 ObjectStack 版本。按从旧到新的顺序，结合上面的步骤，逐一完成你所跨越的每个
+镜像的版本**就是** ObjectStack 版本；从 18.6.0 起，
+Enterprise 镜像的版本也是如此；对于更早的版本，
+[Enterprise 版本](/docs/deploy/enterprise-releases#releases)说明了每个版本内嵌的是哪个
+ObjectStack 版本。按从旧到新的顺序，结合上面的步骤，逐一完成你所跨越的每个
 版本的小节。
 
 每个小节都是该版本升级检查清单中属于运维人员的部分，并链接到完整的清单；一个版本
@@ -404,15 +405,15 @@ os migrate account-issuer                     # again: expect zero collisions
 
 ## 企业版额外提供 [#enterprise-adds]
 
-企业版镜像按**摘要**固定，从不按标签，所以升级就是更换摘要，回滚就是换回上一个。
+企业版镜像按**摘要**固定，从不按标签，所以升级就是更换摘要。在 Compose 部署上，`./upgrade.sh` 会完成下面的所有步骤：参见 [Enterprise 升级](/docs/operate/enterprise-upgrade)。
 
-1. 从发布说明中取得**新的摘要**，并在上线之前阅读镜像的
-   [发布清单](/docs/deploy/docker#the-image-can-tell-you-what-it-is)：确认产品
-   主版本线是你所在的那一条，并检查内嵌运行时的兼容范围是否移动了。
+1. 从发布说明中取得**新的摘要**，并在
+   [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)中阅读升到该版本之前
+   要检查什么。部署包中的 `./upgrade.sh preflight --to <digest>` 会用它检查你的部署，不做任何更改。
 2. 备份数据库，然后修改镜像摘要并重启技术栈。迁移会在新副本接收流量之前运行到完成。跨入 ObjectStack 18.0 或 19.0 时，请在新副本启动之前运行该版本的数据库迁移（[18.0](#objectstack-180)、[19.0](#objectstack-190)），除非你的发布说明写明部署包会代劳。
 3. 确认就绪端点返回 200，且副本报告为健康。保留上一个摘要以便回滚。
 
-- **Kubernetes** —— 升级同样是更换镜像摘要，并让迁移 Job 在新副本提供服务之前
+- **Kubernetes** —— 升级同样是更换镜像摘要，并让迁移在新版本提供服务之前
   运行到完成。参见
   [Kubernetes → 滚动升级就是更换摘要](/docs/deploy/kubernetes#rolling-upgrades-change-the-digest)。
 - **物理隔离** —— 在外部校验新的摘要，把它传入内部，修改固定的摘要，然后重启。

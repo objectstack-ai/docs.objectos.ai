@@ -1,0 +1,119 @@
+---
+title: Enterprise をインストールする
+seoTitle: "ObjectOS Enterprise のインストール：Docker Compose でコマンド 1 つ"
+description: デプロイバンドルを使って、まっさらな Linux ホストに ObjectOS Enterprise をインストールします。ホストに必要なもの、1 つのコマンド、最初のアカウント、HTTPS、メール、AI、そして途中で止まったときに確認することを説明します。
+editions: [enterprise]
+translation:
+  source_sha: eef1375a848c0c2ee6b29f28640ec04d73ad2383eb194990bef7a222e7e76fb5
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS Enterprise は、**デプロイバンドル**からコマンド 1 つで、Docker Compose のある 1 台の Linux ホストにインストールします。このページは、まっさらなホストから、サインインできる Console までを案内します。内容は Enterprise 18.6.0 のものです。
+
+- Kubernetes では、[Helm チャート](/docs/deploy/kubernetes#the-helm-chart)を使ってください。
+- インターネットに接続できないホストでは、先に[オフラインバンドル](/docs/deploy/offline-bundle)を作成してください。
+
+## 受け取るもの [#what-you-receive]
+
+| 受け取るもの | 用途 |
+|---|---|
+| リリースの**イメージダイジェスト** | 正確なイメージを示します。タグではなく、必ずダイジェストでインストールします。 |
+| **レジストリのプルトークン** | Docker をプライベートレジストリにサインインさせます。オフラインバンドルでは不要です。 |
+| **ライセンス**（1 行だけのファイル） | Enterprise の機能を有効にします。2 つのモードは[ライセンス](/docs/deploy/licensing)で説明しています。 |
+| **デプロイバンドル** | Compose スタック、Helm チャート、このページのスクリプトとそのガイド |
+
+## ホストに必要なもの [#what-the-host-needs]
+
+- x86-64 の Linux（`linux/amd64`）。イメージが公開されている唯一のアーキテクチャです。
+- Docker Engine 24 以降と、Compose プラグイン **2.24.4 以降**。`docker compose version` で確認します。
+- 空いているポート 80 と 443。同梱のリバースプロキシ Caddy がこれらで待ち受けます。
+- データベース、アップロードされたファイル、バックアップのためのディスク容量。
+
+スクリプトに必要なのは `bash` と Docker だけで、ホストにはほかに何も要りません。
+
+## インストール [#install]
+
+```bash
+docker login <registry>          # the password is your pull token
+cd deploy
+./install.sh --image <image reference from your release>@sha256:<digest> \
+             --license-file ./license.txt \
+             --url https://os.example.com \
+             --admin-email you@example.com
+```
+
+完了したら URL を開き、指定したアドレスでサインインします。生成されたパスワードは、スクリプトの隣の `initial-admin-password` ファイルにあります。最初のサインインの後にパスワードを変更し、このファイルを削除してください。
+
+スクリプトは次のことを行い、各ステップを表示します。
+
+1. ホストを確認し、別のデプロイメントやそのデータがすでにあれば停止します。
+2. 新しいキーと新しいデータベースのパスワードを含む設定ファイル `.env` を書き込みます。既存の `.env` は保持されます。
+3. イメージをプルし、ライセンスを確認します。どちらかが失敗すると、理由を示し、何も起動しません。
+4. スタックを起動し、準備ができるまで待ちます。最初の起動ではデータベースのスキーマを作成するため、数分かかります。
+5. 最初のアカウントを作成します。単一組織のデプロイメントでは、これが所有者になります。
+6. ブラウザと同じように公開アドレスを開き、応答があった場合だけ成功と報告します。
+
+もう一度実行してもかまいません。既存の設定とアカウントは保持されます。
+
+### オプション [#options]
+
+| オプション | 意味 |
+|---|---|
+| `--db` | `postgres` は同梱の PostgreSQL を実行し、デフォルトです。`external` は自社の PostgreSQL を使い、本番ではこれを推奨します。`sqlite` はデータを 1 つのファイルに保存し、試用や小規模なインストール向けです。 |
+| `--url` | 人が開くアドレス。指定しない場合は `http://localhost` です。 |
+| `--admin-email` | 最初のアカウントを作成します。指定しない場合は、URL を開いて自分でサインアップしてください。最初にサインアップした人がデプロイメントの所有者になります。 |
+| `--audit-archive` | 90 日より古い監査の行の行き先：`file`（デフォルト、データボリューム内のファイル）、`off`（メインデータベースに残す）、または 2 つ目の PostgreSQL データベース。 |
+| `--bundle` | [オフラインバンドル](/docs/deploy/offline-bundle)からインストールします。 |
+| `--yes` | 質問をしません。 |
+
+## 複数の組織 [#several-organizations]
+
+デプロイメントは、**最初の起動の前に**指定しない限り、ひとつの組織を実行します。`install.sh` は `.env` を書き込むとすぐにスタックを起動するので、手順は次のとおりです。
+
+> **警告：** ステップ 2 はデプロイメントのデータを削除します。この手順は、まだ何も入っていない新しいデプロイメントでだけ行ってください。
+
+1. `--admin-email` を**付けずに** `install.sh` を実行します。
+2. `docker compose down -v` を実行します。これは**データボリュームを削除します**。自社のデータベース（`--db external`）は空になりません。その場合は、`.env.example` をもとに `.env` を手で書き、ステップ 3 から始めてください。
+3. [環境変数](/docs/reference/environment-variables#multi-organization-deployments)がマルチ組織のデプロイメント用に挙げている 4 つの変数を設定します。ひとつでも欠けていると、起動が拒否されます。
+4. `docker compose up -d` を実行します。
+5. `OS_PLATFORM_OWNER_EMAIL` に指定したアドレスで `./install.sh --admin-email` を実行し、所有者のアカウントが最初のアカウントになるようにします。
+
+その後、所有者としてサインインし、**Setup → Organizations** を開いて、各組織を作成し、その人たちを招待します。[マルチ組織](/docs/deploy/multi-organization)で、各姿勢とライセンスを説明しています。
+
+## インストールの後 [#after-the-install]
+
+1. **バックアップを取り**、`.env` を安全な場所にコピーします。保存されたシークレットを開くキーが入っています。[Enterprise のバックアップ](/docs/operate/enterprise-backup)を参照してください。
+2. **メールを接続します。** メールプロバイダーを設定するまで、メッセージは記録されるだけで配信されないため、招待とパスワードのリセットは届きません。
+3. 製品内の AI を使う場合は、**AI プロバイダーを接続**し、使う人それぞれに **AI シート**を割り当てます。プラットフォーム管理者が **Setup → Users** を開き、その人に対して **Assign AI Seat** を実行します。参加しただけではシートは得られず、シートのない人には「AI assistant unavailable」と表示されます。
+4. `./install-packages.sh` でファイルから、またはマーケットプレイスから、**アプリをインストールします**。
+5. 本番に移る前に、**イメージを検証します**。署名、コンポーネントの一覧、ビルドの記録を確認するコマンドは、バンドルの README にあります。
+
+### 設定 [#settings]
+
+バンドルの `.env.example` がすべての設定を説明しています。`.env` を変更したら、`docker compose up -d` を実行してください。
+
+### HTTPS [#https]
+
+`https://` の URL では、Caddy が自分で証明書を取得します。ドメインがこのホストに解決され、ポート 80 と 443 にインターネットから到達できる必要があります。そうでない場合は、自社の証明書を使ってください。変更箇所はバンドルのインストールガイドにあります。
+
+### テレメトリー [#telemetry]
+
+Enterprise イメージの Console は、サードパーティのテレメトリーサービスに何も報告しません。報告先になるアドレスはイメージのビルド時に取り除かれ、すべてのビルドでそれを確認しており、オンにする設定もありません。通常のライセンスは引き続き 1 日に 1 回コントロールプレーンで検証されます。エアギャップのライセンスは検証されません（[ライセンス](/docs/deploy/licensing)）。
+
+## 途中で止まったとき [#when-it-stops]
+
+| 表示されるもの | 対処 |
+|---|---|
+| 「pull failed」 | その上の行が原因を示します。レジストリにサインインしていない、トークンが間違っているか期限切れ、ダイジェストの入力ミス、レジストリへの経路がない、のいずれかです。直してから同じコマンドをもう一度実行します。 |
+| デプロイメントが「already runs on this host」、またはそのボリュームが残っている | そのデプロイメント自身のディレクトリで作業してください。移動するには、そちらでバックアップを取り、[ここに復元します](/docs/operate/enterprise-backup#move-to-another-host)。 |
+| 「did not become ready」 | ホストで `docker compose logs migrate app` を読みます。出力には設定が含まれることがあるので、公開の場で共有しないでください。 |
+| 起動が拒否され、設定名が示される | その設定を行います。`.env.example` に説明があります。 |
+| サインインが `403 INVALID_ORIGIN` を返す | `OS_AUTH_URL` を、末尾のスラッシュなしで、ブラウザのアドレスと完全に同じにします。 |
+| ライセンスが適用されない | `./license-check.sh` を実行します。何が問題かを示します。 |
+
+## 次へ [#next]
+
+- [Enterprise のバックアップ](/docs/operate/enterprise-backup)
+- [Enterprise のアップグレード](/docs/operate/enterprise-upgrade)
+- [本番環境への準備](/docs/operate/production)

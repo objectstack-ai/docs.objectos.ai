@@ -1,0 +1,73 @@
+---
+title: Enterprise のアップグレード
+seoTitle: "ObjectOS Enterprise のアップグレードとロールバック"
+description: ObjectOS Enterprise のデプロイメントを、1 つのスクリプトで新しいリリースに移します。何も変更しない確認、バックアップ、切り替え、そして戻す方法を説明します。
+editions: [enterprise]
+translation:
+  source_sha: c8b8bab0db0bc4632a4b2c6239df8744b6ad224aa03c9cd3b3406dbb9464abaa
+  guide_rev: 1
+  mode: auto
+---
+
+Enterprise のデプロイバンドルは、`upgrade.sh` で Compose のデプロイメントをアップグレードします。先に確認し、バックアップを取り、イメージを切り替え、戻す方法を示します。
+
+始める前に、リリースごとに確認することを [Enterprise リリース](/docs/deploy/enterprise-releases#which-way-to-upgrade)で読んでください。複数のデプロイメントを運用している場合は、まず 1 つをアップグレードして 1 日使い、それから次に進んでください。
+
+## 1. 何も変更せずに確認する [#1-check-and-change-nothing]
+
+```bash
+./upgrade.sh preflight --to <image reference>@sha256:<new digest>
+```
+
+イメージの参照はリリースノートにあります。この確認は新しいイメージをダウンロードし、実行中のデプロイメントと比べます。次の場合は、理由を示して停止します。
+
+- 移行先が、実行中のものより古い。
+- 新しいリリースが起動に必須とする設定が欠けている。
+- ライセンスが新しいイメージを対象にしていない。
+- 実行中のデプロイメントが正常ではない。
+
+リリースが ObjectStack のメジャーバージョンをまたぐ場合も、そのことを示します。そのようなアップグレードには人が確認すべき手順があり、`run` はバックアップの後、その手順のために停止します。
+
+## 2. アップグレードする [#2-upgrade]
+
+```bash
+./upgrade.sh run --to <image reference>@sha256:<new digest>
+```
+
+確認を繰り返し、同意を求め、アプリケーションを停止して、`backups/pre-<version>-<time>/` にバックアップします。その後、イメージを切り替え、データベースのスキーマを更新し、デプロイメントの準備ができるまで待ち、行数がバックアップと異なるテーブルの数を報告します。
+
+アプリケーションは、バックアップのために一度停止し、切り替えのためにもう一度、新しいバージョンの準備ができるまで停止します。両方の時間帯を計画し、その間は作業しないよう利用者に伝えてください。ロールバックはバックアップの時点に戻ります。複数のレプリカでもこれは避けられません。2 つのバージョンの並行稼働はサポートされていません。
+
+終わったらサインインし、いくつかのレコードと添付ファイルを開き、問題がないと確信できるまでそのバックアップを残しておいてください。
+
+## 3. 必要なら戻す [#3-go-back-if-you-must]
+
+```bash
+./upgrade.sh rollback backups/pre-<version>-<time>
+```
+
+これは、バックアップと以前のイメージを一緒に復元します。**アップグレードの後に書き込まれたものはすべて失われる**ので、戻すなら早めにし、そうでなければ戻さないでください。
+
+イメージだけを戻しても、ロールバックにはなりません。データベースのスキーマは前にしか進まず、古いイメージはその上で動作しない可能性があります。
+
+## Kubernetes の場合 [#on-kubernetes]
+
+先にバックアップを取り（[Enterprise のバックアップ](/docs/operate/enterprise-backup#on-kubernetes)）、その後ダイジェストを変更します。
+
+```bash
+helm upgrade objectos-ee ./helm/objectos-ee -n objectos \
+  --reuse-values --set image.digest=sha256:<new digest>
+kubectl -n objectos rollout status deploy/objectos-ee --timeout=15m
+```
+
+新しい Pod が起動する前に、古い Pod が停止します。戻すには、以前のダイジェストを設定してバックアップを復元します。
+
+## インターネットに接続できない場合 [#without-internet-access]
+
+[オフラインバンドル](/docs/deploy/offline-bundle#upgrade)から新しいリリースを読み込み、同じ 2 つのステップを使います。
+
+## スクリプトを使わずにインストールしたデプロイメント [#a-deployment-installed-without-the-scripts]
+
+新しいバンドルのファイルを古いディレクトリに上書きコピーし、**`.env` は残します**。`.env` に `COMPOSE_PROJECT_NAME` を追加しないでください。新しいプロジェクト名では、空のボリュームから始まってしまいます。
+
+まだ `docker compose up -d` を実行しないでください。古い Compose ファイルは、アップロードされたファイルをコンテナの中に保存しており、このコマンドはコンテナを置き換えます。先に `./upgrade.sh preflight` を実行してください。そのようなファイルを報告し、`./upgrade.sh run` が切り替えの前に移動します。

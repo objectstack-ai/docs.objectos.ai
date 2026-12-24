@@ -1,0 +1,68 @@
+---
+title: アクセスポリシーコンソール
+seoTitle: "アクセスポリシーコンソール：拒否されたサインインと変更"
+description: 組織のアクセスポリシーがどのサインインを拒否または保留し、誰がポリシーを変更したかを確認します。また、より厳しいポリシーを保存する前に、誰が締め出されるかを API で確認します。
+editions: [enterprise]
+translation:
+  source_sha: 19a507126c44e56e058c979a9ef4bd90d30eba9148eb60e9e7f5f5414f38ee31
+  guide_rev: 1
+  mode: auto
+---
+
+IP 許可リストや多要素のルールは、システムを必要とする人を締め出してしまうことがあります。アクセスポリシーコンソールは、組織のポリシーが何を拒否または保留し、誰が変更したかを示します。より厳しいポリシーが誰を締め出すこと*になる*かは、API が答えます。
+
+| 部分 | エディション |
+|---|---|
+| アクセスポリシー：組織で許可する IP 範囲、多要素のレベル、セッションの制限と、その強制 | すべてのセルフマネージドのエディション |
+| このページのレポートと締め出しの確認 | Enterprise ライセンス |
+
+Enterprise 18.6.0 では、コンソールは Setup → Apps → **Access policy console**（アクセスポリシーコンソール）にあります。そこの **Edit access policy** で、ポリシーを変更して保存するページが開きます。
+
+> **18.6.0 では、Preview lock-out ボタンは結果を表示しません。** 何が見つかっても、最後に「Preview complete.」と表示されるだけです。このメッセージは、誰も締め出されないという意味ではありません。答えは [API](#check-who-a-policy-would-lock-out) で読み取ってください。
+
+## ポリシーが何をしたかを見る [#see-what-the-policy-did]
+
+| レポート | 表示内容 |
+|---|---|
+| **Sign-ins refused by the network list**（ネットワークリストが拒否したサインイン） | アカウント、アクセス元のアドレス、時刻。同じアドレスからの繰り返しの拒否は、回数付きの 1 行にまとめられます。 |
+| **Sign-ins held for multi-factor authentication**（多要素認証のために保留されたサインイン） | アカウントが認証アプリを設定していないために保留された各サインイン |
+| **Policy changes**（ポリシーの変更） | 誰がいつポリシーを変更したかと、変更前後の値 |
+
+レポートはアドレスで検索できます。[**Audit Log Export**](/docs/operate/audit-compliance#export) 権限セットを持つ人は、CSV、Excel、JSON としてエクスポートすることもできます。
+
+## ポリシーが誰を締め出すかを確認する [#check-who-a-policy-would-lock-out]
+
+組織の管理者が、保存する予定の範囲または多要素のレベルを送信します。何も保存されません。
+
+```bash
+curl -X POST "$BASE/api/v1/actions/global/preview_access_policy_lockout" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"params": {"allowed_ip_ranges": "203.0.113.0/24", "mfa_required": "administrators"}}'
+```
+
+複数の範囲はカンマで区切ります。`mfa_required` は `off`、`administrators`、`everyone` のいずれかです。確認しないものは省きます。この呼び出しは呼び出し元のアクティブな組織を判断し、そのポリシーを変更できない人には `403` を返して拒否します。
+
+答えは `data` にあります。
+
+| フィールド | 意味 |
+|---|---|
+| `locked_out_count`、`locked_out_emails` | 使用が確認されているすべてのアドレスから拒否されるメンバーと、多要素が必須なのに設定していないため保留されるメンバー。ここには最初の 10 人が示され、`preview.entries` に全員が一覧されます。 |
+| `partly_refused_count` | あるアドレスからはサインインでき、別のアドレスからはできないメンバー。たとえば、オフィスからはできても自宅からはできない場合です |
+| `no_known_address_count` | アドレスがわからないメンバー。アドレスでは判断できません。 |
+| `unjudged_member_count` | 判断されなかったメンバー。1 回の呼び出しで判断するのは最大 2,000 人のためです |
+
+メンバーの既知のアドレスとは、開いているセッションと、過去 30 日間のサインインのアドレスです。
+
+## 制限を安全に導入する方法 [#a-safe-way-to-introduce-a-restriction]
+
+1. 人々がサインインに使うアドレスを集めます。[監査ログ](/docs/operate/audit-logs)に、各サインインのアドレスが記録されています。
+2. 多要素は **Administrators** から始め、その後 **Everyone** に移ります。
+3. 保存する前に、利用者に知らせます。
+4. 翌朝、拒否または保留されたサインインをコンソールで確認します。
+
+組織の管理者が、保存に使っているアドレスを含まないリストを保存しようとすると、保存は拒否されます。組織のリストがプラットフォーム管理者を止めることはないため、プラットフォーム管理者はいつでもリストを修正できます。
+
+## 次へ [#next]
+
+- [認証](/docs/configure/authentication)：サインインの方法と多要素。
+- [監査コンプライアンス](/docs/operate/audit-compliance)：記録の保持とエクスポート。

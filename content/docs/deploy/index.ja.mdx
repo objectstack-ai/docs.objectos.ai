@@ -4,7 +4,7 @@ seoTitle: "デプロイ：セルフマネージドの ObjectOS、Community と E
 description: 自社のインフラストラクチャで ObjectOS を実行します。オープンな Community イメージとライセンスされた Enterprise イメージ、ひとつのランタイム、ひとつの設定の契約、そしてライセンスが追加するものを説明します。
 editions: [community, enterprise]
 translation:
-  source_sha: ad90fcccc50be52bf23476931b669dd2d0ebbd6704ab7cb1d553b2c50f4606da
+  source_sha: fe59c2317d70d343236eb596b0955c6638d1ce05153fd7174e33b15694137ff9
   guide_rev: 1
   mode: auto
 ---
@@ -51,6 +51,7 @@ Community イメージには**アプリが含まれていません**。`os build
 - [Docker](/docs/deploy/docker)：イメージを実行し、設定し、プロキシの背後に置き、アップグレードします。
 - [Kubernetes](/docs/deploy/kubernetes)：オーケストレーター上の同じイメージと、維持すべき性質。
 - [エアギャップ](/docs/deploy/air-gapped)：Enterprise のみ。**ライセンスモード**としてのエアギャップと、起動時に拒否される組み合わせ。
+- [Enterprise をインストールする](/docs/deploy/enterprise-install)：Enterprise のみ。まっさらなホストでのコマンド 1 つと、その後に行うこと。インターネットに接続できない場合は、[オフラインバンドル](/docs/deploy/offline-bundle)から始めてください。
 - [Enterprise リリース](/docs/deploy/enterprise-releases)：Enterprise のみ。現在のリリース、それが組み込む ObjectStack のバージョン、各アップグレードの前に確認すること。
 
 コンテナランタイムがない場合は、Node.js 22 のホスト上で、同じアーティファクトを `os start` で実行できます。[ObjectOS Community をローカルで実行する](/docs/start/community)を参照してください。

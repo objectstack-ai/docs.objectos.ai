@@ -5,7 +5,7 @@ seoTitle: "部署：自管理 ObjectOS，社群版和企業版"
 description: 在你自己的基礎設施上執行 ObjectOS —— 開放的社群版映象或需許可證的企業版映象，同一個執行時、同一份配置契約，以及許可證額外帶來什麼。
 editions: [community, enterprise]
 translation:
-  source_sha: ad90fcccc50be52bf23476931b669dd2d0ebbd6704ab7cb1d553b2c50f4606da
+  source_sha: fe59c2317d70d343236eb596b0955c6638d1ce05153fd7174e33b15694137ff9
   guide_rev: 1
   mode: auto
 ---
@@ -60,6 +60,7 @@ Community 映象**不帶任何應用**。你把 `os build` 編譯出的產物
 - [Docker](/docs/deploy/docker) —— 執行映象、配置它、把它放到代理後面、升級它。
 - [Kubernetes](/docs/deploy/kubernetes) —— 在編排器上運行同一個映象，以及需要保持的屬性。
 - [物理隔離](/docs/deploy/air-gapped) —— 僅限企業版：物理隔離是一種**許可證模式**，以及會在啟動時被拒絕的組合。
+- [安裝 Enterprise](/docs/deploy/enterprise-install) —— 僅限企業版：在一臺乾淨的主機上用一條命令安裝，以及安裝之後要做什麼。沒有外網時，請從[離線包](/docs/deploy/offline-bundle)開始。
 - [Enterprise 版本](/docs/deploy/enterprise-releases) —— 僅限企業版：當前版本、它內嵌的 ObjectStack 版本，以及每次升級前要檢查什麼。
 
 沒有容器執行時的話，同一個產物可以在裝有 Node.js 22 的主機上通過 `os start`

@@ -1,0 +1,74 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: Enterprise 升級
+seoTitle: "升級 ObjectOS Enterprise 與回滾"
+description: 用一個指令碼把 ObjectOS Enterprise 部署升級到新版本：不做任何更改的檢查、備份、切換，以及退回的辦法。
+editions: [enterprise]
+translation:
+  source_sha: c8b8bab0db0bc4632a4b2c6239df8744b6ad224aa03c9cd3b3406dbb9464abaa
+  guide_rev: 1
+  mode: auto
+---
+
+Enterprise 部署包用 `upgrade.sh` 升級 Compose 部署。它先檢查，再備份，然後切換映象，並告訴你如何退回。
+
+開始之前，請在 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)中閱讀你的版本需要檢查什麼。如果你執行多個部署，先升級其中一個，使用一天，然後再升級下一個。
+
+## 1. 檢查，不做任何更改 [#1-check-and-change-nothing]
+
+```bash
+./upgrade.sh preflight --to <image reference>@sha256:<new digest>
+```
+
+映象引用在你的釋出說明中。檢查會下載新映象，並與你正在執行的部署進行比較。遇到以下情況時，它會停止並說明原因：
+
+- 目標版本比你執行的版本舊；
+- 缺少一項新版本啟動所必需的設定；
+- 你的許可證不涵蓋新映象；
+- 正在執行的部署不健康。
+
+如果某個版本跨越了 ObjectStack 的主版本，它也會說明。這類升級有些步驟必須由人來審閱，`run` 會在備份完成後停下來等待這些步驟。
+
+## 2. 升級 [#2-upgrade]
+
+```bash
+./upgrade.sh run --to <image reference>@sha256:<new digest>
+```
+
+它會重複檢查，請你確認，停止應用，並備份到 `backups/pre-<version>-<time>/`。然後切換映象，更新資料庫模式，等待部署就緒，並報告有多少張表的行數與備份不同。
+
+應用會在備份時停止一次，在切換時再停止一次，直到新版本就緒。請為兩次停機安排時間視窗，並請大家在此期間不要工作：回滾會回到備份時的狀態。多個副本也避免不了停機：不支援兩個版本同時執行。
+
+升級之後請登入，開啟幾條記錄和一個附件，並保留這份備份，直到你確認一切正常。
+
+## 3. 必要時退回 [#3-go-back-if-you-must]
+
+```bash
+./upgrade.sh rollback backups/pre-<version>-<time>
+```
+
+它會同時恢復備份和之前的映象。**升級之後寫入的一切都會丟失**，所以要退就儘早退，否則就不要退。
+
+只把映象換回去並不是回滾。資料庫模式只會向前走，舊映象可能無法在它上面執行。
+
+## 在 Kubernetes 上 [#on-kubernetes]
+
+先備份（[Enterprise 備份](/docs/operate/enterprise-backup#on-kubernetes)），然後更換摘要：
+
+```bash
+helm upgrade objectos-ee ./helm/objectos-ee -n objectos \
+  --reuse-values --set image.digest=sha256:<new digest>
+kubectl -n objectos rollout status deploy/objectos-ee --timeout=15m
+```
+
+舊的 pod 會先停止，新的 pod 才啟動。要退回，請設定之前的摘要並恢復備份。
+
+## 沒有外網時 [#without-internet-access]
+
+從[離線包](/docs/deploy/offline-bundle#upgrade)載入新版本，然後使用同樣的兩個步驟。
+
+## 沒有用指令碼安裝的部署 [#a-deployment-installed-without-the-scripts]
+
+把新部署包的檔案複製到舊目錄中覆蓋，並**保留你的 `.env`**。不要在其中新增 `COMPOSE_PROJECT_NAME`：新的專案名會從空的捲開始。
+
+先不要執行 `docker compose up -d`。較舊的 Compose 檔案把上傳的檔案儲存在容器內部，而這條命令會替換容器。請先執行 `./upgrade.sh preflight`。它會報告這類檔案，`./upgrade.sh run` 會在切換之前把它們移出來。

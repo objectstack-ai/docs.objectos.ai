@@ -1,0 +1,81 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: Enterprise 備份
+seoTitle: "備份和恢復 ObjectOS Enterprise"
+description: 用一個指令碼備份 ObjectOS Enterprise 部署，在同一臺或新的主機上恢復它，並在真正需要之前演練恢復。
+editions: [enterprise]
+translation:
+  source_sha: 5283628e82b256f4e7d1c03f2cc23144c80a449459e1ca04749328291c19c605
+  guide_rev: 1
+  mode: auto
+---
+
+Enterprise 部署包中有一個備份整個部署的指令碼，還有一個恢復它的指令碼。本頁介紹這兩個指令碼。恢復目標、SQLite 建議以及如何備份你自己的資料庫服務，參見[備份與災難恢復](/docs/operate/backup)。
+
+## 一份完整的備份包含什麼 [#what-a-complete-backup-holds]
+
+| 部分 | 缺少它時 |
+|---|---|
+| 資料庫 | 你會丟失所有記錄和所有設計 |
+| 資料卷 `/data` | 你會丟失上傳的檔案；使用 SQLite 時，還會丟失資料庫本身 |
+| `.env` 中的金鑰 | 恢復出來的記錄都在，但其中儲存的機密再也無法讀取 |
+
+`backup.sh` 會同時備份這三部分。
+
+## 備份 [#back-up]
+
+```bash
+./backup.sh                                  # into ./backups/<time>/
+./backup.sh --out /mnt/backup/objectos-today
+```
+
+指令碼會在複製期間停止應用，完成後再啟動，所以記錄和檔案來自同一時刻。在小型部署上，這遠不到一分鐘。
+
+`--online` 跳過停止，僅限 PostgreSQL。這時，複製期間上傳的檔案可能會在備份的某一半中缺失。
+
+> **像對待生產資料庫一樣對待備份。** 它包含你的全部資料和金鑰。請加密後複製到主機之外，並保留多代。
+
+用主機自己的計劃任務來定時備份，例如每天凌晨 02:30：
+
+```text
+30 2 * * *  cd /opt/objectos-ee/deploy && ./backup.sh >> backups/backup.log 2>&1
+```
+
+**使用你自己的 PostgreSQL 時**，指令碼也會轉儲那個資料庫。在 `.env` 中把 `OS_PG_CLIENT_IMAGE` 設為不低於你伺服器主版本的映象，例如 `postgres:17`。如果你依賴服務商的快照，仍然要在同一時間執行指令碼，以備份檔案和金鑰。
+
+**放在第二個 PostgreSQL 資料庫中的審計歸檔**不在備份裡。請用你自己的工具備份它。預設的歸檔是資料卷中的一個檔案，會包含在內。
+
+## 恢復 [#restore]
+
+```bash
+./restore.sh backups/<time>
+```
+
+恢復會**替換**資料庫和檔案，並先要求你輸入 `restore`。然後它會：
+
+1. 檢查備份中的每個檔案，拒絕已損壞的備份；
+2. 如果這個部署的金鑰與備份中的金鑰不同，就拒絕；
+3. 放回檔案和資料庫，並啟動技術棧；
+4. 把每張表的行數與備份進行比較（PostgreSQL）。
+
+使用你自己的 PostgreSQL 時，它會恢復到 `OS_DATABASE_URL` 指定的資料庫。請先檢查這項設定。SQLite 的備份不能恢復到 PostgreSQL，反過來也不行。
+
+## 遷移到另一臺主機 [#move-to-another-host]
+
+1. 把備份和部署包複製到新主機。
+2. 在那裡取得同一個映象。備份中的 `image.txt` 寫明瞭它。拉取它，或從[離線包](/docs/deploy/offline-bundle)載入它。
+3. 使用備份自帶的金鑰和新地址進行恢復：
+
+   ```bash
+   ./restore.sh /path/to/backup --with-env --url https://os.example.com
+   ```
+
+不帶 `--url` 時，登入仍會期望舊主機的地址，並拒絕新地址。
+
+## 演練 [#rehearse-it]
+
+在依賴你的備份之前演練一次，在升級到新的 ObjectStack 主版本之後再演練一次。按上面的步驟在第二臺主機上恢復一份備份。確認行數一致。然後登入，開啟一條帶附件的記錄。完成後，刪除那份副本及其金鑰。
+
+## 在 Kubernetes 上 [#on-kubernetes]
+
+這兩個指令碼用於 Compose。在 Kubernetes 上，設定 chart 的 `maintenanceMode=true`，它會停止應用並保持卷的掛載。然後備份資料庫、`/data`、`<release>-keys` Secret 和你的 chart 值，再關閉維護模式。部署包中的備份指南有備份和恢復的命令。

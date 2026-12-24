@@ -1,0 +1,69 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 訪問策略控制台
+seoTitle: "訪問策略控制台：被拒絕的登入與策略變更"
+description: 檢視你組織的訪問策略拒絕或攔下了哪些登入、誰改過策略，並在儲存更嚴格的策略之前，通過 API 查出它會把誰擋在外面。
+editions: [enterprise]
+translation:
+  source_sha: 19a507126c44e56e058c979a9ef4bd90d30eba9148eb60e9e7f5f5414f38ee31
+  guide_rev: 1
+  mode: auto
+---
+
+IP 允許列表或多因素規則可能把需要使用系統的人擋在外面。訪問策略控制台顯示你組織的策略拒絕或攔下了什麼，以及誰改過它。更嚴格的策略*會*把誰擋在外面，由 API 來回答。
+
+| 部分 | 版本 |
+|---|---|
+| 訪問策略：一個組織允許的 IP 範圍、多因素級別和會話限制，以及它們的強制執行 | 所有自管理版本 |
+| 本頁介紹的報表，以及檢查誰會被擋在外面 | Enterprise 許可證 |
+
+在 Enterprise 18.6.0 上，控制台位於 Setup → Apps → **Access policy console**（訪問策略控制台）。其中的 **Edit access policy** 會開啟修改和儲存策略的頁面。
+
+> **在 18.6.0 上，Preview lock-out 按鈕不顯示結果。** 無論查到什麼，它最後都只顯示 "Preview complete."。這條訊息並不表示沒有人會被擋在外面。請通過 [API](#check-who-a-policy-would-lock-out) 讀取答案。
+
+## 檢視策略做了什麼 [#see-what-the-policy-did]
+
+| 報表 | 顯示內容 |
+|---|---|
+| **Sign-ins refused by the network list**（被網路列表拒絕的登入） | 賬號、來源地址和時間。來自同一地址的多次拒絕合併為一行，並附次數。 |
+| **Sign-ins held for multi-factor authentication**（因多因素認證被攔下的登入） | 因為賬號沒有設定身份驗證器應用而被攔下的每一次登入 |
+| **Policy changes**（策略變更） | 誰在什麼時候改了策略，以及改動前後的值 |
+
+你可以按地址搜尋這些報表。持有 [**Audit Log Export**](/docs/operate/audit-compliance#export) 許可權集的人還可以把它們匯出為 CSV、Excel 或 JSON。
+
+## 檢查一項策略會把誰擋在外面 [#check-who-a-policy-would-lock-out]
+
+組織的管理員傳送打算儲存的 IP 範圍或多因素級別。不會儲存任何內容：
+
+```bash
+curl -X POST "$BASE/api/v1/actions/global/preview_access_policy_lockout" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"params": {"allowed_ip_ranges": "203.0.113.0/24", "mfa_required": "administrators"}}'
+```
+
+多個範圍用逗號分隔。`mfa_required` 是 `off`、`administrators` 或 `everyone`。不想檢查的專案可以省略。這個呼叫針對呼叫者的當前組織進行判斷，對無權修改該組織策略的人返回 `403`。
+
+答案在 `data` 中：
+
+| 欄位 | 含義 |
+|---|---|
+| `locked_out_count`、`locked_out_emails` | 從已知使用過的每個地址登入都會被拒絕的成員，以及因為要求多因素認證而自己還沒有設定、會被攔下的成員。這裡列出前十個，`preview.entries` 列出每一個。 |
+| `partly_refused_count` | 從一個地址仍能登入、從另一個地址不能登入的成員，例如在辦公室可以、在家不行 |
+| `no_known_address_count` | 沒有已知地址的成員。無法按地址判斷他們。 |
+| `unjudged_member_count` | 沒有被判斷的成員，因為一次呼叫最多判斷 2,000 人 |
+
+成員的已知地址，是其當前會話的地址和最近 30 天登入的地址。
+
+## 穩妥地引入一項限制 [#a-safe-way-to-introduce-a-restriction]
+
+1. 收集大家登入時使用的地址。[審計日誌](/docs/operate/audit-logs)記錄每次登入的地址。
+2. 多因素認證先從 **Administrators** 開始，再改為 **Everyone**。
+3. 在儲存之前告知大家。
+4. 第二天早上，在控制台中檢視被拒絕和被攔下的登入。
+
+組織的管理員儲存的列表如果不包含其儲存時所用的地址，儲存會被拒絕。組織的列表從不攔住平臺管理員，因此平臺管理員始終可以更正它。
+
+## 下一步 [#next]
+
+- [認證](/docs/configure/authentication) —— 登入方式和多因素認證。
+- [審計合規](/docs/operate/audit-compliance) —— 保留並匯出記錄。

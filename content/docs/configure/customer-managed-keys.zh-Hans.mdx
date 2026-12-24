@@ -1,0 +1,127 @@
+---
+title: 客户自管密钥
+seoTitle: "客户自管密钥：AWS KMS、Azure Key Vault、Vault"
+description: 用你自己的 AWS KMS、Azure Key Vault 或 HashiCorp Vault 中的密钥，加密 ObjectOS 存储的机密：它涵盖什么、如何设置、什么情况下会拒绝启动，以及如何轮换或吊销密钥。
+editions: [enterprise]
+translation:
+  source_sha: 81cc3b1d83cb0dae584bce192d5b9797c449d5cc156a5495c376d7b8ad94c5e7
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS 会为你保存机密：机密字段、数据库凭据，以及邮件、存储和 AI 提供商密钥等加密的设置。默认情况下，它们用 `OS_SECRET_KEY` 加密。使用客户自管密钥时，它们改用**你自己的**密钥管理服务（KMS）中的密钥加密。你的密钥从不离开 KMS，吊销它会立即使这些机密无法读取。
+
+它需要 Enterprise 许可证，从 Enterprise 4.4.0 起可用。
+
+## 涵盖什么 [#what-is-covered]
+
+| 用你的密钥加密 | 这项功能不涵盖 |
+|---|---|
+| `secret` 类型的字段 | 记录及其普通字段 |
+| 所连接数据库的凭据 | 附件 |
+| 加密的设置：邮件、短信、存储、AI 提供商等 | 用户、团队和应用的元数据 |
+| | 审计日志和记录历史 |
+
+右栏中的所有内容，请使用磁盘加密或数据库加密。
+
+| KMS | 是否用真实服务测试过 |
+|---|---|
+| AWS KMS，包括中国区域 | 是 |
+| HashiCorp Vault，transit 引擎 | 是 |
+| Azure Key Vault | 尚未。在依赖它之前，请先用你自己的保管库测试。 |
+
+## 在安装时就选定 [#choose-it-when-you-install]
+
+**无论哪个方向都没有迁移办法。** 用 `OS_SECRET_KEY` 写入的机密，切换到 KMS 之后无法读取；用你的 KMS 写入的机密，切换回来之后也无法读取。在已经投入使用的部署上切换，你需要重新录入每一个机密。
+
+部署运行镜像自带的应用时，以及在组合形态下，它都可以使用。设置了 `OS_ARTIFACT_URL` 时，运行时会拒绝启动，而不是使用本地密钥（[运行形态](/docs/deploy#three-run-shapes)）。
+
+## 设置 [#set-it-up]
+
+在 `.env` 中设置 `OS_CRYPTO_PROVIDER` 和你所用 KMS 的变量，然后运行 `docker compose up -d`。在 Kubernetes 上，把普通值放进 chart 的 `env`，把凭据放进 `secretEnv`。
+
+### AWS KMS [#aws-kms]
+
+在同一个区域创建**两个**密钥：
+
+| 密钥 | 类型 | 设置为 | 应用可以用它做什么 |
+|---|---|---|---|
+| 数据密钥 | 对称，加密和解密（`SYMMETRIC_DEFAULT`） | `OS_KMS_AWS_KEY_ID` | `kms:GenerateDataKey`、`kms:Decrypt`、`kms:DescribeKey` |
+| 摘要密钥 | HMAC（`HMAC_256`） | `OS_KMS_AWS_MAC_KEY_ID` | `kms:GenerateMac` |
+
+```bash
+OS_CRYPTO_PROVIDER=aws-kms
+OS_KMS_AWS_REGION=eu-west-1
+OS_KMS_AWS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<data key id>
+OS_KMS_AWS_MAC_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<digest key id>
+AWS_ACCESS_KEY_ID=<access key of the application's IAM user>
+AWS_SECRET_ACCESS_KEY=<its secret>
+```
+
+- 应用不需要管理密钥的权限。轮换、禁用和删除都由你的密钥管理员负责。
+- **使用静态凭据。** 目前不支持实例配置文件和服务账号的 IAM 角色。
+- 在 `cn-north-1` 和 `cn-northwest-1`，只需设置区域：系统会自动选用中国区域的端点。那里的密钥 ARN 以 `arn:aws-cn:` 开头。
+- 只有使用 VPC 端点或代理时，才设置 `OS_KMS_AWS_ENDPOINT`。
+
+### HashiCorp Vault [#hashicorp-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=vault-transit
+OS_KMS_VAULT_ADDR=https://vault.example.com:8200
+OS_KMS_VAULT_KEY_NAME=objectos
+VAULT_TOKEN=<token limited to this key>
+```
+
+可选：transit 引擎没有挂载在 `transit` 时，设置 `OS_KMS_VAULT_MOUNT`；以及 `VAULT_NAMESPACE`。
+
+### Azure Key Vault [#azure-key-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=azure-key-vault
+OS_KMS_AZURE_KEY_ID=https://<vault>.vault.azure.net/keys/<name>
+OS_KMS_AZURE_DIGEST_KEY_ID=https://<vault>.vault.azure.net/keys/<name>/<version>
+AZURE_TENANT_ID=<tenant>
+AZURE_CLIENT_ID=<application>
+AZURE_CLIENT_SECRET=<secret>
+```
+
+第一个密钥的 URL 不带版本。第二个是允许签名的 RSA 密钥，URL 带版本。要使用托管标识，就不要设置 `AZURE_CLIENT_SECRET`。
+
+每个 KMS 地址都必须使用 `https`，并且不能包含凭据。
+
+## 确认它在工作 [#check-that-it-works]
+
+每次启动时，在提供任何服务之前，运行时会通过你的 KMS 加密并解密一个测试值。随后日志中会有这一行：
+
+```text
+✓ customer-managed keys: every sys_secret is sealed under aws-kms key … boot health check passed.
+```
+
+**如果 KMS 无法使用，运行时会拒绝启动。** 它绝不会回退到本地密钥。请查看 `docker compose logs migrate app`：
+
+| 日志内容 | 处理办法 |
+|---|---|
+| `KMS_LICENSE_REQUIRED` | 你的许可证不包含客户自管密钥。请安装包含它的许可证。 |
+| `KMS_CONFIG_INVALID` 和一个变量名 | 该变量缺失或格式不正确。 |
+| `refused for key …` 和一个 HTTP 状态码 | KMS 做出了响应并拒绝：密钥已禁用、已计划删除，或缺少某项权限。 |
+| `got no response from https://…` | 无法连接 KMS。请检查区域、端点和网络路由。 |
+
+像监控数据库一样监控 KMS：没有它，部署无法启动。
+
+## 轮换密钥 [#rotate-the-key]
+
+- **AWS KMS。** 照常轮换数据密钥。它的 ARN 保持不变，已有的机密继续可用，ObjectOS 中不需要任何改动。
+- **Vault。** 轮换 transit 密钥，已有的机密继续可用。在提高 `min_decryption_version` 以停用旧版本之前，把 `OS_KMS_VAULT_DIGEST_KEY_VERSION` 设为你要保留的版本。否则下一次启动会被拒绝。
+- **Azure Key Vault。** 在禁用 `OS_KMS_AZURE_DIGEST_KEY_ID` 中写明的版本之前，先把它指向一个启用的版本。
+
+**让 ObjectOS 指向另一个密钥，并不是轮换。** 已有的机密仍然只能通过旧密钥打开，所以要让旧密钥保持启用，并保留它的 `kms:Decrypt` 权限。目前还没有把它们迁移到新密钥的命令。
+
+## 吊销密钥 [#revoke-the-key]
+
+禁用密钥，或收回应用的解密权限。已存储的机密随即无法读取，下一次启动会被拒绝。恢复权限后，它们可以再次读取。如果密钥被**删除**，这些机密就永久丢失，备份中的机密也一样。
+
+## 下一步 [#next]
+
+- [环境变量](/docs/reference/environment-variables) —— `OS_SECRET_KEY` 和其余的约定。
+- [备份](/docs/operate/backup) —— 恢复出来的数据库需要同一个密钥。
+- [许可](/docs/deploy/licensing) —— Enterprise 许可证解锁什么。

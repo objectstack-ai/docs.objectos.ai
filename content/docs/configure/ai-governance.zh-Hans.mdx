@@ -1,0 +1,112 @@
+---
+title: AI 治理
+seoTitle: "AI 治理：查看、限制和停用每一个 AI"
+description: 查看在你的组织中行事的每一个 AI，停用其中一个，把它限制在指定的对象上，追踪它做过什么，并生成报告。产品内 AI 和通过 MCP 接入的外部 Agent 都包括在内。
+editions: [enterprise]
+translation:
+  source_sha: 7282dbaf08b6f7623e9a81de3abe4c9a4423d5d39f04d56c7670194219bca6f8
+  guide_rev: 1
+  mode: auto
+---
+
+有了 AI 治理，管理员可以回答关于组织中 AI 的四个问题：哪些 AI 在这里行事、它可以触及什么、它做过什么，以及如何让它停下来。它涵盖**产品内 AI** 和通过 [MCP](/docs/configure/mcp) 接入的**外部 Agent**，例如 Claude 或 Cursor。每个 ObjectOS Enterprise 许可证都包含它。
+
+> 产品内 AI 本身是**预览**功能，不在合同范围内。围绕它做规划之前，请先阅读[许可](/docs/deploy/licensing)。
+
+无论有没有 AI 治理，有一条规则始终成立：AI **以某个人的身份**行事，得到的权限绝不会超过这个人自己的权限。
+
+| 你想要 | 前往 |
+|---|---|
+| 查看每一个 AI，停用或限制其中一个 | Setup → Apps → **AI workforce**（AI 员工） |
+| 逐步跟踪一次对话 | Setup → Diagnostics → **AI call trace**（AI 调用追踪） |
+| 汇总一个月或一个季度 | Setup → Apps → **AI governance report**（AI 治理报告） |
+| 把记录交给审计人员 | **AI Audit Log Export** 权限集 |
+
+这些菜单名称以 Enterprise 18.6.0 为准。在更高的版本中，请在 Setup 里按名称搜索该页面。**AI workforce** 供组织的管理员使用。请以**平台管理员**身份打开追踪和报告：它们读取 AI 审计日志，普通成员无法读取。
+
+## AI 员工 [#ai-workforce]
+
+这个页面列出你当前组织中的每一个 AI：它是哪一类、属于谁、能触及什么、上次行事是什么时候。只有该组织的管理员可以读取它。
+
+| 类别 | 一行代表什么 |
+|---|---|
+| **Built-in agent**（内置 Agent） | 产品自带的一个 Agent，例如 `ask`。谁在和它对话，它就以谁的身份行事。 |
+| **MCP client**（MCP 客户端） | 某位成员允许接入的一个应用。它以这位成员的身份行事，并且不超出成员授予的范围。 |
+| **Member key or session over MCP**（成员经 MCP 使用的密钥或会话） | 成员自己的 API 密钥或会话被用于 MCP。每位成员一行，不会说明是哪一个密钥。 |
+
+页面显示前 50 个 AI，并说明还有多少个。下面的 API 会返回全部。
+
+### 停用一个 AI [#turn-an-ai-off]
+
+写下原因，然后在该 AI 旁边选择 **Turn off**。它在这个组织中的下一次调用会被拒绝，并且一直被拒绝，直到你选择 **Turn back on**。组织的管理员能看到原因，AI 和它的使用者看不到。停用一个 AI 不会改变这个人自己的访问权限。
+
+### 把 AI 限制在部分对象上 [#limit-an-ai-to-some-objects]
+
+列出它可以使用的对象，每个对象后面加上 `:read` 或 `:write`，然后选择 **Limit access**：
+
+```text
+account:read, opportunity:write
+```
+
+`write` 包含 `read`。此后这个 AI 只能触及这些对象，并且仍然不会超过它的使用者所能触及的范围。**Remove limit** 解除限制。
+
+以上每一项改动都会连同操作人一起记入 AI 审计日志。页面不会自动刷新，重新打开它才能看到改动。
+
+### 通过 API 完成同样的操作 [#the-same-over-the-api]
+
+| 请求 | 请求体 |
+|---|---|
+| `GET /api/v1/ai-governance/workforce` | — |
+| `POST /api/v1/ai-governance/workforce/disable` | `{ "actorId", "reason" }` |
+| `POST /api/v1/ai-governance/workforce/restore` | `{ "actorId" }` |
+| `POST /api/v1/ai-governance/workforce/scope` | `{ "actorId", "grants" }` |
+| `POST /api/v1/ai-governance/workforce/scope/clear` | `{ "actorId" }` |
+
+`actorId` 是列表中一行的 `id`。每次调用只作用于调用者的当前组织，对不管理该组织的人返回 `403`。
+
+## AI 调用追踪 [#ai-call-trace]
+
+追踪显示产品内 AI 在一轮对话中做了什么：问题，每次模型调用及其模型、token 数、延迟和费用，按顺序排列的每次工具调用及其对象、参数、决定和结果，以及回答。被拒绝或失败的调用另有一份列表。按对话或轮次搜索，可以跟踪一项任务。
+
+来自外部 Agent 的调用单独列出，因为它们不属于 ObjectOS 中的任何对话。对这些调用，只记录参数的名称，不记录参数的值。
+
+## AI 治理报告 [#ai-governance-report]
+
+选择本月、上月、本季度或上季度。报告统计：
+
+- 产品内 AI 的调用（按 Agent），以及外部 Agent 的调用（按应用）；
+- 每个用户的调用；
+- 被拒绝的内容（按决定和代码），以及谁碰到了用量上限；
+- AI 触及的对象和使用的工具；
+- 每天或每周的活动量。
+
+持有下文所述导出权限的人，可以把每张表导出为 CSV、Excel 或 JSON。报告在你打开时计算，不会定时用邮件发送。
+
+## 导出 AI 审计日志 [#export-the-ai-audit-log]
+
+把权限集 **AI Audit Log Export** 分配给负责向审计人员提交日志的人。默认没有人持有它，管理员也不例外。持有者每次调用最多导出 50,000 行，每次导出都会记入[审计日志](/docs/operate/audit-logs)：
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o ai-audit.csv \
+  "$BASE/api/v1/data/sys_ai_audit_log/export?format=csv"
+```
+
+要把产品内 AI 的工具调用实时发送到 Splunk 或 Datadog，参见[审计合规](/docs/operate/audit-compliance#stream-to-splunk-or-datadog)。
+
+## 不让 AI 接触敏感数据 [#keep-sensitive-data-from-the-ai]
+
+- **字段权限在 AI 看到数据之前就已生效。** 这个人无权读取的字段，会在结果到达模型之前被移除。外部 Agent 也是如此。通过[字段级安全](/docs/configure/permissions/field-level-security)来设置。
+- **看起来像卡号、API 密钥或令牌的文本**，会在产品内 AI 的工具返回的内容和记录下来的参数中被遮盖。
+- **用户在对话中输入或粘贴的内容不会被遮盖。** 它会原样发送给模型。
+- **限制每日用量**：`OS_AI_DAILY_QUOTA` 是每个人每天可以向产品内 AI 发送的消息数。被拒绝的请求会被记录。它是用量护栏，不是计费表。
+
+## 不适用的情况 [#where-it-does-not-apply]
+
+- **ObjectOS Cloud** 的 Free 和 Team 计划没有 AI 治理页面。
+- **固定产物的形态**（`OS_ARTIFACT_URL`）不会加载这些页面。请使用镜像自带的应用或组合形态（[运行形态](/docs/deploy#three-run-shapes)）。
+
+## 下一步 [#next]
+
+- [MCP](/docs/configure/mcp) —— 外部 Agent 如何接入，以及成员授予的范围。
+- [安全与合规](/docs/reference/security#audit-events) —— 记录哪些 AI 事件。
+- [许可](/docs/deploy/licensing) —— Enterprise 许可证解锁什么。

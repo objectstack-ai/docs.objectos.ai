@@ -1,0 +1,128 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 客戶自管金鑰
+seoTitle: "客戶自管金鑰：AWS KMS、Azure Key Vault、Vault"
+description: 用你自己的 AWS KMS、Azure Key Vault 或 HashiCorp Vault 中的金鑰，加密 ObjectOS 儲存的機密：它涵蓋什麼、如何設定、什麼情況下會拒絕啟動，以及如何輪換或吊銷金鑰。
+editions: [enterprise]
+translation:
+  source_sha: 81cc3b1d83cb0dae584bce192d5b9797c449d5cc156a5495c376d7b8ad94c5e7
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS 會為你儲存機密：機密欄位、資料庫憑據，以及郵件、儲存和 AI 提供商金鑰等加密的設定。預設情況下，它們用 `OS_SECRET_KEY` 加密。使用客戶自管金鑰時，它們改用**你自己的**金鑰管理服務（KMS）中的金鑰加密。你的金鑰從不離開 KMS，吊銷它會立即使這些機密無法讀取。
+
+它需要 Enterprise 許可證，從 Enterprise 4.4.0 起可用。
+
+## 涵蓋什麼 [#what-is-covered]
+
+| 用你的金鑰加密 | 這項功能不涵蓋 |
+|---|---|
+| `secret` 型別的欄位 | 記錄及其普通欄位 |
+| 所連線資料庫的憑據 | 附件 |
+| 加密的設定：郵件、簡訊、儲存、AI 提供商等 | 使用者、團隊和應用的後設資料 |
+| | 審計日誌和記錄歷史 |
+
+右欄中的所有內容，請使用磁碟加密或資料庫加密。
+
+| KMS | 是否用真實服務測試過 |
+|---|---|
+| AWS KMS，包括中國區域 | 是 |
+| HashiCorp Vault，transit 引擎 | 是 |
+| Azure Key Vault | 尚未。在依賴它之前，請先用你自己的保管庫測試。 |
+
+## 在安裝時就選定 [#choose-it-when-you-install]
+
+**無論哪個方向都沒有遷移辦法。** 用 `OS_SECRET_KEY` 寫入的機密，切換到 KMS 之後無法讀取；用你的 KMS 寫入的機密，切換回來之後也無法讀取。在已經投入使用的部署上切換，你需要重新錄入每一個機密。
+
+部署執行映象自帶的應用時，以及在組合形態下，它都可以使用。設定了 `OS_ARTIFACT_URL` 時，執行時會拒絕啟動，而不是使用本地金鑰（[執行形態](/docs/deploy#three-run-shapes)）。
+
+## 設定 [#set-it-up]
+
+在 `.env` 中設定 `OS_CRYPTO_PROVIDER` 和你所用 KMS 的變數，然後執行 `docker compose up -d`。在 Kubernetes 上，把普通值放進 chart 的 `env`，把憑據放進 `secretEnv`。
+
+### AWS KMS [#aws-kms]
+
+在同一個區域建立**兩個**金鑰：
+
+| 金鑰 | 型別 | 設定為 | 應用可以用它做什麼 |
+|---|---|---|---|
+| 資料金鑰 | 對稱，加密和解密（`SYMMETRIC_DEFAULT`） | `OS_KMS_AWS_KEY_ID` | `kms:GenerateDataKey`、`kms:Decrypt`、`kms:DescribeKey` |
+| 摘要金鑰 | HMAC（`HMAC_256`） | `OS_KMS_AWS_MAC_KEY_ID` | `kms:GenerateMac` |
+
+```bash
+OS_CRYPTO_PROVIDER=aws-kms
+OS_KMS_AWS_REGION=eu-west-1
+OS_KMS_AWS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<data key id>
+OS_KMS_AWS_MAC_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<digest key id>
+AWS_ACCESS_KEY_ID=<access key of the application's IAM user>
+AWS_SECRET_ACCESS_KEY=<its secret>
+```
+
+- 應用不需要管理金鑰的許可權。輪換、停用和刪除都由你的金鑰管理員負責。
+- **使用靜態憑據。** 目前不支援例項配置檔案和服務賬號的 IAM 角色。
+- 在 `cn-north-1` 和 `cn-northwest-1`，只需設定區域：系統會自動選用中國區域的端點。那裡的金鑰 ARN 以 `arn:aws-cn:` 開頭。
+- 只有使用 VPC 端點或代理時，才設定 `OS_KMS_AWS_ENDPOINT`。
+
+### HashiCorp Vault [#hashicorp-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=vault-transit
+OS_KMS_VAULT_ADDR=https://vault.example.com:8200
+OS_KMS_VAULT_KEY_NAME=objectos
+VAULT_TOKEN=<token limited to this key>
+```
+
+可選：transit 引擎沒有掛載在 `transit` 時，設定 `OS_KMS_VAULT_MOUNT`；以及 `VAULT_NAMESPACE`。
+
+### Azure Key Vault [#azure-key-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=azure-key-vault
+OS_KMS_AZURE_KEY_ID=https://<vault>.vault.azure.net/keys/<name>
+OS_KMS_AZURE_DIGEST_KEY_ID=https://<vault>.vault.azure.net/keys/<name>/<version>
+AZURE_TENANT_ID=<tenant>
+AZURE_CLIENT_ID=<application>
+AZURE_CLIENT_SECRET=<secret>
+```
+
+第一個金鑰的 URL 不帶版本。第二個是允許簽名的 RSA 金鑰，URL 帶版本。要使用託管標識，就不要設定 `AZURE_CLIENT_SECRET`。
+
+每個 KMS 地址都必須使用 `https`，並且不能包含憑據。
+
+## 確認它在工作 [#check-that-it-works]
+
+每次啟動時，在提供任何服務之前，執行時會通過你的 KMS 加密並解密一個測試值。隨後日誌中會有這一行：
+
+```text
+✓ customer-managed keys: every sys_secret is sealed under aws-kms key … boot health check passed.
+```
+
+**如果 KMS 無法使用，執行時會拒絕啟動。** 它絕不會回退到本地金鑰。請檢視 `docker compose logs migrate app`：
+
+| 日誌內容 | 處理辦法 |
+|---|---|
+| `KMS_LICENSE_REQUIRED` | 你的許可證不包含客戶自管金鑰。請安裝包含它的許可證。 |
+| `KMS_CONFIG_INVALID` 和一個變數名 | 該變數缺失或格式不正確。 |
+| `refused for key …` 和一個 HTTP 狀態碼 | KMS 做出了響應並拒絕：金鑰已停用、已計劃刪除，或缺少某項許可權。 |
+| `got no response from https://…` | 無法連線 KMS。請檢查區域、端點和網路路由。 |
+
+像監控資料庫一樣監控 KMS：沒有它，部署無法啟動。
+
+## 輪換金鑰 [#rotate-the-key]
+
+- **AWS KMS。** 照常輪換資料金鑰。它的 ARN 保持不變，已有的機密繼續可用，ObjectOS 中不需要任何改動。
+- **Vault。** 輪換 transit 金鑰，已有的機密繼續可用。在提高 `min_decryption_version` 以停用舊版本之前，把 `OS_KMS_VAULT_DIGEST_KEY_VERSION` 設為你要保留的版本。否則下一次啟動會被拒絕。
+- **Azure Key Vault。** 在停用 `OS_KMS_AZURE_DIGEST_KEY_ID` 中寫明的版本之前，先把它指向一個啟用的版本。
+
+**讓 ObjectOS 指向另一個金鑰，並不是輪換。** 已有的機密仍然只能通過舊金鑰開啟，所以要讓舊金鑰保持啟用，並保留它的 `kms:Decrypt` 許可權。目前還沒有把它們遷移到新金鑰的命令。
+
+## 吊銷金鑰 [#revoke-the-key]
+
+停用金鑰，或收回應用的解密許可權。已儲存的機密隨即無法讀取，下一次啟動會被拒絕。恢復許可權後，它們可以再次讀取。如果金鑰被**刪除**，這些機密就永久丟失，備份中的機密也一樣。
+
+## 下一步 [#next]
+
+- [環境變數](/docs/reference/environment-variables) —— `OS_SECRET_KEY` 和其餘的約定。
+- [備份](/docs/operate/backup) —— 恢復出來的資料庫需要同一個金鑰。
+- [許可](/docs/deploy/licensing) —— Enterprise 許可證解鎖什麼。

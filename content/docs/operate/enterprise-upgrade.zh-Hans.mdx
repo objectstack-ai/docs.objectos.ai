@@ -1,0 +1,73 @@
+---
+title: Enterprise 升级
+seoTitle: "升级 ObjectOS Enterprise 与回滚"
+description: 用一个脚本把 ObjectOS Enterprise 部署升级到新版本：不做任何更改的检查、备份、切换，以及退回的办法。
+editions: [enterprise]
+translation:
+  source_sha: c8b8bab0db0bc4632a4b2c6239df8744b6ad224aa03c9cd3b3406dbb9464abaa
+  guide_rev: 1
+  mode: auto
+---
+
+Enterprise 部署包用 `upgrade.sh` 升级 Compose 部署。它先检查，再备份，然后切换镜像，并告诉你如何退回。
+
+开始之前，请在 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)中阅读你的版本需要检查什么。如果你运行多个部署，先升级其中一个，使用一天，然后再升级下一个。
+
+## 1. 检查，不做任何更改 [#1-check-and-change-nothing]
+
+```bash
+./upgrade.sh preflight --to <image reference>@sha256:<new digest>
+```
+
+镜像引用在你的发布说明中。检查会下载新镜像，并与你正在运行的部署进行比较。遇到以下情况时，它会停止并说明原因：
+
+- 目标版本比你运行的版本旧；
+- 缺少一项新版本启动所必需的设置；
+- 你的许可证不涵盖新镜像；
+- 正在运行的部署不健康。
+
+如果某个版本跨越了 ObjectStack 的主版本，它也会说明。这类升级有些步骤必须由人来审阅，`run` 会在备份完成后停下来等待这些步骤。
+
+## 2. 升级 [#2-upgrade]
+
+```bash
+./upgrade.sh run --to <image reference>@sha256:<new digest>
+```
+
+它会重复检查，请你确认，停止应用，并备份到 `backups/pre-<version>-<time>/`。然后切换镜像，更新数据库模式，等待部署就绪，并报告有多少张表的行数与备份不同。
+
+应用会在备份时停止一次，在切换时再停止一次，直到新版本就绪。请为两次停机安排时间窗口，并请大家在此期间不要工作：回滚会回到备份时的状态。多个副本也避免不了停机：不支持两个版本同时运行。
+
+升级之后请登录，打开几条记录和一个附件，并保留这份备份，直到你确认一切正常。
+
+## 3. 必要时退回 [#3-go-back-if-you-must]
+
+```bash
+./upgrade.sh rollback backups/pre-<version>-<time>
+```
+
+它会同时恢复备份和之前的镜像。**升级之后写入的一切都会丢失**，所以要退就尽早退，否则就不要退。
+
+只把镜像换回去并不是回滚。数据库模式只会向前走，旧镜像可能无法在它上面运行。
+
+## 在 Kubernetes 上 [#on-kubernetes]
+
+先备份（[Enterprise 备份](/docs/operate/enterprise-backup#on-kubernetes)），然后更换摘要：
+
+```bash
+helm upgrade objectos-ee ./helm/objectos-ee -n objectos \
+  --reuse-values --set image.digest=sha256:<new digest>
+kubectl -n objectos rollout status deploy/objectos-ee --timeout=15m
+```
+
+旧的 pod 会先停止，新的 pod 才启动。要退回，请设置之前的摘要并恢复备份。
+
+## 没有外网时 [#without-internet-access]
+
+从[离线包](/docs/deploy/offline-bundle#upgrade)加载新版本，然后使用同样的两个步骤。
+
+## 没有用脚本安装的部署 [#a-deployment-installed-without-the-scripts]
+
+把新部署包的文件复制到旧目录中覆盖，并**保留你的 `.env`**。不要在其中添加 `COMPOSE_PROJECT_NAME`：新的项目名会从空的卷开始。
+
+先不要运行 `docker compose up -d`。较旧的 Compose 文件把上传的文件保存在容器内部，而这条命令会替换容器。请先运行 `./upgrade.sh preflight`。它会报告这类文件，`./upgrade.sh run` 会在切换之前把它们移出来。

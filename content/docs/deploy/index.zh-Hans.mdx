@@ -4,7 +4,7 @@ seoTitle: "部署：自管理 ObjectOS，社区版和企业版"
 description: 在你自己的基础设施上运行 ObjectOS —— 开放的社区版镜像或需许可证的企业版镜像，同一个运行时、同一份配置契约，以及许可证额外带来什么。
 editions: [community, enterprise]
 translation:
-  source_sha: ad90fcccc50be52bf23476931b669dd2d0ebbd6704ab7cb1d553b2c50f4606da
+  source_sha: fe59c2317d70d343236eb596b0955c6638d1ce05153fd7174e33b15694137ff9
   guide_rev: 1
   mode: auto
 ---
@@ -59,6 +59,7 @@ Community 镜像**不带任何应用**。你把 `os build` 编译出的产物
 - [Docker](/docs/deploy/docker) —— 运行镜像、配置它、把它放到代理后面、升级它。
 - [Kubernetes](/docs/deploy/kubernetes) —— 在编排器上运行同一个镜像，以及需要保持的属性。
 - [物理隔离](/docs/deploy/air-gapped) —— 仅限企业版：物理隔离是一种**许可证模式**，以及会在启动时被拒绝的组合。
+- [安装 Enterprise](/docs/deploy/enterprise-install) —— 仅限企业版：在一台干净的主机上用一条命令安装，以及安装之后要做什么。没有外网时，请从[离线包](/docs/deploy/offline-bundle)开始。
 - [Enterprise 版本](/docs/deploy/enterprise-releases) —— 仅限企业版：当前版本、它内嵌的 ObjectStack 版本，以及每次升级前要检查什么。
 
 没有容器运行时的话，同一个产物可以在装有 Node.js 22 的主机上通过 `os start`

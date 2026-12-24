@@ -1,0 +1,107 @@
+---
+title: 审计合规
+seoTitle: "审计合规：保留、导出、Splunk、Datadog"
+description: ObjectOS Enterprise 部署把审计日志保留多久、较早的记录去了哪里、谁可以导出，以及如何把审计事件流式发送到 Splunk 或 Datadog。
+editions: [enterprise]
+translation:
+  source_sha: 3d14f33c189078593eeeea14a9886c18c87e1d1aba03e5e0246f6c14308bfbcf
+  guide_rev: 1
+  mode: auto
+---
+
+安全审查对审计日志有三个问题：保留多久、审计人员如何拿到一份副本，以及它能否进入你的监控系统。本页针对 ObjectOS Enterprise 回答这些问题。日志记录什么、如何在应用中阅读，参见[审计日志](/docs/operate/audit-logs)。
+
+| 问题 | 回答 |
+|---|---|
+| 保留多久？ | 在主数据库中保留 90 天，然后在你选定的归档中保留 7 年 |
+| 谁可以导出？ | 只有管理员分配了 **Audit Log Export** 权限集的人。默认没有人持有它。 |
+| 能否接入我们的 SIEM？ | 可以：Splunk 和 Datadog，每个事件发生后约一秒 |
+
+保留不需要许可证。导出和流式发送属于 Enterprise 许可证的**审计合规**功能（[许可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。
+
+## 保留与归档 [#retention-and-the-archive]
+
+一条审计记录在主数据库中保留 **90 天**。之后，每小时运行一次的任务把它移到归档，在那里保留 **7 年**后删除。`OS_AUDIT_ARCHIVE_URL` 指定归档的位置：
+
+| 值 | 结果 |
+|---|---|
+| `file:/data/audit-archive.db` | 数据卷中的一个 SQLite 文件。用安装脚本完成的新安装默认使用它。部署包的 `backup.sh` 会备份它。 |
+| `postgres://USER@HOST:5432/DBNAME` | 第二个 PostgreSQL 数据库，必须事先存在。把它的密码放在 `OS_DATASOURCE_ARCHIVE_PASSWORD` 中，绝不要写进 URL。请自行备份它：`backup.sh` 只涵盖主数据库。 |
+| `off`，或未设置 | 没有归档。**不会删除任何内容**，表会一直增长。在 4.4.0 之前安装的部署，在你添加这项设置之前都处于这种状态。 |
+
+启动日志中有一行 `[audit-retention]`，说明当前是哪一种。归档就是主数据库本身，或 URL 中包含密码时，运行时会拒绝启动。
+
+要为正在运行的部署添加归档，在 `.env` 中设置该变量，然后运行 `docker compose up -d`。积压的记录大约一小时后开始分批移动。
+
+**在主数据库中保留更久。** 对整个部署：
+
+```bash
+OS_LIFECYCLE_RETENTION_OVERRIDES={"sys_audit_log":{"maxAge":"365d"}}
+```
+
+管理员可以在 Setup 的 **Data Lifecycle** 设置中，为某一个组织设置同样的值。`.env` 中的值优先于它。归档中的 7 年无法更改。
+
+## 导出 [#export]
+
+**授予某人导出的权利。** 在 Setup 中或通过 API，把权限集 **Audit Log Export** 分配给这个人。它只允许读取和导出审计日志，不包含其他权限。第一位管理员也不持有它，但可以把它分配给自己。
+
+```bash
+curl -X POST "$BASE/api/v1/data/sys_user_permission_set" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "usr_123", "permission_set": "audit_log_export"}'
+```
+
+**导出。** 持有者把日志下载为 CSV、Excel 或 JSON：
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o audit.csv \
+  "$BASE/api/v1/data/sys_audit_log/export?format=csv"
+```
+
+- `format` 是 `csv`、`xlsx` 或 `json`。`filter` 按日期、用户、动作或对象缩小导出范围。
+- 每次调用最多返回 **50,000 行**。较长的时间段请按日期拆分。
+- **每次导出本身都会被记录**在审计日志中：谁导出的、多少行、筛选条件用了哪些字段。
+- 导出涵盖主数据库中的记录。已经移到归档的记录不在其中。
+
+没有许可证时，这个权限集不存在，导出审计日志会以 `403` 被拒绝。
+
+AI 活动日志有自己的权限集，参见 [AI 治理](/docs/configure/ai-governance#export-the-ai-audit-log)。
+
+## 流式发送到 Splunk 或 Datadog [#stream-to-splunk-or-datadog]
+
+在 `.env` 中设置前三个变量，后两个只在需要时设置。然后运行 `docker compose up -d`：
+
+| 变量 | 值 |
+|---|---|
+| `OS_AUDIT_SIEM_URL` | 收集器的完整地址。Splunk：`https://SPLUNK_HOST:8088/services/collector/event`。Datadog：`https://http-intake.logs.datadoghq.com/api/v2/logs`，或你所在站点的接收主机。URL 中包含凭据会导致启动被拒绝。 |
+| `OS_AUDIT_SIEM_FORMAT` | `splunk-hec` 或 `datadog` |
+| `OS_AUDIT_SIEM_TOKEN` | Splunk 的 HEC 令牌，或 Datadog 的 API 密钥 |
+| `OS_AUDIT_SIEM_ACTIONS` | 可选。要发送的动作，用逗号分隔，例如 `login,login_failed,account_locked,export,config_change`。未设置时发送全部。 |
+| `OS_AUDIT_SIEM_QUEUE_MAX` | 可选。收集器无法访问时，在内存中等待的事件数上限。默认是 10,000。 |
+
+启动日志中有一行 `[audit-siem]`，说明事件发往哪里，或流式发送处于关闭状态。
+
+| 事件 | 发送为 |
+|---|---|
+| 登录、退出登录、登录失败、账号锁定 | `login`、`logout`、`login_failed`、`account_locked` |
+| 数据导出，包括审计日志的导出 | `export` |
+| 权限变更 | 权限记录上的 `create`、`update` 或 `delete` |
+| 设置变更 | `config_change` |
+| 使用 API 密钥，或通过 MCP 使用 OAuth 令牌 | `credential_use`，每个密钥或令牌每小时最多一次 |
+| 记录变更、导入、动作运行 | `create` / `update` / `delete`、`import`、`action_invocation` |
+| 产品内 AI 的工具调用 | `ai_tool_call` |
+
+一个事件说明谁在什么时候、从哪个地址、对哪条记录做了什么。**绝不会发送记录字段的值。** 改动前后的值留在审计日志中。
+
+### 流式发送不做什么 [#what-streaming-does-not-do]
+
+- **它不会为用 API 密钥或 OAuth 令牌发出的每个请求各发送一个事件。** 审计日志把密钥的使用记录为 `credential_use`，每个密钥每小时最多一次；通过 MCP 使用 OAuth 令牌也按同样方式记录。这些记录会被发送。用 API 密钥更改的记录，也会作为记录变更发送。
+- **不发送报表运行。** 审计日志不记录它们。
+- **它不是有保证的队列。** 发送失败最多重试五次。超过重试次数的事件、超出队列上限的事件，以及服务停止时仍在等待的事件都不会发送，服务日志会说明丢弃了多少个。审计日志保留每一条记录，所以可以用导出来补齐缺口。
+- **不支持 Syslog。**
+
+## 下一步 [#next]
+
+- [审计日志](/docs/operate/audit-logs) —— 记录什么，以及谁能看到哪些行。
+- [备份](/docs/operate/backup) —— 把归档纳入你的备份。
+- [安全与合规](/docs/reference/security) —— 安全审查的概览。
