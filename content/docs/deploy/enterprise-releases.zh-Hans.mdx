@@ -1,0 +1,153 @@
+---
+title: Enterprise 版本
+seoTitle: "Enterprise 版本：版本号、升级路径与差异"
+description: 当前的 ObjectOS Enterprise 版本是哪一个、每个版本内嵌哪个 ObjectStack 版本、版本号如何编排、每次升级前要检查什么，以及当前版本与这份文档有哪些不同。
+editions: [enterprise]
+translation:
+  source_sha: cf62225bc36bc58628d9ba91066a5a237a45c1148508ad0c4cc5b800c03b8b5f
+  guide_rev: 1
+  mode: auto
+---
+
+当前的 ObjectOS Enterprise 版本是 **18.6.0**，它内嵌 **ObjectStack 18.6.0**。
+ObjectOS Community 已经是 ObjectStack 19.0，这份文档描述的也是 19.0。基于 19.0 的
+Enterprise 版本处于预览阶段：它尚未发布，不能用于生产。在它发布之前，有几页的内容
+会领先于 Enterprise 部署的实际行为。
+[18.6.0 与这份文档的不同之处](#where-1860-differs-from-these-docs)列出了它们。
+
+## 版本 [#releases]
+
+| Enterprise 版本 | 构建日期 | 内嵌的 ObjectStack | 说明 |
+|---|---|---|---|
+| **18.6.0**（当前） | 2026-11-19 | 18.6.0 | 第一个跟随 ObjectStack 编号的版本 |
+| 4.5.1 | 2026-11-16 | 18.5.0 | 修复了已获许可的 4.5.0 上的数据库迁移命令 |
+| 4.5.0 | 2026-11-16 | 18.5.0 | 通过 MCP 构建。请跳过它，选用更高的版本。 |
+| 4.4.0 | 2026-11-11 | 18.3 系列 | 客户自管密钥、审计合规、访问策略控制台、AI 治理页面、多副本预览 |
+| 4.3.1、4.3.0 | 2026-11-04 | 18 系列 | 最早基于 ObjectStack 18 的版本 |
+
+每个版本都是一个用于 `linux/amd64` 的镜像，按其发布说明点名的摘要固定。镜像还带有
+一份发布清单 `/etc/objectstack/ee-release.json`，其中写明它的版本、内嵌的
+ObjectStack 版本和确切的源码提交
+（[Docker](/docs/deploy/docker#the-image-can-tell-you-what-it-is)）。
+
+## 版本号如何编排 [#how-versions-are-numbered]
+
+**从 18.6.0 起，Enterprise 版本的编号就是它内嵌的 ObjectStack 版本的编号。** 18.6.x
+内嵌 ObjectStack 18.6，只有 Enterprise 需要的修复会以 18.6.1、18.6.2 等发布。4.5.1
+及更早的版本用的是 ObjectOS 自己的产品编号（4.x）。4.5.1 之后的版本就是 18.6.0，没有
+4.6.0。从 4.5.1 升到 18.6.0 虽然数字跨度很大，却是一次常规升级。
+
+## 该走哪条升级路径 [#which-way-to-upgrade]
+
+| 你运行的版本 | 升到 | 先阅读 |
+|---|---|---|
+| 4.5.0 或 4.5.1 | 18.6.0 | [18.6.0 的检查项](#before-1860) |
+| 4.4.0 | 直接升到 18.6.0 | [4.5.0 的检查项](#before-450)和 [18.6.0 的检查项](#before-1860) |
+| 4.3.x | 先到 4.4.0，再到 18.6.0 | 下面全部三份列表 |
+| 4.2.x | 直接升到 18.6.0。**不要停在 4.3.x**：已获许可的部署或多组织部署在那里无法完成迁移。 | 部署包中的 `UPGRADE.md`，关于 4.2.x 的一节，然后是下面全部三份列表。这次升级跨越运行时的一个主版本，所以退回的唯一办法是备份。 |
+
+部署包中的 `./upgrade.sh preflight --to <digest>` 会把你的部署与目标版本进行比较，
+不做任何更改。每次升级前都请运行它。通用规则见
+[升级与回滚](/docs/operate/upgrade)，部署包中的 `UPGRADE.md` 有每一步的命令。
+
+### 升到 18.6.0 之前 [#before-1860]
+
+- **Webhook 和流程的 HTTP 步骤只能访问公网地址。** 位于你自己网络中的目标会被拒绝，不会
+  发送任何内容。切换之前，请在 `OS_EGRESS_ALLOWED_TARGETS` 中列出你使用的内部目标。
+- **SCIM 现在会设置每个人的上级。** 如果你的身份提供商以完整替换的方式同步，请先映射
+  它的 `manager` 属性。否则第一次同步会清空你已有的上级，本人及下属的范围和上级审批
+  对这些人就不再起作用。
+- **接受邀请需要已验证的地址。** 没有邮件传输时，被邀请的人无法验证地址。这时由平台
+  管理员用 **Add Member** 添加他们。
+- **被锁定的账号在每一种登录方式上都会被拒绝**，而不只是在密码表单上。
+- **方法为 `GET` 的 webhook 会被搁置。** 请把它改为接收方以之接收请求体的方法，通常是
+  `POST`。
+- **MCP 客户端必须停止向 `run_action` 和 `resume_run` 发送 `confirm`。** 要求确认的
+  动作会等待由人在应用中批准。
+- **带 `--apply` 的审计迁移**在 PostgreSQL 上会等待审计封存锁。在 SQLite 上，如果运行
+  会改写已封存的行，就需要停止应用并加上 `--sealer-stopped`。
+
+### 升到 4.5.0 之前 [#before-450]
+
+- **超过 10 MiB 的请求体会被拒绝**，返回 `413`。如果有客户端发送更大的请求体，请调高
+  `OS_HTTP_MAX_BODY_BYTES`。
+- **被封禁的账号在每一种登录方式上都会被拒绝。** 请解封应当继续可用的账号，先处理平台
+  管理员。
+- **SSO 域名验证也覆盖关联账号和更改地址。** 请验证你现有账号所使用的每一个子域名。
+- **如果会导致没有任何平台管理员，就不能关闭 `admin_full_access`。** 请先在
+  `OS_PLATFORM_OWNER_EMAIL` 中列出他们。
+- **对象只有在声明之后才接受附件**（`enable: { files: true }`）。已存储的附件会保留。
+- **等待批准的 AI 动作只能由已登录的人来决定。** API 密钥或 OAuth 令牌会被拒绝。
+- **两个包都持有的名称，在读取时不指明包，会返回 `409`。** 请在请求中加上
+  `?package=`。
+
+### 升到 4.4.0 之前 [#before-440]
+
+- **超过 90 天的审计行可以移到归档中。** 现有部署会把每一行都保留在主数据库中，直到你
+  设置 `OS_AUDIT_ARCHIVE_URL`。
+- **SSO 域名验证默认开启。** 在它关闭期间注册的提供商会拒绝每一次登录，直到管理员
+  验证它的域名，或者你设置 `OS_SSO_DOMAIN_VERIFICATION=false`。
+- **SSO 提供商只有在开启其 Allow Just-in-Time Provisioning 选项时才会创建账号。** 在
+  每个现有的提供商上，这个选项都是关闭的。
+- **被邀请的人要通过邀请链接注册。** 只有地址已经不够了。
+- **副本数超过许可证所允许的数量会使启动被拒绝。** 这只适用于设定了 `maxNodes` 的
+  许可证。
+
+## 18.6.0 与这份文档的不同之处 [#where-1860-differs-from-these-docs]
+
+这份文档跟随 ObjectStack 19.0。在 Enterprise 18.6.0 上，请以不同的方式理解以下主题：
+
+| 主题 | 在 Enterprise 18.6.0 上 |
+|---|---|
+| **在应用中构建** | 由一个单独的 Agent **Builder** 构建。在单组织部署上，许可证默认会挂载它，`OS_AI_STUDIO_AGENTS=ask` 会去掉它。`OS_AI_ADMIN_SKILL` 不起任何作用。见[下文](#building-with-ai-on-1860)。 |
+| **通过 MCP 构建** | 同一个 `metadata:write` 范围开放的是另一套工具。见[下文](#building-with-ai-on-1860)。 |
+| **Setup 的菜单** | 十个新分组随 19.0 到来。在 18.6.0 上，这份文档放在例如 Setup → Login & Security 下的页面，可能位于另一个分组。请在 Setup 中按名称搜索该页面。 |
+| **封存的审计日志** | 18.6.0 不封存审计行。`os audit verify` 回答"Nothing is sealed"并以 `0` 退出，也不会写入任何审计检查点。与 19.0 一样，这些行通过 API 和在 Setup 中都是只读的。 |
+| **表单** | 表单仍然是视图的一部分。在 19.0 中它成为单独的元数据类型。 |
+| **拒绝审批** | 理由是可选的。19.0 要求填写理由。 |
+| **为 ObjectStack 19 构建的应用** | 会被拒绝。请为 18.6 构建应用：`engines.protocol: '^18'`。 |
+
+[更新日志](/docs/resources/changelog#190)列出了 19.0 中其他所有新内容。
+
+### 在 18.6.0 上用 AI 构建 [#building-with-ai-on-1860]
+
+用 AI 构建是**预览**，不在合同范围内，在 18.6.0 和 19.0 上都是如此。"问你的数据"也是
+预览（[许可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。
+
+**在应用中。** 会挂载两个 Agent：回答关于你的数据的问题的助手（`ask`），以及更改应用
+的 **Builder**（`build`）。Builder 只回应持有 AI 席位**并且**持有 `manage_metadata`
+或 `studio.access` 的人。
+
+1. 对于任何超过单项更改的请求，Builder 会先提出一份方案。
+2. 在人批准方案或更改之前，它不做任何改动。
+3. 新应用在获得批准并通过检查后就会上线。对已经有记录的应用所做的更改会保存为草稿，
+   由人在 Studio 中发布。
+
+`OS_AI_AUTOPUBLISH_DISABLED=true` 会让 Builder 所做的一切都成为草稿。
+
+**`OS_AI_STUDIO_AGENTS` 决定挂载哪些 Agent：**
+
+| 值 | 结果 |
+|---|---|
+| 未设置 | 在单组织部署上两者都挂载。多组织部署会**拒绝启动**，直到你设置它。 |
+| `ask` | 只有助手。应用中和 MCP 上都没有任何构建工具。 |
+| `ask,build` | 两者都挂载。元数据属于部署，而不是某一个组织，所以在多组织部署上，在这里做的更改会影响到每个组织。 |
+
+**通过 MCP。** 在挂载了 Builder 时，以 `metadata:write` 范围通过浏览器登录的客户端会
+获得 Builder 的工具，例如 `create_object`、`add_field` 和 `apply_blueprint`。它们只
+保存草稿，由人在 Studio 中发布。
+[MCP](/docs/configure/mcp#build-with-an-agent) 所描述的五个工具随 19.0 到来。在两个
+版本上，API 密钥都绝不会获得构建工具。
+
+## 升到 19.0 [#moving-to-190]
+
+不要在生产环境中运行 19.0 的预览镜像，也不要把生产数据库升级到预览版本。基于 19.0 的
+Enterprise 发布时，升到它需要一次数据库迁移，退回的办法是备份
+（[升级与回滚](/docs/operate/upgrade#objectstack-190)）。你现在就可以先清点你运行的
+应用：每个应用都需要一个面向 ObjectStack 19 的构建。
+
+## 下一步 [#next]
+
+- [许可](/docs/deploy/licensing) —— 许可证解锁什么，以及永久许可证覆盖哪些版本。
+- [Docker](/docs/deploy/docker#enterprise-adds) —— 固定并校验镜像。
+- [升级与回滚](/docs/operate/upgrade) —— 每次升级都遵循的步骤。

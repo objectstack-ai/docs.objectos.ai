@@ -97,6 +97,8 @@ When the provider deactivates a person, ObjectOS does this in the same request:
 - it refuses their password, their open browser sessions, their API keys and
   the AI agents they connected over MCP;
 - it takes back the permission sets their groups gave them;
+- it suspends every [AI service account](/docs/configure/mcp) they are the
+  accountable owner of, so the keys of those accounts are refused;
 - it keeps their account, their memberships and everything they created, so
   that someone can take over the work.
 
@@ -108,12 +110,15 @@ provider's own delay comes on top: with Entra ID it can be 40 minutes, so use
 that someone can always sign in.
 
 **When you reactivate someone**, they get back the permission sets their groups
-give them. Two things differ:
+give them. Three things differ:
 
 - **API keys stay revoked**, since ObjectStack 18.4. The person creates new ones.
 - **A local password** comes back on ObjectStack 18.6, and so on Enterprise
   18.6.0: if the person had one, set a new one before you reactivate them. From
   19.0, deactivating deletes the password, and only single sign-on comes back.
+- **Their AI service accounts stay suspended.** Once the person is active again,
+  or another accountable owner is named, an administrator resumes each account.
+  Its keys then work again.
 
 ## Enterprise adds
 
@@ -125,7 +130,7 @@ connection has done. On Enterprise 18.6.0 it is at Setup → Access Control →
 |---|---|
 | **Connections** | Each credential: who created it, whether it is active, when it expires |
 | **Last sync per connection** | When the provider last changed something, and how many changes it has made |
-| **Recent SCIM operations** | Every account created, updated or deactivated and every group change. Can be exported. |
+| **Recent SCIM operations** | Every account created, updated or deactivated and every group change. A person who holds the [Audit Log Export](/docs/operate/audit-compliance#export) permission set can export it. |
 | **Refused SCIM requests** | What ObjectOS refused, with the status and the reason |
 | **Group mappings** | Which group grants which permission set |
 

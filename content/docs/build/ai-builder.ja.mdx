@@ -1,0 +1,167 @@
+---
+title: AI Builder
+seoTitle: "AI Builder：アシスタントとのチャットでアプリを構築する"
+description: 管理者がアプリ内アシスタントとのチャットでアプリを構築し変更する方法。結果は人がレビューして公開するドラフトになります。構築できる人、構築の流れ、ドラフトにできるもの、アシスタントのデータツールとアクションを説明します。
+editions: [cloud, enterprise]
+translation:
+  source_sha: 62b20c13d9587d02d485dd6424d181cb83ad1845a4df4007f6dbdddeb38d123c
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS にはアプリ内 AI アシスタントが 1 つあります。AI シートを持つ人は誰でも、それを使ってデータについて質問し、グラフを描き、アプリが公開するアクションを実行します。**管理者は、それを使って構築することもできます**。必要なものを平易な言葉で説明すると、アシスタントがオブジェクト、フィールド、ビュー、ページ、ダッシュボード、フロー、アクション、権限といったメタデータのドラフトを作成します。**ドラフトにしたものは、人がレビューして公開するまで何も稼働しません**。ドラフトにするものはすべて、読み、変更し、パッケージ化できる通常の ObjectStack メタデータです。
+
+アシスタントでの構築は**プレビュー**です。
+
+> 現在の Enterprise リリースである **ObjectOS Enterprise 18.6.0 では**、**Builder** という別のエージェントが、別のツールと別のスイッチで構築を行います。構築については、このページの該当部分の代わりに [18.6.0 での AI による構築](/docs/deploy/enterprise-releases#building-with-ai-on-1860)を読んでください。データツール、アクション、チャット API についてのこのページの説明は、そこでも当てはまります。
+
+## 構築できる人 [#who-can-build]
+
+構築は別のツールではなく、同じアシスタントのスキルのひとつです。次の 3 つがすべて成り立つときにだけ提供されます。
+
+| 条件 | 意味 |
+|---|---|
+| **環境が許可している** | ObjectOS Cloud では、**Team 以上**の環境（Cloud 上の Enterprise を含む）。セルフマネージドの Enterprise デプロイでは、19.0 からオペレーターが有効にします（下記）。 |
+| **あなたが管理者である** | `manage_metadata` 権限を持っています。 |
+| **アシスタントが Setup にある** | アシスタントがアプリ独自のスキルで動作しているときは、そこでは構築せず、代わりに Setup のアシスタントから構築するよう伝えます。 |
+
+それ以外の全員にとって、アシスタントはこれまでどおりです。質問、グラフ、アクションです。
+
+| 誰が | 構築のリクエストで起きること |
+|---|---|
+| 管理者、Team 以上 | アシスタントがドラフトとして構築します |
+| 管理者、Free プラン | アシスタントは、構築が Team 以上のプランに含まれることを伝え、代わりにデータについて手伝います |
+| `manage_metadata` を持たないメンバー | アシスタントはデータについての質問に答えます。アプリは変更しません |
+
+**セルフマネージドの Enterprise デプロイでは**、19.0 から構築はデフォルトでオフです。オペレーターが `OS_AI_ADMIN_SKILL=on` と再起動で有効にします（[環境変数](/docs/reference/environment-variables#runtime-services)）。その後は、`manage_metadata` を持つ管理者に、上と同じ条件で提供されます。変数を再びオフにすると、アシスタントは質問だけに戻ります。すでに保存されたドラフトは Studio に残ります。
+
+アシスタントは常に**サインインしている人として**実行されます。すべての呼び出しはその人の権限、レコードアクセス、フィールドレベルセキュリティに照らしてチェックされるので、その人自身にできる以上のものを見たり変更したりすることは決してありません。
+
+## 試してみる [#try-it]
+
+Setup でアシスタントを開き、必要なものを説明します。
+
+```
+You: I need to track customer support tickets.
+     Each ticket has a subject, description, priority (low/medium/high/urgent),
+     status (new/open/pending/resolved/closed), and assignee.
+
+AI:  I've drafted these in the Support package:
+     • Object `support_ticket` with 5 fields
+     • A kanban view grouped by status
+     • A dashboard of open tickets by priority
+
+     Nothing is live yet. Review the drafts and publish them
+     when they look right.
+```
+
+応答の最後には、ドラフトを一覧する**レビューカード**が付きます。カードから公開するか、Studio → **Changes** でパッケージを開いて、先に各ドラフトをレビューします。公開すると、アプリには REST エンドポイント、生成されたビュー、監査ログのエントリ、権限チェックがそろいます。ファイルは編集されず、何も再起動していません。
+
+## 構築の流れ [#how-a-build-runs]
+
+1. **既存のものを読む。** アシスタントは環境にすでにあるメタデータを一覧し、変更しようとしている項目を読みます。そのため、新しい部品は既存のオブジェクトを複製するのではなく、それにリンクします。
+2. **ドラフトを保存する。** 各変更は、あなたが書き込めるパッケージに**ドラフト**として保存されます。ドラフトはステージングされた状態で、稼働していません。
+3. **すべてのドラフトをチェックする。** 保存のたびに、プラットフォームの公開判定が返ります。公開したときにそのドラフトが何を理由に拒否されるかです。アシスタントは直せるものを直し、直せなかったものを伝えます。
+4. **あなたがレビューして公開する。** アシスタントが公開することは決してありません。人がチャットのレビューカードまたは Studio → Changes から公開し、そこでどのドラフトも破棄できます。
+
+既存のアプリを拡張するには、そう伝えます。*「サポートアプリに満足度アンケートを追加して」*。すると、アシスタントは新しい部品のドラフトをそのアプリのパッケージに作成します。
+
+## 依頼できること [#what-you-can-ask-for]
+
+| 目的 | プロンプト |
+|---|---|
+| 新しいオブジェクト | *"Create a `product` object with name, sku, price, category."* |
+| フィールドの追加 | *"Add a `discount` decimal field to `order`, max 50."* |
+| 選択リストの変更 | *"On `task.status`, add 'blocked' between 'open' and 'done'."* |
+| リレーションシップ | *"Make `order_line` master-detail to `order`."* |
+| 検証 | *"On `invoice`, the discount can't exceed the subtotal."* |
+| ビューまたはダッシュボード | *"Add a kanban of open opportunities by stage, and a dashboard of pipeline by owner."* |
+| フロー | *"When a high-priority ticket sits in 'new' for 30 minutes, notify the manager."* |
+| アクション | *"Create an action `approve_invoice` that sets status to approved."* |
+| 権限セット | *"Create `agent` permission set with read/create/edit on support_ticket and read on customer."* |
+
+公開判定が拒否したものをアシスタントが直せない場合は、そう伝え、何が拒否されたかを示します。
+
+## アシスタントが呼び出すツール [#the-tools-the-assistant-calls]
+
+アシスタントの能力はそのツールです。環境のライブカタログは `GET /api/v1/ai/tools` で確認できます。
+
+**構築ツール**がターンに追加されるのは、ここで構築できる管理者の場合だけです。最初の `start_app_building` は構築のスキルを会話に読み込みます。残りは、外部のエージェントが [MCP](/docs/configure/mcp) 経由で使うのと同じドラフトのツールです。
+
+| ツール | 機能 |
+|---|---|
+| `start_app_building` | 会話の残りの間、構築のスキルを読み込みます |
+| `list_metadata_items`、`get_metadata_item` | 公開済みかドラフトかを問わず、環境が保持するものを読み取ります |
+| `save_metadata_draft` | 1 つの項目をドラフトとして保存し、その公開判定を返します |
+| `list_drafts`、`delete_metadata_draft` | パッケージのドラフトを判定とともに一覧するか、1 つを削除します |
+| `read_skill` | ある種類のメタデータをドラフトにする前に、それについてのプラットフォームのルールを読みます |
+
+**データツール**はレコードを読み取り、それに対して動作します。AI シートを持つ全員が対象です。
+
+| ツール | 機能 |
+|---|---|
+| `query_records` | フィルター、フィールドの選択、ソート、ページングを指定してオブジェクトをクエリします。各レコードは `id` 付きで返されるので、回答は言及したレコードにリンクできます。 |
+| `get_record` | id で 1 件のレコードを取得します。 |
+| `aggregate_data` | サーバー側の `count`、`sum`、`avg`、`min`、`max`、`count_distinct`。必要に応じてグループ化とフィルターができます。 |
+| `query_data` | 平易な言葉のリクエストに答えます。関連するオブジェクトを見つけ、クエリを書き、実行し、レコードを返します。 |
+| `visualize_data` | グラフを描く唯一のツールです。オブジェクトをひとつのディメンションで 1 つ以上のメジャーにわたって集計し、棒、縦棒、横棒、折れ線、面、円、ドーナツ、レーダー、散布図のグラフをチャットに描きます。軸には表示値（選択肢のラベル、レコード名）がチャットの言語で表示されます。環境の分析サービスが必要です。 |
+| `search_knowledge` | 登録されたナレッジソース（レコードのスナップショット、ファイル、URL）を検索します。結果はその人が見られるものにすでにフィルターされています。ナレッジサービスが設定されている場合に存在します。 |
+| `action_<name>` | AI に公開された、アプリの業務アクションのひとつを実行します（下記）。 |
+
+`aggregate_data` は製品内の AI の一部です。外部から [MCP](/docs/configure/mcp) で接続したエージェントは独自のツールセットを受け取り、それはそちらで説明しています。
+
+## ツールとしてのアクション [#actions-as-tools]
+
+アクションは、作成者がそれを **AI に公開した**とき（40 文字以上の `ai.description` を伴う `ai: { exposed: true }`、UI なしで実行される種類（`script`、`flow`、`api`）で）、`action_<name>` という名前のツールになります。公開されると、AI は呼び出し元の権限のもとで、組み込みのツールと同じようにそれを呼び出せます。公開されていないアクションがツールになることはありません。[アクション](/docs/build/interface/actions#from-an-ai-agent)を参照してください。
+
+**アクションの実行前の承認。** `ai.requiresConfirmation: true` を宣言している、または別の宣言なしに破壊的に見えるアクションは、すぐには実行されません。AI はそれを**保留中のアクション**として登録し、承認されたときにだけ実行されます。
+
+| エンドポイント | 目的 |
+|---|---|
+| `GET  /api/v1/ai/pending-actions` | 自分の保留中のアクションを一覧表示する（ステータスでフィルター） |
+| `GET  /api/v1/ai/pending-actions/:id` | 自分の保留中のアクションの 1 件 |
+| `POST /api/v1/ai/pending-actions/:id/approve` | 承認して実行する |
+| `POST /api/v1/ai/pending-actions/:id/reject` | 却下する。理由は任意 |
+
+保留中のアクションは、それを提案した会話の持ち主に属します。読み取り、承認、却下ができるのはその人だけです。それ以外の人は、管理者であっても、存在しないかのような答えを受け取ります。
+
+## API 経由でチャットする [#chatting-through-the-api]
+
+アシスタントは、`ask` という名前のエージェントです。
+
+```bash
+curl -X POST https://your-environment-host/api/v1/ai/agents/ask/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [{ "role": "user", "content": "How many open opportunities over $50k?" }],
+    "context": { "appName": "crm", "objectName": "opportunity" }
+  }'
+```
+
+- **`messages`**：これまでの会話。クライアントから受け付けるのは `user` と `assistant` のターンだけです。
+- **`context`**：その人がどこにいるか。`appName`、`objectName`、`viewName`、`recordId`。スキルはこれを使って何が関連するかを判断します。
+- **`conversationId`**（任意）：既存の会話を続けます。
+
+回答はデフォルトで Server-Sent Events として**ストリーミング**されます（Vercel AI のデータストリームプロトコル、`x-vercel-ai-ui-message-stream: v1`）。グラフはストリームの中で `data-chart` パートとして届きます。代わりに単一の JSON の回答が欲しい場合は `"stream": false` を送ります。
+
+会話は `/api/v1/ai/conversations` の下に保存され、各人は自分のものだけを見られます。
+
+## 制限 [#limits]
+
+- **データアクセスはその人自身の権限に従います。** 読み取りでもアクションでも同じです。
+- **ドラフトだけです。** アシスタントが公開することは決してなく、システムパッケージ（`sys_*`）に書き込むこともできません。
+- **大きな構築は段階を踏むほうがうまくいきます。** 「完全な HR アプリを作って」も機能しますが、それぞれがひとつの領域を仕上げる小さな会話の連続のほうがレビューしやすくなります。
+- **ObjectOS Cloud では**、構築と質問は環境の [AI 利用枠](/docs/cloud/ai-credits-and-limits)を共有します。ドラフトの書き込みは、MCP 経由の構築と同じ 1 日の上限に数えられ、環境が保持できる未公開のドラフトは最大 500 件です（[ストレージと上限](/docs/cloud/storage-and-limits#drafts-and-authoring-writes)）。セルフマネージドの Enterprise デプロイでは、モデルは自分のもので、[AI サービス](/docs/configure/ai)で設定します。
+
+## 構築時の AI の先へ [#going-beyond-build-time-ai]
+
+同じ AI の仕組みが、エンドユーザー向けの**ランタイムエージェント**（サポートアシスタント、営業のコパイロット、社内の Q&A ボット）も動かしています。同じ Agent → Skill → Tool のアーキテクチャで構築されます。[エージェント](/docs/build/agents)を参照してください。
+
+## 次に進む [#where-to-go-next]
+
+- [エージェント](/docs/build/agents)：データの上に載るエンドユーザー向けアシスタント
+- [データモデル](/docs/build/data)：アシスタントが実際にドラフトにしているもの
+- [アクション](/docs/build/interface/actions)：AI がランタイムのツールとして公開する単位
+- [AI クレジットと上限](/docs/cloud/ai-credits-and-limits)：ObjectOS Cloud の AI 利用枠
+- [AI サービス](/docs/configure/ai)：プロバイダーの設定（OpenAI / Anthropic / Google / DeepSeek / …）
