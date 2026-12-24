@@ -1,0 +1,100 @@
+---
+title: Enterprise Backup
+seoTitle: "Back Up and Restore ObjectOS Enterprise"
+description: Back up an ObjectOS Enterprise deployment with one script, restore it on the same host or a new one, and rehearse the restore before you need it.
+editions: [enterprise]
+---
+
+The Enterprise deploy bundle has a script that backs up a whole deployment and
+one that restores it. This page covers those two. For recovery targets, SQLite
+advice and backing up your own database service, see
+[Backup and Disaster Recovery](/docs/operate/backup).
+
+## What a complete backup holds
+
+| Part | Without it |
+|---|---|
+| The database | You lose every record and every design |
+| The data volume, `/data` | You lose uploaded files, and the database itself if you use SQLite |
+| The keys in `.env` | The restored records are there, and the secrets stored in them can never be read again |
+
+`backup.sh` takes all three together.
+
+## Back up
+
+```bash
+./backup.sh                                  # into ./backups/<time>/
+./backup.sh --out /mnt/backup/objectos-today
+```
+
+The script stops the application for the copy and starts it again, so the
+records and the files come from the same moment. On a small deployment that
+takes well under a minute.
+
+`--online` skips the stop, on PostgreSQL only. A file uploaded during the copy
+can then be missing from one half of the backup.
+
+> **Treat a backup like the production database.** It holds all your data and
+> your keys. Copy it off the host, encrypted, and keep several generations.
+
+Schedule it with the host's own scheduler, for example every night at 02:30:
+
+```text
+30 2 * * *  cd /opt/objectos-ee/deploy && ./backup.sh >> backups/backup.log 2>&1
+```
+
+**With your own PostgreSQL**, the script dumps that database too. Set
+`OS_PG_CLIENT_IMAGE` in `.env` to at least your server's major version, for
+example `postgres:17`. If you rely on your provider's snapshots instead, still
+run the script, at the same time, for the files and the keys.
+
+**An audit archive in a second PostgreSQL database** is not in the backup. Back
+it up with your own tools. The default archive, a file in the data volume, is
+included.
+
+## Restore
+
+```bash
+./restore.sh backups/<time>
+```
+
+A restore **replaces** the database and the files, and asks you to type
+`restore` first. It then:
+
+1. checks every file of the backup, and refuses a damaged one;
+2. refuses if this deployment's keys are not the backup's keys;
+3. puts back the files and the database, and starts the stack;
+4. compares the number of rows in every table with the backup (PostgreSQL).
+
+With your own PostgreSQL, it restores into the database that `OS_DATABASE_URL`
+names. Check that setting first. A backup cannot be restored from SQLite into
+PostgreSQL, or the other way round.
+
+## Move to another host
+
+1. Copy the backup and the deploy bundle to the new host.
+2. Get the same image there. The backup's `image.txt` names it. Pull it, or load
+   it from an [offline bundle](/docs/deploy/offline-bundle).
+3. Restore, with the backup's own keys and the new address:
+
+   ```bash
+   ./restore.sh /path/to/backup --with-env --url https://os.example.com
+   ```
+
+Without `--url`, sign-in would still expect the old host's address and refuse
+the new one.
+
+## Rehearse it
+
+Do this once before you rely on your backups, and again after an upgrade to a
+new ObjectStack major version. Restore a backup on a second host with the steps
+above. Read that the row counts match. Then sign in and open a record that has
+an attachment. Delete that copy and its keys when you are done.
+
+## On Kubernetes
+
+The two scripts are for Compose. On Kubernetes, set the chart's
+`maintenanceMode=true`, which stops the application and keeps its volumes
+mounted. Then take the database, `/data`, the `<release>-keys` Secret and your
+chart values, and turn maintenance mode off. The backup guide in the bundle has
+the commands for the backup and the restore.

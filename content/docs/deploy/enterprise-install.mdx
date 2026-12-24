@@ -1,0 +1,154 @@
+---
+title: Install Enterprise
+seoTitle: "Install ObjectOS Enterprise: One Command with Docker Compose"
+description: Install ObjectOS Enterprise on a clean Linux host with the deploy bundle — what the host needs, the one command, the first account, HTTPS, mail, AI, and what to check when it stops.
+editions: [enterprise]
+---
+
+ObjectOS Enterprise installs from a **deploy bundle** with one command, on one
+Linux host with Docker Compose. This page takes you from a clean host to a
+Console you can sign in to. It describes Enterprise 18.6.0.
+
+- On Kubernetes, use [the Helm chart](/docs/deploy/kubernetes#the-helm-chart).
+- On a host without internet access, build an
+  [offline bundle](/docs/deploy/offline-bundle) first.
+
+## What you receive
+
+| You get | What it is for |
+|---|---|
+| The **image digest** of your release | Names the exact image. Install by digest, never by tag. |
+| A **registry pull token** | Signs Docker in to the private registry. Not needed with an offline bundle. |
+| Your **license**, a file with one line | Turns on the Enterprise features. [Licensing](/docs/deploy/licensing) explains the two modes. |
+| The **deploy bundle** | The Compose stack, the Helm chart, the scripts on this page and their guides |
+
+## What the host needs
+
+- Linux on x86-64 (`linux/amd64`), the only architecture the image is
+  published for.
+- Docker Engine 24 or newer, with the Compose plugin at **2.24.4 or newer**.
+  Check it with `docker compose version`.
+- Ports 80 and 443 free. The bundled reverse proxy, Caddy, listens on them.
+- Room on disk for the database, the uploaded files and your backups.
+
+The scripts need `bash` and Docker, and nothing else on the host.
+
+## Install
+
+```bash
+docker login <registry>          # the password is your pull token
+cd deploy
+./install.sh --image <image reference from your release>@sha256:<digest> \
+             --license-file ./license.txt \
+             --url https://os.example.com \
+             --admin-email you@example.com
+```
+
+When it finishes, open the URL and sign in with the address you gave. The
+generated password is in the file `initial-admin-password` beside the script.
+Change it after the first sign-in, then delete the file.
+
+The script does this, and prints each step:
+
+1. Checks the host, and stops if another deployment or its data is already
+   there.
+2. Writes the settings file `.env`, with new keys and a new database password.
+   An `.env` that exists is kept.
+3. Pulls the images and checks the license. If either fails, it says why and
+   starts nothing.
+4. Starts the stack and waits until it is ready. The first start creates the
+   database schema and takes a few minutes.
+5. Creates the first account, which owns a single-organization deployment.
+6. Opens the public address the way a browser does, and reports success only if
+   that answers.
+
+You can run it again: it keeps the settings and the account you have.
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `--db` | `postgres` runs the bundled PostgreSQL and is the default. `external` uses your own PostgreSQL, which we recommend in production. `sqlite` keeps the data in one file, for a trial or a small install. |
+| `--url` | The address people open. Without it, `http://localhost`. |
+| `--admin-email` | Creates the first account. Without it, open the URL and sign up yourself: the first person to sign up owns the deployment. |
+| `--audit-archive` | Where audit rows older than 90 days go: `file` (the default, a file in the data volume), `off` (they stay in the main database), or a second PostgreSQL database. |
+| `--bundle` | Install from an [offline bundle](/docs/deploy/offline-bundle). |
+| `--yes` | Ask no questions. |
+
+## Several organizations
+
+A deployment runs one organization unless you say otherwise **before its first
+start**. `install.sh` starts the stack as soon as it has written `.env`, so the
+order is as follows.
+
+> **Warning:** Step 2 deletes the deployment's data. Follow this list only for a
+> new deployment that holds nothing yet.
+
+1. Run `install.sh` **without** `--admin-email`.
+2. Run `docker compose down -v`. This **deletes the data volumes**. It does not
+   empty a database of your own (`--db external`). There, write `.env` by hand
+   from `.env.example` and start at step 3.
+3. Set the four variables that
+   [Environment Variables](/docs/reference/environment-variables#multi-organization-deployments)
+   lists for a multi-organization deployment. A missing one refuses the start.
+4. Run `docker compose up -d`.
+5. Run `./install.sh --admin-email` with the address you gave as
+   `OS_PLATFORM_OWNER_EMAIL`, so that the owner's account is the first one.
+
+Then sign in as the owner, open **Setup → Organizations**, create each
+organization and invite its people.
+[Multi-organization](/docs/deploy/multi-organization) covers the postures and
+the license.
+
+## After the install
+
+1. **Back up**, and copy `.env` somewhere safe. It holds the keys that open
+   your stored secrets. See
+   [Enterprise Backup](/docs/operate/enterprise-backup).
+2. **Connect mail.** Until a mail provider is set, messages are recorded and
+   nothing is delivered, so invitations and password resets do not arrive.
+3. **Connect an AI provider**, if you want the in-product AI, and give each
+   person who should use it an **AI seat**: a platform administrator opens
+   **Setup → Users** and runs **Assign AI Seat** on the person. Nobody gets a
+   seat by joining, and a person without one reads "AI assistant unavailable".
+4. **Install your apps** from files with `./install-packages.sh`, or from the
+   marketplace.
+5. **Verify the image** before you go to production. The bundle's README has
+   the commands for its signature, its list of components and its build record.
+
+### Settings
+
+`.env.example` in the bundle describes every setting. After you change `.env`,
+run `docker compose up -d`.
+
+### HTTPS
+
+With an `https://` URL, Caddy obtains a certificate by itself. The domain must
+resolve to this host, and ports 80 and 443 must be reachable from the internet.
+Where they are not, use a certificate of your own; the install guide in the
+bundle shows the change.
+
+### Telemetry
+
+The Console in the Enterprise image reports to no third-party telemetry
+service. The address it would report to is removed when the image is built, every
+build is checked for that, and no setting turns it on. An ordinary license is
+still checked at its control plane once a day; an air-gap license is not
+([Licensing](/docs/deploy/licensing)).
+
+## When it stops
+
+| What you see | What to do |
+|---|---|
+| "pull failed" | The lines above it name the cause: not signed in to the registry, a wrong or expired token, a mistyped digest, or no route to the registry. Fix it and run the same command again. |
+| A deployment "already runs on this host", or its volumes are there | Work in that deployment's own directory. To move it, back it up there and [restore it here](/docs/operate/enterprise-backup#move-to-another-host). |
+| "did not become ready" | Read `docker compose logs migrate app` on the host. The output can contain configuration, so do not share it publicly. |
+| The start is refused and names a setting | Set that setting. `.env.example` explains it. |
+| Sign-in answers `403 INVALID_ORIGIN` | Make `OS_AUTH_URL` exactly the address in the browser, with no slash at the end. |
+| The license is not applied | Run `./license-check.sh`. It says what is wrong. |
+
+## Next
+
+- [Enterprise Backup](/docs/operate/enterprise-backup)
+- [Enterprise Upgrade](/docs/operate/enterprise-upgrade)
+- [Production Readiness](/docs/operate/production)

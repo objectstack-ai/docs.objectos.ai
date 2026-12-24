@@ -554,7 +554,8 @@ stored forms in detail:
 ## Enterprise adds
 
 The Enterprise image is pinned by **digest**, never by a tag, so an upgrade
-is a change of digest and a rollback is the previous one.
+is a change of digest. On a Compose deployment, `./upgrade.sh` does all of the
+steps below: see [Enterprise Upgrade](/docs/operate/enterprise-upgrade).
 
 1. Take the **new digest** from the release notes, and read what to check
    before that release on

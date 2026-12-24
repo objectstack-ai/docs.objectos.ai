@@ -1,0 +1,107 @@
+---
+title: Offline Bundle
+seoTitle: "Install ObjectOS Enterprise Offline with a Bundle"
+description: Install and upgrade ObjectOS Enterprise on a host with no internet access — build the bundle on a connected machine, carry it in, check it, and install from it.
+editions: [enterprise]
+---
+
+An offline bundle holds everything a disconnected host needs to run ObjectOS
+Enterprise: the images, the scripts, the Helm chart and your app packages. You
+build it where there is internet access, carry it in, and install from it.
+
+You also need an **air-gap license**. An ordinary license is checked online and
+cannot work here: see [Air-gapped Deployment](/docs/deploy/air-gapped).
+
+## What works without a network
+
+| Works | Does not |
+|---|---|
+| Installing, upgrading, backing up and restoring | Pulling images from the registry. The bundle replaces it. |
+| An air-gap license, checked inside the image | An ordinary, online license |
+| Installing app packages from files | Browsing the marketplace |
+| The Console, on your own data | Connecting the deployment to ObjectOS Cloud |
+| AI, with a model endpoint inside your network | AI from a public provider |
+
+## 1. Build the bundle
+
+On a connected machine with Docker, signed in to the registry with your pull
+token:
+
+```bash
+./offline-bundle.sh create \
+  --image <image reference from your release>@sha256:<digest> \
+  --package ./our-app-1.2.0.json \
+  --archive
+```
+
+A Linux machine or a Mac both work: the script always fetches the
+`linux/amd64` images. Repeat `--package` for each app. `--archive` also writes
+one `.tar` file and its checksum.
+
+The bundle contains **no license and no keys**. Carry the license file
+separately.
+
+## 2. Carry it in and check it
+
+```bash
+sha256sum -c objectos-ee-offline-<version>.tar.sha256
+tar -xf objectos-ee-offline-<version>.tar
+```
+
+Compare the checksum with the one you noted on the connected side. Every script
+that loads the bundle also checks each file in it, and stops at the first
+mismatch.
+
+## 3. Install
+
+```bash
+objectos-ee-offline-<version>/kit/install.sh \
+  --bundle objectos-ee-offline-<version> \
+  --license-file ./license.txt \
+  --url https://os.internal.example \
+  --admin-email you@example.com
+```
+
+From here it is the normal install, described on
+[Install Enterprise](/docs/deploy/enterprise-install). Caddy cannot obtain a
+public certificate without internet access, so bring your own, or end TLS at
+your own proxy.
+
+Then check the license. The check runs in a container without a network:
+
+```bash
+cd objectos-ee-offline-<version>/kit && ./license-check.sh
+```
+
+## 4. Install your apps
+
+```bash
+OS_RUNTIME_EMAIL=you@example.com ./install-packages.sh ../packages/*.json
+```
+
+The script asks for the password and installs each package straight into this
+deployment. The account must be allowed to manage metadata.
+
+## Upgrade
+
+Before you build the new bundle, ask on the connected machine whether your
+license covers the new image: `./license-check.sh --image <new reference>`.
+Then build the bundle, carry it in, and run in your deployment's directory:
+
+```bash
+<new bundle>/kit/offline-bundle.sh load <new bundle>   # prints the reference to use
+./upgrade.sh preflight --to <that reference>
+./upgrade.sh run --to <that reference>
+```
+
+Use the `offline-bundle.sh` inside the **new** bundle, as shown.
+[Enterprise Upgrade](/docs/operate/enterprise-upgrade) explains the two
+`upgrade.sh` steps.
+
+## Kubernetes
+
+Load the images from the bundle, push them to your cluster's own registry, and
+install the chart in the bundle's `helm/` directory with `image.repository` and
+`image.digest` set to the copy in your registry. Pushing can change the digest,
+so use the one your registry prints. The offline guide in the bundle has the
+commands, and shows how to confirm that the image is unchanged.

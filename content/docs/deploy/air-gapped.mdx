@@ -87,6 +87,9 @@ The ObjectOS runtime image lives in a private registry that a disconnected
 site cannot reach, so the image crosses the boundary the way your other
 artefacts do.
 
+The deploy bundle has a script that packs the images, the scripts and your app
+packages into one [offline bundle](/docs/deploy/offline-bundle).
+
 Do the verification on the connected side, while you still have the registry
 and the tooling: check the **signature**, the **SBOM** and the **build
 provenance** for the exact digest you are about to ship inward (the bundle
@@ -119,5 +122,6 @@ runtime will fetch.
 
 ## Next
 
+- [Offline Bundle](/docs/deploy/offline-bundle) — build it on a connected machine, carry it in, install and upgrade from it.
 - [Docker → Enterprise adds](/docs/deploy/docker#enterprise-adds) — verification, license, scaling and upgrade in full.
 - [Upgrade](/docs/operate/upgrade) and [Backup](/docs/operate/backup) — the procedures the steps above summarise.

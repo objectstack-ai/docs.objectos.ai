@@ -1,0 +1,96 @@
+---
+title: Enterprise Upgrade
+seoTitle: "Upgrade ObjectOS Enterprise and Roll Back"
+description: Move an ObjectOS Enterprise deployment to a new release with one script — a check that changes nothing, a backup, the switch, and the way back.
+editions: [enterprise]
+---
+
+The Enterprise deploy bundle upgrades a Compose deployment with `upgrade.sh`.
+It checks first, takes a backup, switches the image and tells you how to go
+back.
+
+Before you start, read what to check for your release on
+[Enterprise Releases](/docs/deploy/enterprise-releases#which-way-to-upgrade).
+If you run several deployments, upgrade one, use it for a day, and only then
+the next.
+
+## 1. Check, and change nothing
+
+```bash
+./upgrade.sh preflight --to <image reference>@sha256:<new digest>
+```
+
+The reference is in your release notes. The check downloads the new image and
+compares it with the deployment you run. It stops, with the reason, when:
+
+- the target is older than what you run;
+- a setting that the new release refuses to start without is missing;
+- your license does not cover the new image;
+- the running deployment is not healthy.
+
+It also says when a release crosses an ObjectStack major version. That kind of
+upgrade has steps a person must review, and `run` stops for them after its
+backup.
+
+## 2. Upgrade
+
+```bash
+./upgrade.sh run --to <image reference>@sha256:<new digest>
+```
+
+It repeats the check, asks you to confirm, stops the application, and backs up
+into `backups/pre-<version>-<time>/`. Then it switches the image, updates the
+database schema, waits until the deployment is ready, and reports how many
+tables have a different number of rows than in the backup.
+
+The application stops for the backup, and again for the switch until the new
+version is ready. Plan a window for both, and ask people not to work in between:
+a rollback returns to the backup. Several replicas do not avoid this: two
+versions side by side are not supported.
+
+Afterwards sign in, open a few records and an attachment, and keep that backup
+until you are sure.
+
+## 3. Go back, if you must
+
+```bash
+./upgrade.sh rollback backups/pre-<version>-<time>
+```
+
+This restores the backup and the previous image together. **Everything written
+after the upgrade is lost**, so go back early or not at all.
+
+Changing only the image back is not a rollback. The database schema moves
+forward, and the older image may not run on it.
+
+## On Kubernetes
+
+Back up first
+([Enterprise Backup](/docs/operate/enterprise-backup#on-kubernetes)), then
+change the digest:
+
+```bash
+helm upgrade objectos-ee ./helm/objectos-ee -n objectos \
+  --reuse-values --set image.digest=sha256:<new digest>
+kubectl -n objectos rollout status deploy/objectos-ee --timeout=15m
+```
+
+The old pod stops before the new one starts. To go back, restore the backup with
+the previous digest set.
+
+## Without internet access
+
+Load the new release from an
+[offline bundle](/docs/deploy/offline-bundle#upgrade), then use the same two
+steps.
+
+## A deployment installed without the scripts
+
+Copy the new bundle's files over the old directory and **keep your `.env`**. Do
+not add `COMPOSE_PROJECT_NAME` to it: a new project name starts on empty
+volumes.
+
+Do not run `docker compose up -d` yet. Older Compose files kept uploaded files
+inside the container, and that command replaces the container. Run
+`./upgrade.sh preflight` first. It reports such files, and `./upgrade.sh run`
+moves them before it switches.
