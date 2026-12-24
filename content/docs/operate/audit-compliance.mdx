@@ -105,6 +105,7 @@ streaming is off.
 | Data export, the audit log included | `export` |
 | Permission change | `create`, `update` or `delete` on the permission records |
 | Setting change | `config_change` |
+| Use of an API key, or of an OAuth token over MCP | `credential_use`, at most once an hour for each |
 | Record change, import, action run | `create` / `update` / `delete`, `import`, `action_invocation` |
 | Tool call by the in-product AI | `ai_tool_call` |
 
@@ -114,9 +115,12 @@ stay in the audit log.
 
 ### What streaming does not do
 
-- **It does not report every use of an API key or OAuth token, or report
-  runs.** The audit log does not record those, so there is nothing to send. A
-  record changed with an API key is sent, as a record change.
+- **It does not send one event per request made with an API key or an OAuth
+  token.** The audit log records the use of a key as `credential_use`, at most
+  once an hour for each key, and an OAuth token's use over MCP in the same way.
+  Those rows are sent. A record changed with an API key is also sent, as a
+  record change.
+- **Report runs are not sent.** The audit log does not record them.
 - **It is not a guaranteed queue.** A failed delivery is retried up to five
   times. Events beyond that, beyond the queue limit, or still waiting when the
   service stops are not sent, and the service log says how many were dropped. The
