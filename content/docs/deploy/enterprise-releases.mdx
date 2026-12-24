@@ -118,7 +118,8 @@ differently:
 | **Building in the app** | A separate agent, the **Builder**, builds. A license mounts it by default on a single-organization deployment, and `OS_AI_STUDIO_AGENTS=ask` removes it. `OS_AI_ADMIN_SKILL` does nothing. See [below](#building-with-ai-on-1860). |
 | **Building over MCP** | The same `metadata:write` scope opens a different set of tools. See [below](#building-with-ai-on-1860). |
 | **Setup's menu** | The ten new groups arrive with 19.0. On 18.6.0, a page these docs place under, for example, Setup → Login & Security can be under another group. Search Setup for the page by name. |
-| **The sealed audit log** | Audit rows are not sealed on 18.6.0. `os audit verify` answers "Nothing is sealed" and exits `0`, and no audit checkpoint is written. The rows are read-only through the API and in Setup, as on 19.0. |
+| **The sealed audit log** | Audit rows are not sealed on 18.6.0. `os audit verify` answers "Nothing is sealed" and exits `0`, and no audit checkpoint is written, so nothing is [anchored in a write-once bucket](/docs/operate/audit-compliance#anchor-the-checkpoints-in-a-write-once-bucket). The rows are read-only through the API and in Setup, as on 19.0. |
+| **Preview lock-out and Check integrity** | Each button ends with a message that says only that it is done, whatever it found. From 19.0 each opens a dialog with the result. On 18.6.0, read the lock-out answer [over the API](/docs/configure/access-policy-console#over-the-api). |
 | **Forms** | A form is still part of a view. It becomes a metadata type of its own in 19.0. |
 | **Rejecting an approval** | A reason is optional. 19.0 requires one. |
 | **Apps built for ObjectStack 19** | Refused. Build the app for 18.6: `engines.protocol: '^18'`. |

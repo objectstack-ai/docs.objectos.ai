@@ -1,7 +1,7 @@
 ---
 title: Audit Compliance
 seoTitle: "Audit Compliance: Retention, Export, Splunk, Datadog"
-description: How long an ObjectOS Enterprise deployment keeps its audit log, where older rows go, who can export them, and how to stream audit events to Splunk or Datadog.
+description: How long an ObjectOS Enterprise deployment keeps its audit log, where older rows go, who can export them, how to stream audit events to Splunk or Datadog, and how to anchor its checkpoints in a write-once bucket.
 editions: [enterprise]
 ---
 
@@ -16,8 +16,9 @@ read it in the app, is on [Audit Logs](/docs/operate/audit-logs).
 | Who can export it? | Only people an administrator gives the **Audit Log Export** permission set. Nobody holds it by default. |
 | Can it feed our SIEM? | Yes: Splunk and Datadog, about a second after each event |
 
-Retention works without a license. Export and streaming are the **audit
-compliance** feature of an Enterprise license
+Retention works without a license. Export, streaming and
+[anchoring the checkpoints](#anchor-the-checkpoints-in-a-write-once-bucket) are
+the **audit compliance** feature of an Enterprise license
 ([Licensing](/docs/deploy/licensing#what-an-enterprise-license-unlocks)).
 
 ## Retention and the archive
@@ -126,6 +127,96 @@ stay in the audit log.
   service stops are not sent, and the service log says how many were dropped. The
   audit log keeps every row, so fill a gap with an export.
 - **Syslog is not supported.**
+
+## Anchor the checkpoints in a write-once bucket
+
+From ObjectStack 19.0 the platform seals each hour's audit rows into a signed
+checkpoint ([Audit Logs](/docs/operate/audit-logs#reading-a-change)). On the
+host alone, whoever holds both the database and the signing key can change a
+row and sign again. A copy of each checkpoint in storage that the host cannot
+change or delete shows that it happened.
+
+> **ObjectOS Enterprise 18.6.0 seals nothing, so its bucket stays empty**, and
+> its **Check integrity** button does not show a result
+> ([Enterprise Releases](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
+
+**Create the bucket with Object Lock turned on**: AWS S3, or an S3-compatible
+store such as MinIO with its own object-lock setting. A bucket without Object
+Lock refuses every write, and the service log says so. Give the runtime a
+credential limited to its prefix, with no right to delete:
+
+- `s3:PutObject` and `s3:PutObjectRetention` on the prefix, to write each copy.
+- `s3:GetObject` on the prefix and `s3:ListBucket` on the bucket, so that the
+  [integrity check](#check-the-anchored-copies) can read the copies back.
+
+Set the variables in `.env`, then run `docker compose up -d`:
+
+| Variable | Value |
+|---|---|
+| `OS_AUDIT_ANCHOR_S3_BUCKET` | The bucket name. Setting it turns anchoring on. |
+| `OS_AUDIT_ANCHOR_S3_REGION` | The bucket's region, such as `eu-central-1`. Required. |
+| `OS_AUDIT_ANCHOR_S3_ACCESS_KEY_ID`, `OS_AUDIT_ANCHOR_S3_SECRET_ACCESS_KEY` | The credential. Required. |
+| `OS_AUDIT_ANCHOR_S3_ENDPOINT` | Optional. The origin of an S3-compatible store, such as `https://minio.example.internal:9000`. Not set, AWS S3 is used. |
+| `OS_AUDIT_ANCHOR_S3_PREFIX` | Optional. The key prefix. The default is `objectstack-audit-anchors`. |
+| `OS_AUDIT_ANCHOR_S3_RETAIN_DAYS` | Optional. How many days each copy is locked. The default is 2557, seven years. |
+| `OS_AUDIT_ANCHOR_S3_SESSION_TOKEN` | Optional. The session token of a temporary credential. |
+
+A malformed value stops the boot and the error names the variable. The boot log
+has one `[audit-anchor]` line that names the bucket, or says that none is set.
+
+Each copy holds the checkpoint as it was signed: the ids of the rows it seals
+and a hash over them, never their values. The public half of the signing key is
+written beside the copies, so the signatures can be checked from the bucket
+alone.
+
+**A checkpoint that could not be written is not sent again.** A network error
+or a busy store is retried for about six minutes. After that, and at once for a
+wrong bucket or a refused credential, the service log records the checkpoint as
+not anchored. It stays in the database, where `os audit verify` still checks it.
+
+### Check the anchored copies
+
+The platform administrator has Setup → Diagnostics → **Audit integrity**.
+**Check integrity** reads the checkpoints sealed in the last 30 days, or in the
+number of days you enter (up to 3,650), and compares each one with its copy in
+the bucket. It changes nothing, and each run is recorded in the audit log.
+
+The result opens in a dialog, **Integrity check**, and stays until you press
+**Close**. It shows one outcome, with its counts:
+
+| Outcome | Meaning |
+|---|---|
+| Every checkpoint compared matches its anchored copy | Nothing differs, and no anchored checkpoint is missing on this host |
+| The check found problems | The dialog lists each checkpoint under what is wrong with it |
+| No checkpoint was sealed in the days you chose | There was nothing to compare |
+| No write-once bucket is configured | `OS_AUDIT_ANCHOR_S3_BUCKET` is not set, so nothing was compared |
+| The write-once bucket could not be read | Nothing was compared. The service log says why. |
+
+When the check found problems, each checkpoint is named by its log, its number
+and its organization, under one of these:
+
+| Listed under | Meaning |
+|---|---|
+| **Different from the anchored copy** | The checkpoint in the database is not the one that was anchored. Rows changed and sealed again show here. |
+| **The signature of the anchored copy is not valid** | The copy does not verify against the key anchored beside it |
+| **No anchored copy in the bucket** | The bucket has no copy of this checkpoint |
+| **Could not be compared** | The store did not return the copy |
+| **Anchored in the bucket, but missing on this host** | The bucket holds checkpoints that the database no longer has |
+
+The dialog also says when the answer is limited: the check stopped at its
+limit of 2,000 checkpoints, the bucket could not be listed, or a checkpoint was
+signed by a key that this host does not trust.
+
+The same check runs over the API, for the platform administrator only:
+
+```bash
+curl -X POST "$BASE/api/v1/actions/global/check_audit_integrity" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"params": {"days": 30}}'
+```
+
+This check compares the checkpoints with the bucket. Whether the audit rows
+still match their checkpoints is what `os audit verify` checks.
 
 ## Next
 
