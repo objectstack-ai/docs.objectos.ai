@@ -1,0 +1,192 @@
+---
+title: Kubernetes
+seoTitle: "Kubernetes：探针、密钥、固定版本和迁移"
+description: 在 Kubernetes 上运行 ObjectOS 镜像 —— Enterprise 的 Helm chart、用于 Community 的参考 Deployment、在正确端点上的正确探针，以及在各副本之间必须保持一致的内容。
+editions: [community, enterprise]
+translation:
+  source_sha: dc3929baf79ccb96a349193d32f2862a70709e92019f3a57288365937dc1fdda
+  guide_rev: 1
+  mode: auto
+---
+
+**ObjectOS Enterprise 在部署包中附带一个 Helm chart**：参见
+[Helm chart](#the-helm-chart)。ObjectOS Community 没有 chart，也没有官方清单集。
+它的镜像在 Kubernetes 上无需修改即可运行，所以本页给出一个最小参考，以及你的清单必须保持的属性 —— 每一项都是运行时所依赖
+或强制执行的东西。[Docker](/docs/deploy/docker) 上的一切都同样适用：同一个镜像、
+同样的变量、同样的升级规则。
+
+## 参考 Deployment [#a-reference-deployment]
+
+Community 镜像的一个副本，密钥来自一个 `Secret`，每个探针各有自己的端点：
+
+```yaml title="deployment.yaml"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: objectos
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: objectos }
+  template:
+    metadata:
+      labels: { app: objectos }
+    spec:
+      containers:
+        - name: objectos
+          image: registry.example.com/crm:2.2.2   # your image FROM ghcr.io/objectstack-ai/objectstack:X.Y.Z
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: objectos-secrets   # OS_DATABASE_URL, OS_AUTH_SECRET, OS_SECRET_KEY
+          livenessProbe:
+            httpGet: { path: /api/v1/health, port: 8080 }
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: { path: /api/v1/ready, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: objectos
+spec:
+  selector: { app: objectos }
+  ports:
+    - port: 80
+      targetPort: 8080
+```
+
+## 需要保持的属性 [#properties-to-preserve]
+
+### 镜像被精确固定 [#the-image-is-pinned-exactly]
+
+按 `@sha256:` 摘要引用镜像，并在旁边写上读取它时对应的确切版本，绝不使用滚动标签。
+在编排器上，这比在单台主机上更重要：拉取策略加上会移动的标签，意味着"同一个"
+Deployment 的两个 Pod 可能运行不同的构建。滚动标签随每次发布而移动，确切的版本
+标签在该版本被重新构建时也会移动；参见[Docker → 固定镜像](/docs/deploy/docker#pin-the-image)。
+
+### 探针指向正确的端点 [#probes-address-the-right-endpoints]
+
+`/api/v1/health` 是存活探针。`/api/v1/ready` 是就绪探针。在运行时启动期间、关闭
+期间，以及任何数据驱动停止响应时，就绪端点都会返回 **503** —— 这样滚动重启可以
+干净地排空，而失去数据库的 Pod 会离开 Service 的端点，而不是返回错误。
+
+不要把就绪检查放到存活探针上。否则一次数据库故障会同时重启所有 Pod，而这并不能
+让数据库恢复，配置故障也会表现为 `CrashLoopBackOff`，而不是故障本身。数据库恢复
+后，Pod 会自行恢复：就绪探针在数据库不可用时把它们排空，之后再重新接纳它们。
+
+### 密钥来自 Secret [#secrets-come-from-a-secret]
+
+`OS_AUTH_SECRET` 和 `OS_SECRET_KEY` 应放在一个 `Secret` 中，只生成一次，并由每个
+Pod 挂载 —— 绝不按 Pod 生成，绝不烘焙进镜像。一个自己生成加密密钥的 Pod 会在下次
+重新调度时丢失它，用它加密的所有密钥也随之丢失。
+
+### 业务数据存放在集群之外 [#business-data-lives-outside-the-cluster]
+
+把部署指向一个托管的 PostgreSQL。集群内的持久卷并不是业务数据该待的地方。
+
+### Community 上只用一个副本 [#one-replica-on-community]
+
+Community 上的协调是进程内的，所以保持 `replicas: 1`。声明更多副本
+（`OS_CLUSTER_REPLICAS` 大于 1）在没有许可证时会拒绝启动。多个副本需要
+Enterprise 许可证，在那里是预览 —— [见下文](#several-replicas-preview)。
+
+### 入口 [#ingress]
+
+在边缘终止 TLS，并把 `OS_AUTH_URL` 和 `OS_TRUSTED_ORIGINS` 设为公网地址。在
+`OS_CORS_ORIGIN` 中显式列出跨源前端；绝不把通配符源与携带凭据的请求一起使用。当
+运行时位于代理之后时，确保代理用它自己的 forwarded-for 头替换客户端提供的任何同类
+头 —— 速率限制和审计轨迹都依赖于调用者身份是可信的。
+
+## 企业版额外提供 [#enterprise-adds]
+
+### Helm chart [#the-helm-chart]
+
+你的版本的部署包中有一个 Helm chart `helm/objectos-ee` 及其安装指南。它需要
+Kubernetes 1.25 或更高版本、Helm 3、一个提供 ReadWriteOnce 卷的存储类，以及一种把你
+的 URL 路由到 Service 的方式。默认情况下，它运行 Compose 技术栈所运行的内容：
+
+- 一个应用 Pod，升级期间是替换，绝不会同时有两个；
+- 一个在应用提供服务之前完成的迁移步骤；
+- 一个用于 `/data` 的卷，保存上传文件和运行时状态；
+- 捆绑的 PostgreSQL、你自己的 PostgreSQL，或用于试用的 SQLite。
+
+```bash
+helm install objectos-ee ./helm/objectos-ee -n objectos \
+  --set image.digest=sha256:<digest from your release notes> \
+  --set publicUrl=https://os.example.com \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set-file license.value=./license.txt
+```
+
+`ghcr-pull` 是你用许可证附带的镜像仓库凭据创建的拉取密钥。没有 `image.digest` 或
+`publicUrl` 时，chart 会拒绝渲染。大多数部署需要决定的值如下：
+
+| 值 | 决定 |
+|---|---|
+| `postgresql.enabled=false` 配合 `database.external.existingSecret` | 使用你自己的 PostgreSQL。Secret 中保存完整的 URL。在生产环境中，优先选它而不是捆绑的数据库。 |
+| `keys.existingSecret` | 使用你自己的 Secret 提供 `OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。留空时，chart 会创建一个并在升级之间保留它；请把它与数据库一起备份。**使用 Argo CD 或 Flux 时请设置它**，否则它们会在每次同步时生成新的密钥。 |
+| `license.existingSecret` | 从你管理的 Secret 中读取许可证，而不是 `license.value`。 |
+| `env`、`secretEnv` | 任何其他[环境变量](/docs/reference/environment-variables)，明文或来自 Secret。 |
+| `ingress.enabled` 和 `ingress.*` | 让 chart 创建 Ingress。 |
+| `maintenanceMode=true` | 让应用 Pod 空转并保持卷的挂载，用于备份、恢复或经过审核的迁移。 |
+
+如果你改为自己编写清单，本节其余部分就是它们必须重现的内容。
+
+### 镜像按摘要固定 [#the-image-is-pinned-by-digest]
+
+在 Pod spec 中按 `@sha256:` 摘要引用企业版镜像。拉取镜像需要一个保存你的许可证
+镜像仓库凭据的拉取密钥。
+
+### 迁移在应用提供服务之前完成 [#migrations-finish-before-the-application-serves]
+
+Compose 技术栈运行一个一次性的迁移容器，它必须在应用启动之前完成。chart 用应用 Pod
+中的一个 init 容器做同样的事。多个 Pod 同时启动时，它们的迁移会在同一个数据库锁上
+排队，所以绝不会有两个同时更改模式。在你自己的清单中，请使用 init 容器或 Job，并且
+绝不要让 Pod 在迁移成功之前提供服务。镜像为此提供一种"迁移后退出"的模式；部署包中
+点名了对应的变量。
+
+### 多个副本（预览） [#several-replicas-preview]
+
+**一个副本是默认形态，也是我们支持的拓扑。** 从 Enterprise 4.4.0 起，多个副本是
+**预览**：你可以使用它们，它们不在合同范围内，也不承诺高可用。它们覆盖失去一个副本
+的情况。升级仍然会先停止每个 Pod，而且 chart 的多副本形态还没有在真实集群上测试过。
+
+把 `replicas` 设为大于 1 时，在以下各项都设置好之前，chart 会拒绝渲染：
+
+| 需要 | 原因 |
+|---|---|
+| Redis（`cluster.redis.existingSecret`） | 锁、缓存和定时任务通过它共享 |
+| 存放在 S3 中的上传文件（`storage.type=s3`） | 卷只属于一个 Pod。请在增加数量**之前**移动现有的上传文件；更改这项设置不会移动任何文件。 |
+| 你自己的密钥（`keys.existingSecret`） | 每个副本都必须持有相同的两个密钥 |
+| PostgreSQL（`database.type=postgres`） | 文件数据库会变成每个 Pod 一个数据库 |
+| 许可证 | 多个副本是需许可证的能力。如果你的许可证设定了 `maxNodes`，要求更多会使启动被拒绝。 |
+
+有多个副本时哪些地方不同，参见
+[Docker → 多个副本](/docs/deploy/docker#several-replicas-preview)。
+
+### 每个副本都使用完全相同的密钥 [#every-replica-gets-identical-secrets]
+
+无论副本数是多少：
+
+- 使用**一个共享的加密密钥**（`OS_SECRET_KEY`）。没有它，每个副本会自己生成一个，
+  而这些密钥会互不相同。
+- **认证密钥**同样必须在运行时所在的每个地方都完全相同。
+
+### 许可证和云端姿态作用于整个部署 [#license-and-cloud-posture-are-deployment-wide]
+
+许可证密钥、许可证模式和云端姿态设置都是部署身份的一部分。它们在每个副本中都
+必须相同，其受支持的组合会**在启动时**检查 —— 不匹配的 Pod 不会降级运行，而是
+直接退出。组合参见[物理隔离](/docs/deploy/air-gapped)。
+
+### 滚动升级就是更换摘要 [#rolling-upgrades-change-the-digest]
+
+升级就是更换镜像摘要，并让迁移在新版本提供服务之前运行到完成。请先停止旧的 Pod：
+不支持两个版本并行运行，这就是 chart 替换 Pod 而不是滚动更新的原因。模式迁移只能
+向前：回滚镜像并不会回滚模式，所以先做备份，并保留上一个摘要以便回滚。
+每个版本之前要检查什么，请读 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)。应用本身
+如果以已发布产物的形式交付，则独立于镜像进行版本管理 —— 参见
+[部署](/docs/deploy#three-run-shapes)中的运行形态。

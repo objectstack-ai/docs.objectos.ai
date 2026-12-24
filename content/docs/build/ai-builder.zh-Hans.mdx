@@ -1,0 +1,170 @@
+---
+title: AI Builder
+seoTitle: "AI Builder：与助手对话来构建应用"
+description: 管理员如何通过与应用内助手对话来构建和修改应用，结果以草稿形式由人审核并发布 —— 谁可以构建、构建如何运行、它能起草什么，以及助手的数据工具和动作。
+editions: [cloud, enterprise]
+translation:
+  source_sha: 62b20c13d9587d02d485dd6424d181cb83ad1845a4df4007f6dbdddeb38d123c
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS 有一个应用内 AI 助手。每个拥有 AI 席位的人都用它就自己的数据提问、绘制图表，并运行你的应用所暴露的动作。**管理员还可以用它来构建**：用自然语言描述你的需求，助手就会起草元数据 —— 对象、字段、视图、页面、仪表盘、流程、动作、权限。**在有人审核并发布之前，它起草的任何内容都不会生效**，而它起草的一切都是普通的 ObjectStack 元数据，你可以阅读、修改和打包。
+
+在助手中构建目前是**预览**功能。
+
+> **在当前的 Enterprise 版本 ObjectOS Enterprise 18.6.0 上**，构建由一个单独的 Agent
+> **Builder** 完成，它使用另一套工具和另一个开关。关于构建的部分，请改读
+> [在 18.6.0 上用 AI 构建](/docs/deploy/enterprise-releases#building-with-ai-on-1860)，
+> 而不是本页。本页关于数据工具、动作和聊天 API 的内容在那里同样成立。
+
+## 谁可以构建 [#who-can-build]
+
+构建是同一个助手的一项技能，而不是单独的工具。只有同时满足以下三个条件时才会提供：
+
+| 条件 | 含义 |
+|---|---|
+| **环境允许** | 在 ObjectOS Cloud 上，**Team 及以上**的环境（包括 Cloud 上的 Enterprise）。在自管理的 Enterprise 部署上，从 19.0 起由运维人员开启（见下文）。 |
+| **你是管理员** | 你持有 `manage_metadata` 权限。 |
+| **助手位于 Setup 中** | 当助手使用某个应用自己的技能工作时，它不会在那里构建，而是告诉你改用 Setup 中的助手来构建。 |
+
+其他所有人的助手保持原样：提问、图表和动作。
+
+| 谁 | 提出构建请求时会发生什么 |
+|---|---|
+| 管理员，Team 及以上 | 助手以草稿形式构建 |
+| 管理员，Free 套餐 | 助手说明构建包含在 Team 及以上套餐中，并转而在数据方面提供帮助 |
+| 没有 `manage_metadata` 的成员 | 助手回答关于数据的问题；它不会修改应用 |
+
+**在自管理的 Enterprise 部署上**，从 19.0 起构建默认关闭。运维人员用 `OS_AI_ADMIN_SKILL=on` 并重启来开启它（[环境变量](/docs/reference/environment-variables#runtime-services)）；此后，它会按上述相同的条件提供给持有 `manage_metadata` 的管理员。再次关闭该变量会让助手回到只回答问题的状态；已经保存的草稿保留在 Studio 中。
+
+助手始终**以已登录的人的身份**运行：每次调用都会对照此人的权限、记录访问和字段级安全进行检查，因此它能看到或修改的永远不会超过此人自己能做的。
+
+## 试一试 [#try-it]
+
+在 Setup 中打开助手，描述你的需求：
+
+```
+You: I need to track customer support tickets.
+     Each ticket has a subject, description, priority (low/medium/high/urgent),
+     status (new/open/pending/resolved/closed), and assignee.
+
+AI:  I've drafted these in the Support package:
+     • Object `support_ticket` with 5 fields
+     • A kanban view grouped by status
+     • A dashboard of open tickets by priority
+
+     Nothing is live yet. Review the drafts and publish them
+     when they look right.
+```
+
+回复的末尾是一张列出这些草稿的**审核卡片**。你可以从卡片上发布，也可以在 Studio → **Changes** 中打开该包，先逐个审核草稿。发布之后，应用就有了它的 REST 端点、生成的视图、审计日志条目和权限检查；没有编辑任何文件，也没有重启任何东西。
+
+## 构建如何运行 [#how-a-build-runs]
+
+1. **读取已有内容。** 助手列出环境中已有的元数据，并读取它将要修改的条目，这样新的部分会关联到你现有的对象，而不是重复创建它们。
+2. **保存草稿。** 每个变更都作为**草稿**保存到一个你可以写入的包中。草稿是已暂存的，尚未生效。
+3. **检查每个草稿。** 每次保存都会返回平台的发布裁定：发布时会因为什么而拒绝该草稿。助手会修复它能修复的，并告诉你它无法修复的。
+4. **由你审核并发布。** 助手从不发布。由人从对话中的审核卡片或从 Studio → Changes 发布，并可以在那里丢弃任何草稿。
+
+要扩展现有应用，直接说明即可 —— *"给支持应用加一个满意度调查"* —— 助手会把新的部分起草到该应用的包中。
+
+## 你可以要求什么 [#what-you-can-ask-for]
+
+| 目标 | 提示 |
+|---|---|
+| 新对象 | *"创建一个 `product` 对象，包含 name、sku、price、category。"* |
+| 添加字段 | *"给 `order` 添加一个 `discount` 小数字段，最大 50。"* |
+| 修改选项列表 | *"在 `task.status` 上，在 'open' 和 'done' 之间添加 'blocked'。"* |
+| 关系 | *"让 `order_line` 与 `order` 建立主从关系。"* |
+| 校验 | *"在 `invoice` 上，折扣不能超过小计。"* |
+| 视图或仪表盘 | *"添加一个按阶段分组的未关闭商机看板，以及一个按负责人统计销售管道的仪表盘。"* |
+| 流程 | *"当一张高优先级工单在 'new' 状态停留 30 分钟时，通知经理。"* |
+| 动作 | *"创建一个动作 `approve_invoice`，把状态设为 approved。"* |
+| 权限集 | *"创建 `agent` 权限集，对 support_ticket 有读取/创建/编辑权限，对 customer 有读取权限。"* |
+
+如果发布裁定拒绝了某些它无法修复的内容，助手会直说，并指出被拒绝的是什么。
+
+## 助手调用的工具 [#the-tools-the-assistant-calls]
+
+助手的能力就是它的工具。查看某个环境的实时目录：`GET /api/v1/ai/tools`。
+
+**构建工具**只会为可以在此处构建的管理员加入到某一轮对话中。第一个工具 `start_app_building` 把构建技能加载到对话中；其余的就是外部 Agent 通过 [MCP](/docs/configure/mcp) 使用的那些草稿工具：
+
+| 工具 | 用途 |
+|---|---|
+| `start_app_building` | 为对话的剩余部分加载构建技能 |
+| `list_metadata_items`、`get_metadata_item` | 读取环境中的内容，无论是已发布的还是草稿 |
+| `save_metadata_draft` | 把一个条目保存为草稿，并返回它的发布裁定 |
+| `list_drafts`、`delete_metadata_draft` | 列出某个包的草稿及其裁定，或删除其中一个 |
+| `read_skill` | 在起草某一类元数据之前，读取平台对它的规则 |
+
+**数据工具**读取记录并对其执行操作，面向每个拥有 AI 席位的人：
+
+| 工具 | 用途 |
+|---|---|
+| `query_records` | 用过滤条件、字段选择、排序和分页查询对象。每条记录都带着其 `id` 返回，因此回答可以链接到它提到的记录。 |
+| `get_record` | 按 id 获取一条记录。 |
+| `aggregate_data` | 服务端的 `count`、`sum`、`avg`、`min`、`max` 和 `count_distinct`，可选分组和过滤。 |
+| `query_data` | 回答一个自然语言请求：它找到相关对象、编写查询、运行查询并返回记录。 |
+| `visualize_data` | 唯一绘制图表的工具：它按一个维度、基于一个或多个度量对对象进行聚合，并在对话中绘制条形图、柱形图、水平条形图、折线图、面积图、饼图、环形图、雷达图或散点图。坐标轴显示的是展示值 —— 选项标签、记录名称 —— 使用对话的语言。需要环境的分析服务。 |
+| `search_knowledge` | 搜索你登记的知识源（记录快照、文件、URL）。结果已经过滤为此人可见的内容。配置了知识服务时才会出现。 |
+| `action_<name>` | 运行你应用中一个暴露给 AI 的业务动作（见下文）。 |
+
+`aggregate_data` 属于产品内置的 AI。通过 [MCP](/docs/configure/mcp) 从外部接入的 Agent 有自己的工具集，在那里有说明。
+
+## 动作即工具 [#actions-as-tools]
+
+当动作的作者**把它暴露给 AI** 时，它就成为一个名为 `action_<name>` 的工具 —— `ai: { exposed: true }` 加上不少于 40 个字符的 `ai.description`，且类型可以在无 UI 的情况下运行（`script`、`flow` 或 `api`）。一旦暴露，AI 就可以像调用任何内置工具一样调用它，并受调用者权限约束；未暴露的动作永远不会成为工具。参见[动作](/docs/build/interface/actions#from-an-ai-agent)。
+
+**动作运行前的审批。** 声明了 `ai.requiresConfirmation: true` 的动作 —— 或看起来具有破坏性且未另行声明的动作 —— 不会立即运行。AI 会把它登记为一个**待处理动作**，只有获得批准后才会运行：
+
+| 端点 | 用途 |
+|---|---|
+| `GET  /api/v1/ai/pending-actions` | 列出你的待处理动作（按状态过滤） |
+| `GET  /api/v1/ai/pending-actions/:id` | 你的某个待处理动作 |
+| `POST /api/v1/ai/pending-actions/:id/approve` | 批准并运行它 |
+| `POST /api/v1/ai/pending-actions/:id/reject` | 拒绝它，可附带原因 |
+
+待处理动作属于提出它的那次对话的主人：只有此人可以读取、批准或拒绝它。其他任何人，包括管理员，得到的回应都如同它不存在一样。
+
+## 通过 API 对话 [#chatting-through-the-api]
+
+助手就是名为 `ask` 的 Agent：
+
+```bash
+curl -X POST https://your-environment-host/api/v1/ai/agents/ask/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messages": [{ "role": "user", "content": "How many open opportunities over $50k?" }],
+    "context": { "appName": "crm", "objectName": "opportunity" }
+  }'
+```
+
+- **`messages`** —— 到目前为止的对话。客户端只能提交 `user` 和 `assistant` 轮次。
+- **`context`** —— 此人所在的位置：`appName`、`objectName`、`viewName`、`recordId`。技能用它来判断什么是相关的。
+- **`conversationId`**（可选）—— 继续一段已有对话。
+
+回答默认以 Server-Sent Events **流式**返回（Vercel AI 数据流协议，`x-vercel-ai-ui-message-stream: v1`）；图表以 `data-chart` 部分出现在流中。发送 `"stream": false` 则改为返回单个 JSON 回答。
+
+对话保存在 `/api/v1/ai/conversations` 下，每个人只能看到自己的对话。
+
+## 限制 [#limits]
+
+- **数据访问遵循此人自己的权限**，读取和动作都一样。
+- **只有草稿。** 助手从不发布，也不能写入系统包（`sys_*`）。
+- **大型构建分步进行效果更好。** "构建一个完整的 HR 应用"是可行的，但一系列较小的对话、每次落地一个领域，更便于审核。
+- **在 ObjectOS Cloud 上**，构建和提问共用环境的 [AI 额度](/docs/cloud/ai-credits-and-limits)。草稿写入与通过 MCP 构建计入同一个每日限制，并且一个环境最多容纳 500 个未发布的草稿（[存储与限制](/docs/cloud/storage-and-limits#drafts-and-authoring-writes)）。在自管理的 Enterprise 部署上，模型由你自己提供，在 [AI 服务](/docs/configure/ai)中配置。
+
+## 超越构建期 AI [#going-beyond-build-time-ai]
+
+同一套 AI 基础设施也为面向终端用户的**运行时 Agent** 提供支持 —— 支持助手、销售副驾驶、内部问答机器人 —— 它们构建在相同的 Agent → Skill → Tool 架构之上。参见 [Agent](/docs/build/agents)。
+
+## 下一步 [#where-to-go-next]
+
+- [Agent](/docs/build/agents) —— 基于你数据的终端用户助手
+- [数据模型](/docs/build/data) —— 助手实际起草的是什么
+- [动作](/docs/build/interface/actions) —— AI 作为运行时工具暴露的单元
+- [AI 点数与限制](/docs/cloud/ai-credits-and-limits) —— ObjectOS Cloud 上的 AI 额度
+- [AI 服务](/docs/configure/ai) —— Provider 配置（OpenAI / Anthropic / Google / DeepSeek / …）
