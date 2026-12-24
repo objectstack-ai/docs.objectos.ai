@@ -5,7 +5,7 @@ seoTitle: "CLI 參考：每個 os 命令及其引數"
 description: 每個 `os` 命令、它做什麼，以及最有用的引數。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: a1eb30a6c65a132e4d45de02f82dc103663e74e9f8a625d0f260f078a2a84e27
+  source_sha: 472ee1f2c2c17526072aabc714f3d7e7f8790d2355177016b60236e20deed4ac
   guide_rev: 1
   mode: auto
 ---
@@ -316,7 +316,7 @@ os knowledge rebuild <source> # (19.0) rebuild one on the server
 | 命令 | 作用 |
 |---|---|
 | `os user set-password EMAIL` | （19.0）直接在資料庫中設定密碼。它會詢問密碼，或用 `--password-stdin` 讀取密碼。它還會結束該賬戶的會話並吊銷其 API Key |
-| `os audit verify` | （18.4）檢查已封存的審計日誌，並報告被更改或移除的行。只要有任何內容未通過校驗就以 `1` 退出；`--out FILE` 還會寫出一份證明檔案，其中包含個人資料 |
+| `os audit verify` | （18.4）檢查已封存的審計日誌，並報告被更改或移除的行。審計日誌從 19.0 起才會封存；在 18.4 到 18.6 上（包括 ObjectOS Enterprise 18.6.0），它會說明沒有任何內容被封存，並以 `0` 退出。只要有任何內容未通過校驗就以 `1` 退出；`--out FILE` 還會寫出一份證明檔案，其中包含個人資料 |
 
 ## 環境命令 [#environment-commands]
 
