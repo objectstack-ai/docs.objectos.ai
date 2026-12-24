@@ -127,10 +127,13 @@ When the audit capability is loaded (`@objectstack/plugin-audit`):
 - Before/after values for field changes.
 - Authentication, permission grants, session revocation events.
 - Audit rows cannot be edited or deleted through the data API or in
-  Setup, and they are sealed hour by hour into signed, chained
-  checkpoints. `os audit verify` recomputes them and reports any row that was
-  changed or removed outside the platform. Sealing detects a change; it does
-  not prevent one, so use write-once storage where you must.
+  Setup.
+- Since ObjectStack 19.0, rows are also sealed hour by hour into signed,
+  chained checkpoints. `os audit verify` recomputes them and reports any row
+  that was changed or removed outside the platform. Sealing detects a change;
+  it does not prevent one, so use write-once storage where you must.
+  ObjectOS Enterprise 18.6.0 does not seal rows yet
+  ([Enterprise Releases](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
 - Retention is declared on the object's `lifecycle` block
   (`sys_audit_log` ships with 90 days hot, then archive) and tuned per
   environment via `lifecycle.retention_overrides`; pair with your DB's
@@ -149,7 +152,7 @@ software — but the controls map cleanly:
 |---|---|
 | **SOC 2** | Access control (CC6), change management (audit log), encryption (deployment), monitoring (observability), backup (operate/backup) |
 | **ISO 27001** | A.5 policies (RBAC), A.8 asset management (object catalog), A.9 access control, A.12 operations, A.18 compliance |
-| **HIPAA** | Access controls (§164.312(a)), audit controls (§164.312(b): the audit log, sealed and checked with `os audit verify`), transmission security (TLS) |
+| **HIPAA** | Access controls (§164.312(a)), audit controls (§164.312(b): the audit log; sealed and checked with `os audit verify` from ObjectStack 19.0), transmission security (TLS) |
 | **GDPR** | Article 30 records of processing (audit), Article 32 security of processing, Article 17 right to erasure (a deleted record can be purged from the recycle bin; audit rows last until their own retention), data residency (you choose the region) |
 | **CCPA / China DSL / Russia 152-FZ** | ObjectOS Enterprise in the right region satisfies residency; access controls + audit cover most reporting obligations |
 
