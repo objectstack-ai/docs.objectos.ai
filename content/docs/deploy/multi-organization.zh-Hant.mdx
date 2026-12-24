@@ -5,7 +5,7 @@ seoTitle: "多組織自管理部署：許可證與姿態"
 description: 在一個自管理部署上承載多個組織 —— 在框架中開源，在 ObjectOS Enterprise 上獲得許可與支援 —— 各種姿態、Enterprise 映象需要的許可證、啟動時的拒絕，以及什麼時候 ObjectOS Cloud 更合適。
 editions: [enterprise]
 translation:
-  source_sha: 3bd642502cea3867d6f132dd57cfbdf3ce6971ed62c54ff81785bf3e9af2c405
+  source_sha: d71fb766378d3beefcf6f40d2c396ad3edb2f4c449dac04754e864d890c58fcb
   guide_rev: 1
   mode: auto
 ---
@@ -90,9 +90,11 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一個自管理部署上
 | **固定產物**（`OS_ARTIFACT_URL`） | 許可方式仍然相同，但映象自己的配置不會執行：沒有 AI 治理，沒有 AI 席位，映象的 AI 開關也都不起作用。請改用組合形態。 |
 
 為什麼用 AI 構建在這裡很重要：後設資料的作用範圍是部署，而不是某個組織。在共享的
-資料庫上，一個組織的管理員釋出的變更，會改寫其他每個組織所執行的模式。除非用
+資料庫上，一個組織的管理員釋出的變更，會改寫其他每個組織所執行的模式。在共享的
+資料庫上請保持構建關閉。在 Enterprise 18.6.0 上，這意味著
+`OS_AI_STUDIO_AGENTS=ask`，它不掛載任何構建工具。從 19.0 起，除非用
 `OS_AI_ADMIN_SKILL` 開啟，否則在助手中構建（[AI Builder](/docs/build/ai-builder)）
-是關閉的；在共享的資料庫上請保持關閉。
+保持關閉。
 
 ## 設牆的部署必須宣告的決定 [#decisions-a-walled-deployment-must-declare]
 
@@ -102,7 +104,7 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一個自管理部署上
 | 變數 | 決定 |
 |---|---|
 | `OS_AUTH_MEMBERSHIP_POLICY` | 新註冊的使用者加入什麼。當成員關係*就是*租戶邊界時，通常的答案是 `invite-only`。 |
-| `OS_AI_STUDIO_AGENTS` | 掛載哪些 AI Agent。`ask` 是唯一的 Agent，也是應當宣告的值；`build` 條目會被忽略，並給出警告。 |
+| `OS_AI_STUDIO_AGENTS` | 掛載哪些 AI Agent。`ask` 是應當宣告的值。在 Enterprise 18.6.0 上也接受 `ask,build`，它讓可以設計應用的人為每個組織更改應用。從 19.0 起 `ask` 是唯一的 Agent，`build` 條目會被忽略，並給出警告。 |
 | `OS_PLATFORM_OWNER_EMAIL` | 誰是平臺管理員。在設牆的姿態下，這是該身份的唯一來源。 |
 
 [環境變數](/docs/reference/environment-variables#multi-organization-deployments)
@@ -119,7 +121,7 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一個自管理部署上
   任何人登入，直到平臺管理員通過 DNS TXT 記錄證明該組織控制著它的域名。沒有這項
   驗證，一個組織的提供商就可以為它所聲稱的任何郵箱地址建立賬號，包括另一個組織的
   域名。`OS_SSO_DOMAIN_VERIFICATION=false` 會關閉它。這個預設值適用於配置編寫和
-  組合形態，不適用於固定產物的形態，並隨 4.3.1 之後的 Enterprise 版本釋出。
+  組合形態，不適用於固定產物的形態，並從 Enterprise 4.4.0 起預設開啟。
 - **客戶自管金鑰**在配置編寫和組合形態上可用，因此設牆的部署可以用你自己的 KMS
   金鑰封存它的機密
   （[許可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。

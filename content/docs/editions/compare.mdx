@@ -32,13 +32,15 @@ are not for every edition with the same icons.
 | Record- and field-level security | ✓ | ✓ | ✓ | ✓ |
 | Approval workflows | ✓ | — | ✓ | ✓ |
 | Scheduled and time-relative flows | ✓ | — | ✓ | ✓ |
-| In-UI AI: "ask your data" | MCP only — bring your own model | Taste | ✓ | ✓ |
-| Building apps in the in-app assistant ([AI Builder](/docs/build/ai-builder), preview) | — (build over MCP) | — | Administrators, as drafts a person publishes | Administrators, once the operator turns it on (`OS_AI_ADMIN_SKILL`) |
+| In-UI AI: "ask your data" | MCP only — bring your own model | Taste | ✓ | ✓, as a preview |
+| Building apps in the in-app assistant ([AI Builder](/docs/build/ai-builder), preview) | — (build over MCP) | — | Administrators, as drafts a person publishes | People who may design the app, on by default in 18.6.0 ([how it works there](/docs/deploy/enterprise-releases#building-with-ai-on-1860)) |
 | AI governance (action audit, guardrails, permission scoping) | — | — | — | ✓ |
+| Audit compliance (audit log export, streaming to Splunk or Datadog) | — | — | — | ✓ |
+| Access policy console (sign-ins the policy refused or held, and who changed it) | — | — | — | ✓ |
 | Single sign-on with your identity provider | ✓ ([Authentication](/docs/configure/authentication)) | — | — | ✓ |
 | SCIM 2.0 provisioning | Open, off by default (`OS_SCIM_ENABLED`) | — | — | On by default |
 | Several organizations on one deployment | Open source in the framework, not in the Community image ([Multi-organization](/docs/deploy/multi-organization#on-the-community-image)) | — | — | ✓ |
-| High availability (several replicas) | — | — | — | In development, not offered yet |
+| Several replicas | — | — | — | Preview, without a high-availability promise |
 | Air-gapped operation | — | — | — | ✓ |
 | Support | Community | Community | Standard | Standard; priority and SLA support by contract |
 
@@ -47,11 +49,16 @@ private deployment on infrastructure you operate. An Enterprise license
 includes every Enterprise feature, whatever the size of the deployment.
 Single sign-on with your identity provider and several organizations on one
 deployment are open source, free on a self-managed deployment; an Enterprise
-license adds our support for them. A deployment runs on one node today, with
-backup and restore; high availability across several replicas is in
-development and is not offered until it ships. On a self-managed
-deployment, Community and Enterprise run the same runtime: everything in the
-Community column is in the Enterprise column too.
+license adds our support for them. A deployment runs on one node by default,
+with backup and restore. [Several replicas](/docs/deploy/docker#several-replicas-preview)
+are a preview and no high-availability promise. A **preview** ships in the
+image and you can use it, but it is not part of the contract.
+
+On a self-managed deployment, Community and Enterprise run the same runtime:
+everything in the Community column is in the Enterprise column too. The two are
+released separately, and the current Enterprise release embeds ObjectStack
+18.6.0 while Community is on 19.0
+([Enterprise Releases](/docs/deploy/enterprise-releases)).
 
 ## Developer Edition
 

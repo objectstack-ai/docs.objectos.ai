@@ -5,7 +5,7 @@ seoTitle: "自託管部署的環境變數"
 description: 自管理 ObjectOS 部署（Community 或 Enterprise）的環境契約 —— 每個變數決定什麼、哪個版本讀取它、哪些組合會在啟動時失敗，以及哪些名稱已經退役。
 editions: [community, enterprise]
 translation:
-  source_sha: db9ac6f037ab7a9990ee3432d672a9938270ad673b6b6bb030f99216f20b8a34
+  source_sha: 5ea9efd2b202a264a962441c9e0e59f5181dad2f047ed0f6a0cecf68c126efb7
   guide_rev: 1
   mode: auto
 ---
@@ -39,7 +39,7 @@ translation:
 | `OS_DATABASE_URL` | 兩者 | 部署所執行的資料庫。未設定時，Community 映象會拒絕啟動；在映象之外，執行時會在其主目錄下寫一個 SQLite 檔案。在生產環境中，把它指向你託管的 PostgreSQL —— 在 Enterprise 上，還要移除捆綁的資料庫服務。 |
 | `OS_SECRET_KEY` | 兩者 | 每個儲存的金鑰都用它加密：加密的設定、`secret` 欄位、資料來源憑據。未設定時，Community 映象會拒絕啟動；在映象之外，執行時會自行生成一個並儲存在自己的磁碟上。把它設為一個 32 位元組的值（`openssl rand -hex 32`），儲存在你的金鑰管理器中，並與資料庫一起備份。在多個副本上它是**必需的**，並且在每個副本上都必須是*同一個*值 —— 參見[多節點](#multi-node)。 |
 | `OS_DB_USER`、`OS_DB_PASSWORD`、`OS_DB_NAME` | 企業版 | 為出廠 Compose 技術棧中**捆綁的**資料庫服務進行配置。`OS_DATABASE_URL` 中的憑據必須與它們一致。一旦使用託管資料庫，它們就無關緊要了。 |
-| `AI_GATEWAY_API_KEY` | 企業版 | "問你的資料" Agent 背後的 AI 提供商憑據。 |
+| `AI_GATEWAY_MODEL`、`AI_GATEWAY_API_KEY` | Enterprise | 產品內 AI 背後的模型，寫作 `provider/model`，以及它的憑據。**兩個都要**設定：沒有模型時 AI 保持關閉，而只有啟動日誌會說明這一點。其他提供商見 [AI 服務](/docs/configure/ai#chat-model-provider)。 |
 
 ## 許可證和雲端姿態 [#license-and-cloud-posture]
 
@@ -75,7 +75,7 @@ Enterprise 上，這兩個變數是一對，並帶來兩個後果 —— 兩者�
 |---|---|---|
 | `OS_TENANCY_POSTURE` | 兩者；隔離牆取值僅企業版 | 組織之間是否相互隔離。未設定或 `single` 表示一個組織。隔離牆取值為 `isolated` 和 `group`。隔離牆式姿態**需要許可證**：沒有許可證時，執行時會在啟動時退出，而不是假裝已經隔離來提供服務。 |
 | `OS_AUTH_MEMBERSHIP_POLICY` | 兩者 | 新註冊的使用者加入什麼。`auto` 會把每個新使用者繫結到部署的預設組織 —— 適合單組織的部署，但在成員資格*就是*租戶邊界的地方就是錯的。`invite-only` 只通過顯式的行為授予成員資格：建立工作區、接受邀請、管理員或 SSO 開通。也可以在 **Setup → Login & Security → Sign-in Methods → Membership** 中設定；在這裡設定會固定它，並使 Setup 中的欄位變為只讀。 |
-| `OS_AI_STUDIO_AGENTS` | Enterprise | 掛載哪些產品內 AI Agent。`ask`（助手）是唯一的 Agent：單獨的後設資料編寫 `build` Agent 已被移除，`build` 條目會在啟動時給出警告並被忽略。未設定時掛載 `ask`。在設牆的姿態下仍必須宣告它，值為 `ask`。在助手中構建是另一個開關，`OS_AI_ADMIN_SKILL`（[執行時服務](#runtime-services)）。 |
+| `OS_AI_STUDIO_AGENTS` | Enterprise | 掛載哪些產品內 AI Agent。**在 Enterprise 18.6.0 上**：`ask`（助手）和 `build`（更改應用的 Agent）。未設定時，單組織部署兩者都掛載；設為 `ask` 會去掉構建，通過 MCP 的構建也一樣。**從 19.0 起** `ask` 是唯一的 Agent：`build` 條目會在啟動時給出警告並被忽略，構建是另一個開關，`OS_AI_ADMIN_SKILL`（[執行時服務](#runtime-services)）。在設牆的姿態下，兩個版本都必須宣告它，應使用的值是 `ask`。 |
 | `OS_PLATFORM_OWNER_EMAIL` | 兩者 | 部署的平臺管理員是誰：一個郵箱地址，或一個逗號分隔的列表。在隔離牆式姿態下，它是平臺管理員身份的**唯一**來源 —— 從 ObjectStack 17.5 起，`admin_full_access` 授權在那裡不再賦予這一身份 —— 未設定或為空時，執行時會拒絕啟動。列出的賬戶只有在其地址**已驗證**後才擁有該身份，所以部署需要一種驗證方式：郵件通道，或受信任的聯合登入。只要有一個條目無法解析，整個列表就會失效。修改在重啟後生效。 |
 | `OS_PLATFORM_OWNER_ORGANIZATION` | 兩者 | 在設牆的姿態下，運維人員自己的組織的 id 或 slug。設定後，關於整個部署的發現也會在那裡顯示為通知，而不只是寫入日誌。請使用只包含運維人員的組織：它的管理員可以在其中讀到其他組織的名稱。 |
 
@@ -84,14 +84,14 @@ Enterprise 上，這兩個變數是一對，並帶來兩個後果 —— 兩者�
 
 ## 多節點 [#multi-node]
 
-多節點是一項企業版能力。Community 部署執行一個副本，宣告更多副本 ——
+多節點是一項企業版能力，並且是**預覽**：使用之前請先讀[多個副本](/docs/deploy/docker#several-replicas-preview)。Community 部署執行一個副本，宣告更多副本 ——
 `OS_CLUSTER_REPLICAS` 大於 1 —— 會拒絕啟動，而不是用按程序的鎖執行多個副本。擴充套件到
 一個副本以上會改變哪些是必需的：一個叢集驅動，以及每個副本上相同的 `OS_SECRET_KEY`
 和 `OS_AUTH_SECRET`。
 
 | 變數 | 版本 | 決定 |
 |---|---|---|
-| `OS_CLUSTER_DRIVER` | 企業版 | 開啟共享協調器。未設定表示一個副本，使用內建的記憶體協調器。 |
+| `OS_CLUSTER_DRIVER` | 企業版 | 開啟共享協調器。多個副本時的值是 `redis`。未設定表示一個副本，使用內建的記憶體協調器。 |
 | `OS_REDIS_URL` | 企業版 | 協調器位於哪裡。 |
 | `OS_CLUSTER_REPLICAS` | 企業版 | 捆綁的技術棧啟動多少個應用副本。執行時也會讀取它，作為你所宣告的拓撲：在沒有多節點許可證的情況下大於 1，啟動會被拒絕。 |
 | `OS_EXPECT_MULTI_NODE` | Enterprise | 設為 `true`，在 `OS_CLUSTER_REPLICAS` 沒有說明時宣告有多個副本。此後，跨副本會出問題的設定會使啟動被拒絕。 |
@@ -138,7 +138,7 @@ URL —— 真正可行。
 | `OS_MCP_SERVER_ENABLED` | 兩者 | 管控 `/api/v1/mcp` 上基於 HTTP 的 Model Context Protocol 伺服器，且僅管控這一介面。**預設開啟**：設定一個顯式的假值（`false`、`0`、`off`、`no`）即可停用。始終需要一個已認證的主體。 |
 | `OS_MCP_STDIO_ENABLED` | 兩者 | 設為真值可自動啟動長期執行的 **stdio** MCP 傳輸。預設關閉，並且獨立於上面的 HTTP 介面。 |
 | `OS_MCP_STDIO_API_KEY` | 兩者 | stdio 傳輸所繫結的主體的 API 金鑰，通過與 HTTP MCP 相同的授權鏈解析，所以記錄級和欄位級安全仍然適用。失敗即關閉：啟用 stdio 卻沒有可解析的金鑰時，傳輸不會啟動。 |
-| `OS_AI_ADMIN_SKILL` | Enterprise | 管理員能否在應用內助手中構建（[AI Builder](/docs/build/ai-builder)），預覽功能。只有 `on`、`true`、`1` 或 `yes` 會開啟它；**未設定即為關閉**。開啟時，持有 `manage_metadata` 的人可以讓助手構建或更改應用；助手只儲存草稿，由人在 Studio 中釋出。後設資料的作用範圍是部署，而不是某個組織，因此在多個組織共享的資料庫上請保持關閉。更改在重啟後生效。 |
+| `OS_AI_ADMIN_SKILL` | Enterprise | 從 19.0 起可用；Enterprise 18.6.0 不讀取它（[在 18.6.0 上用 AI 構建](/docs/deploy/enterprise-releases#building-with-ai-on-1860)）。管理員能否在應用內助手中構建（[AI Builder](/docs/build/ai-builder)），預覽功能。只有 `on`、`true`、`1` 或 `yes` 會開啟它；**未設定即為關閉**。開啟時，持有 `manage_metadata` 的人可以讓助手構建或更改應用；助手只儲存草稿，由人在 Studio 中釋出。後設資料的作用範圍是部署，而不是某個組織，因此在多個組織共享的資料庫上請保持關閉。更改在重啟後生效。 |
 
 ## 限制與出站請求 [#limits-and-outbound-requests]
 

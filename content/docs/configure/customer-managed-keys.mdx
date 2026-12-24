@@ -1,0 +1,153 @@
+---
+title: Customer-Managed Keys
+seoTitle: "Customer-Managed Keys: AWS KMS, Azure Key Vault, Vault"
+description: Encrypt the secrets ObjectOS stores under a key in your own AWS KMS, Azure Key Vault or HashiCorp Vault — what it covers, how to set it up, what refuses to start, and how to rotate or revoke the key.
+editions: [enterprise]
+---
+
+ObjectOS stores secrets for you: secret fields, database credentials and
+encrypted settings such as mail, storage and AI provider keys. By default they
+are encrypted under `OS_SECRET_KEY`. With customer-managed keys they are
+encrypted under a key in **your** key management service (KMS) instead. Your
+key never leaves the KMS, and revoking it makes the secrets unreadable at once.
+
+It needs an Enterprise license and is available since Enterprise 4.4.0.
+
+## What is covered
+
+| Encrypted under your key | Not covered by this feature |
+|---|---|
+| Fields of type `secret` | Records and their ordinary fields |
+| Credentials of connected databases | Attachments |
+| Encrypted settings: mail, SMS, storage, AI providers and similar | Users, teams and the app's metadata |
+| | The audit log and record history |
+
+For everything in the right-hand column, use disk or database encryption.
+
+| KMS | Tested against a live service |
+|---|---|
+| AWS KMS, the China regions included | Yes |
+| HashiCorp Vault, transit engine | Yes |
+| Azure Key Vault | Not yet. Test it with your vault before you rely on it. |
+
+## Choose it when you install
+
+**There is no migration, in either direction.** A secret written under
+`OS_SECRET_KEY` cannot be read after you switch to a KMS, and a secret written
+under your KMS cannot be read if you switch back. On a deployment already in
+use, you would have to enter every secret again.
+
+It works when the deployment runs the image's own app, and in the composed
+shape. With `OS_ARTIFACT_URL` the runtime refuses to start rather than use the
+local key ([Run shapes](/docs/deploy#three-run-shapes)).
+
+## Set it up
+
+Set `OS_CRYPTO_PROVIDER` and the variables of your KMS in `.env`, then run
+`docker compose up -d`. On Kubernetes, put plain values in the chart's `env` and
+credentials in `secretEnv`.
+
+### AWS KMS
+
+Create **two** keys in the same region:
+
+| Key | Type | Set it as | What the application may do with it |
+|---|---|---|---|
+| Data key | Symmetric, encrypt and decrypt (`SYMMETRIC_DEFAULT`) | `OS_KMS_AWS_KEY_ID` | `kms:GenerateDataKey`, `kms:Decrypt`, `kms:DescribeKey` |
+| Digest key | HMAC (`HMAC_256`) | `OS_KMS_AWS_MAC_KEY_ID` | `kms:GenerateMac` |
+
+```bash
+OS_CRYPTO_PROVIDER=aws-kms
+OS_KMS_AWS_REGION=eu-west-1
+OS_KMS_AWS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<data key id>
+OS_KMS_AWS_MAC_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<digest key id>
+AWS_ACCESS_KEY_ID=<access key of the application's IAM user>
+AWS_SECRET_ACCESS_KEY=<its secret>
+```
+
+- The application needs no right to administer the keys. Rotation, disabling
+  and deletion stay with your key administrators.
+- **Use static credentials.** Instance profiles and IAM roles for service
+  accounts are not supported yet.
+- In `cn-north-1` and `cn-northwest-1`, set the region and nothing more: the
+  China endpoint is chosen for you. Key ARNs there start with `arn:aws-cn:`.
+- Set `OS_KMS_AWS_ENDPOINT` only for a VPC endpoint or a proxy.
+
+### HashiCorp Vault
+
+```bash
+OS_CRYPTO_PROVIDER=vault-transit
+OS_KMS_VAULT_ADDR=https://vault.example.com:8200
+OS_KMS_VAULT_KEY_NAME=objectos
+VAULT_TOKEN=<token limited to this key>
+```
+
+Optional: `OS_KMS_VAULT_MOUNT` if the transit engine is not mounted at
+`transit`, and `VAULT_NAMESPACE`.
+
+### Azure Key Vault
+
+```bash
+OS_CRYPTO_PROVIDER=azure-key-vault
+OS_KMS_AZURE_KEY_ID=https://<vault>.vault.azure.net/keys/<name>
+OS_KMS_AZURE_DIGEST_KEY_ID=https://<vault>.vault.azure.net/keys/<name>/<version>
+AZURE_TENANT_ID=<tenant>
+AZURE_CLIENT_ID=<application>
+AZURE_CLIENT_SECRET=<secret>
+```
+
+The first key has no version in its URL. The second is an RSA key that permits
+signing, with its version. Leave out `AZURE_CLIENT_SECRET` to use a managed
+identity.
+
+Every KMS address must use `https` and must not contain credentials.
+
+## Check that it works
+
+At every start, before it serves anything, the runtime encrypts and decrypts a
+test value through your KMS. The log then has this line:
+
+```text
+✓ customer-managed keys: every sys_secret is sealed under aws-kms key … boot health check passed.
+```
+
+**If the KMS cannot be used, the runtime refuses to start.** It never falls
+back to the local key. Read `docker compose logs migrate app`:
+
+| The log says | Do this |
+|---|---|
+| `KMS_LICENSE_REQUIRED` | Your license does not include customer-managed keys. Install one that does. |
+| `KMS_CONFIG_INVALID` and a variable name | That variable is missing or has the wrong form. |
+| `refused for key …` with an HTTP status | The KMS answered and refused: the key is disabled or scheduled for deletion, or a permission is missing. |
+| `got no response from https://…` | The KMS could not be reached. Check the region, the endpoint and the network route. |
+
+Monitor the KMS as you monitor the database: the deployment cannot start
+without it.
+
+## Rotate the key
+
+- **AWS KMS.** Rotate the data key as you normally do. Its ARN stays the same,
+  existing secrets keep working, and there is nothing to change in ObjectOS.
+- **Vault.** Rotate the transit key; existing secrets keep working. Before you
+  retire an old version by raising `min_decryption_version`, set
+  `OS_KMS_VAULT_DIGEST_KEY_VERSION` to a version you keep. Otherwise the next
+  start is refused.
+- **Azure Key Vault.** Before you disable the version named in
+  `OS_KMS_AZURE_DIGEST_KEY_ID`, point it at an enabled one.
+
+**Pointing ObjectOS at a different key is not a rotation.** Existing secrets
+still open only through the old key, so keep it enabled and keep `kms:Decrypt`
+on it. There is no command yet to move them to the new key.
+
+## Revoke the key
+
+Disable the key, or take the application's right to decrypt away. The stored
+secrets can no longer be read, and the next start is refused. Give the access
+back, and they can be read again. If the key is **deleted**, the secrets are
+lost for good, and so are the ones in your backups.
+
+## Next
+
+- [Environment Variables](/docs/reference/environment-variables) — `OS_SECRET_KEY` and the rest of the contract.
+- [Backup](/docs/operate/backup) — a restored database needs the same key.
+- [Licensing](/docs/deploy/licensing) — what an Enterprise license unlocks.

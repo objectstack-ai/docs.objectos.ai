@@ -10,10 +10,10 @@ make on its own: an amount above a limit, any delete, a delete of many records
 at once. Such a write is **held**. Nothing changes in your data until a person
 approves it, and if nobody does, nothing is ever written.
 
-Write holds are part of [AI governance](/docs/deploy/licensing#what-an-enterprise-license-unlocks),
-so they need a license that grants it. ObjectOS Cloud does not have them. This
-page describes Enterprise releases newer than 4.5.0. Releases 4.4.0 and 4.5.0
-hold writes too, but follow older rules on
+Write holds are part of [AI governance](/docs/configure/ai-governance), so they
+need a license that grants it. ObjectOS Cloud does not have them. This page
+describes [Enterprise releases](/docs/deploy/enterprise-releases) newer than
+18.6.0. Releases 4.4.0 to 18.6.0 hold writes too, but follow older rules on
 [who can approve](#who-can-approve-or-reject): some approvals there close the
 request and write nothing.
 
@@ -156,8 +156,8 @@ recorded:
 |---|---|
 | Was chosen when the write was held, and has not handed the request on | Yes |
 | Stands in for an out-of-office approver, while the delegation is active | Yes, if that approver is still a member of the organization |
-| Was given the request by someone else | Yes, if they are a member of the organization |
-| Stands in, but the delegation has ended | No |
+| Was given the request by someone who may [pass it on](#passing-the-request-on) | Yes, if they are a member of the organization |
+| Stands in, but the delegation has ended or that approver has left the organization | No |
 | Handed the request on, or reassigned it to themselves | No |
 | An administrator who is none of the above | No |
 
@@ -166,16 +166,33 @@ request stays open. Rejecting is not limited in this way: a rejection writes
 nothing, so it counts from an administrator and from anyone the request waits
 for.
 
-The difference from a position: a person who leaves the queue, or is no longer
-the manager, after the write was held can still approve it. Name a position when
-only the people who hold the role now may decide.
+#### Passing the request on
+
+A person who was given the request can approve it only when it came from:
+
+- an approver chosen when the write was held;
+- their stand-in, while the delegation is active and that approver is still a
+  member of the organization;
+- someone it was passed to in this way;
+- an administrator, unless they asked for the write themselves.
+
+A stand-in whose delegation has ended, or whose approver has left, can still
+hand the request to an approver who was chosen when the write was held and is
+still a member. That approver can then approve it.
+
+#### How this differs from a position
+
+A person who leaves the queue, or is no longer the manager, after the write was
+held can still approve it. Name a position when only the people who hold the
+role now may decide.
 
 ## After the decision
 
 - **Approved:** the write is made once, as the person who asked and not as the
   approver. Their permissions, the validation rules and the automations all
-  apply at that moment. If they have lost access since, or an administrator has
-  turned that AI off, the write is refused.
+  apply at that moment. The write is refused if they have lost access since, if
+  an administrator has [turned that AI off](/docs/configure/ai-governance#turn-an-ai-off),
+  or if the approver may no longer approve it.
   A bulk delete removes only the records it matched when it was held.
 - **Rejected or withdrawn:** nothing is written.
 - **Nobody decides:** at the time limit the request is closed as rejected and

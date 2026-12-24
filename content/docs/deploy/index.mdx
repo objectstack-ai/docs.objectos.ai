@@ -25,7 +25,8 @@ more.
 | How the app arrives | Your compiled `objectstack.json` from `os build`: mounted, copied into your own image, or named by `OS_ARTIFACT_URL`. An empty runtime installs apps from the Console marketplace instead. | One of three run shapes: the app bundled in the image, a published artifact, or a published artifact composed with the image's enterprise plugins ([below](#how-the-app-gets-in)) |
 | Variables you must set | `OS_DATABASE_URL`, `OS_AUTH_SECRET`, `OS_SECRET_KEY` (the image already sets `OS_PORT=8080`) | The same, plus `OS_LICENSE_KEY` and a deliberate `OS_CLOUD_URL` |
 | Copyable configuration | The examples on these pages | The **deploy bundle** that ships with each release |
-| What the license unlocks | — | In-product AI (AI Builder, "ask your data"), AI governance, hierarchy security, several organizations on one deployment, SCIM on by default, customer-managed keys, air-gapped operation. The kit runs one node today; high availability across several replicas is in development and not offered yet. |
+| ObjectStack version | The image version is the ObjectStack version | The ObjectStack version named by the release: 18.6.0 embeds ObjectStack 18.6.0 ([Enterprise Releases](/docs/deploy/enterprise-releases)) |
+| What the license unlocks | — | In-product AI (AI Builder and "ask your data", both previews), AI governance, audit compliance, the access policy console, hierarchy security, several organizations on one deployment, SCIM on by default, customer-managed keys, air-gapped operation. The kit runs one node by default; several replicas are a preview, without a high-availability promise. |
 
 [Compare Editions](/docs/editions/compare) has the full matrix. An app built
 on Community is ordinary ObjectStack metadata and runs on Enterprise
@@ -59,6 +60,7 @@ Console marketplace.
 - [Docker](/docs/deploy/docker) — run the image, configure it, put it behind a proxy, upgrade it.
 - [Kubernetes](/docs/deploy/kubernetes) — the same image on an orchestrator, and the properties to preserve.
 - [Air-gapped](/docs/deploy/air-gapped) — Enterprise only: air-gap as a **license mode**, and the combinations refused at startup.
+- [Enterprise Releases](/docs/deploy/enterprise-releases) — Enterprise only: the current release, the ObjectStack version it embeds, and what to check before each upgrade.
 
 Without a container runtime, the same artifact runs under `os start` on a
 host with Node.js 22 — see
@@ -80,10 +82,11 @@ because it is the page that explains *why* the pairs are what they are.
 
 ### The deploy bundle
 
-Your release ships a **deploy bundle**: a Compose stack, environment
-templates for each supported shape, and a README with the exact commands for
-your version — including the registry reference, the digest, and the
-supply-chain verification steps.
+Your release ships a **deploy bundle**: a Compose stack, a Helm chart for
+Kubernetes, environment templates for each supported shape, scripts that
+install, back up, restore and upgrade a deployment, and guides with the exact
+commands for your version — including the registry reference, the digest, and
+the supply-chain verification steps.
 
 These pages carry the **decisions** — why a digest, which license mode for
 which shape, what multi-node makes mandatory, what the runtime refuses. The

@@ -4,7 +4,7 @@ seoTitle: "CLI リファレンス：すべての os コマンドとそのフラ�
 description: すべての `os` コマンド、その動作、最も役立つフラグ。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: a1eb30a6c65a132e4d45de02f82dc103663e74e9f8a625d0f260f078a2a84e27
+  source_sha: 472ee1f2c2c17526072aabc714f3d7e7f8790d2355177016b60236e20deed4ac
   guide_rev: 1
   mode: auto
 ---
@@ -292,7 +292,7 @@ os knowledge rebuild <source> # (19.0) rebuild one on the server
 | コマンド | 動作 |
 |---|---|
 | `os user set-password EMAIL` | （19.0）データベースで直接パスワードを設定する。パスワードを尋ねるか、`--password-stdin` で読み取る。そのアカウントのセッションを終了し、API キーも取り消す |
-| `os audit verify` | （18.4）封印された監査ログを確認し、変更または削除された行を報告する。検証できないものがあれば `1` で終了する。`--out FILE` は証明ファイルも書き出すが、これには個人データが含まれる |
+| `os audit verify` | （18.4）封印された監査ログを確認し、変更または削除された行を報告する。監査ログが封印されるのは 19.0 から。18.4 から 18.6 まで（ObjectOS Enterprise 18.6.0 を含む）では、何も封印されていないと表示し、`0` で終了する。検証できないものがあれば `1` で終了する。`--out FILE` は証明ファイルも書き出すが、これには個人データが含まれる |
 
 ## 環境のコマンド [#environment-commands]
 

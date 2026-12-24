@@ -5,7 +5,7 @@ seoTitle: "Docker：執行 ObjectOS Community 和 Enterprise"
 description: 用 Docker 執行 ObjectOS —— 固定映象、設定三個必需的變數、用 Compose 加上 PostgreSQL、接好探針和代理、升級與回滾。企業版映象還增加了私有映象倉庫、校驗和許可證。
 editions: [community, enterprise]
 translation:
-  source_sha: 9e4287788c1577211bf981731512d29ed57b29a0c13e537d72d643cf41ce043b
+  source_sha: c91d863c2302a3070705c98120a9c1fe1b3b28d8856f51a064002be33815f348
   guide_rev: 1
   mode: auto
 ---
@@ -234,9 +234,8 @@ API 呼叫。只要 Console 和 API 共享同一個公網源，CORS 就不需要
 
 ObjectOS Community 執行**一個副本**。協調 —— 鎖、佇列、排程 —— 是程序內的，所以
 第二個副本無法共享它。在沒有許可證的情況下宣告多個副本（`OS_CLUSTER_REPLICAS`
-大於 1）會**拒絕啟動**，而不是用按程序的鎖執行它們。多節點執行是一項企業版許可證
-能力，而目前 Enterprise 套件也執行在單個節點上 —— 參見下文的
-[多節點](#multi-node-on-enterprise)。
+大於 1）會**拒絕啟動**，而不是用按程序的鎖執行它們。多個副本需要 Enterprise
+許可證，在那裡是預覽 —— 參見下文的[多個副本](#several-replicas-preview)。
 
 ## 升級與回滾 [#upgrade-and-rollback]
 
@@ -254,8 +253,8 @@ ObjectOS Community 執行**一個副本**。協調 —— 鎖、佇列、排程 
 
 ## 企業版額外提供 [#enterprise-adds]
 
-需許可證的企業版映象以同樣的方式執行，並增加了私有映象倉庫、供應鏈校驗、許可證和
-多節點；它的釋出說明會點名要固定的摘要。你的版本會附帶一個**部署包**，其中包含一個 Compose 技術棧、
+需許可證的企業版映象以同樣的方式執行，並增加了私有映象倉庫、供應鏈校驗和許可證；
+它的釋出說明會點名要固定的摘要。你的版本會附帶一個**部署包**，其中包含一個 Compose 技術棧、
 每種部署形態一個環境模板，以及一份帶有適用於你的確切版本的命令的 README。本節是
 該部署包所配置內容的決策地圖。
 
@@ -283,10 +282,12 @@ OS_EE_IMAGE=<the registry reference from your release>@sha256:<64 hex characters
 
 ### 映象可以告訴你它是什麼 [#the-image-can-tell-you-what-it-is]
 
-映象帶有兩個不同的版本號，不應混為一談：ObjectOS 的**產品版本**，以及其中內嵌的
-**ObjectStack 執行時的兼容範圍**，後者按自己的節奏變化。兩者 —— 連同構建映象所用
-的原始碼修訂版本 —— 都記錄在映象本身中，作為 OCI 標籤和一份機器可讀的釋出清單。你
-永遠不必來問我們你拿到的是哪個構建。
+從 18.6.0 起，Enterprise 的版本**跟隨它內嵌的 ObjectStack 版本**：Enterprise 18.6.x
+執行 ObjectStack 18.6。4.5.1 及更早的版本用的是自己的產品編號
+（[Enterprise 版本](/docs/deploy/enterprise-releases)）。版本號、確切的 ObjectStack 版本、
+它相容的 ObjectStack 版本範圍，以及構建它所用的原始碼修訂版本，都記錄在映象本身中，
+作為 OCI 標籤和一份機器可讀的釋出清單 `/etc/objectstack/ee-release.json`。你永遠
+不必來問我們你拿到的是哪個構建。
 
 這份清單也是附在支援請求中最有用的東西：它足以重現你的確切映象。
 
@@ -311,7 +312,7 @@ OS_EE_IMAGE=<the registry reference from your release>@sha256:<64 hex characters
 - **單組織，無許可證** —— 部署以 ObjectOS Community 執行：開放的 MCP 伺服器，
   自帶你自己的 AI。什麼都不會變磚。
 - **單組織，有許可證** —— 產品內 AI 會在你自己的基礎設施上解鎖：AI Builder 和
-  "問你的資料"。
+  "問你的資料"，兩者都是預覽。
 - **多組織（隔離牆式租戶姿態），無許可證** —— 執行時會**在啟動時退出**，並點名
   許可證。組織之間的隔離是一項需許可證的能力，一個要求隔離的部署絕不能假裝擁有
   隔離來提供服務。
@@ -330,7 +331,7 @@ OS_EE_IMAGE=<the registry reference from your release>@sha256:<64 hex characters
 | 決策 | 為什麼不能有預設值 |
 |---|---|
 | **新註冊的使用者加入什麼** | 在成員資格*就是*租戶邊界的地方，它只能通過顯式的行為授予 —— 邀請、管理員、SSO 開通。自動加入會把一個陌生人放進一個現有的組織。 |
-| **掛載哪些 AI Agent** | "ask" Agent 只讀；"build" Agent **編寫後設資料** —— 而後設資料的作用域是部署，而不是組織。在共享資料庫上，一個客戶的一次 build 對話就會改寫其他所有客戶執行所依賴的模式。 |
+| **掛載哪些 AI Agent** | 在 Enterprise 18.6.0 上，"ask" Agent 回答問題，"build" Agent **編寫後設資料** —— 而後設資料的作用域是部署，而不是組織。在共享資料庫上，一個客戶的一次 build 對話就會改寫其他所有客戶執行所依賴的模式，所以請宣告 `OS_AI_STUDIO_AGENTS=ask`。 |
 
 單組織部署不會看到這兩項檢查。
 
@@ -345,25 +346,43 @@ OS_EE_IMAGE=<the registry reference from your release>@sha256:<64 hex characters
 3. 應用副本啟動。映象自帶健康檢查。
 4. 反向代理只有在某個副本真正有響應時才開始轉發 —— 而不僅僅是被創建出來。
 
-在生產環境中，把部署指向你**託管的** PostgreSQL（如果做叢集，還有 Redis），並移除
-捆綁的資料庫服務。把你的域名交給代理，即可獲得自動 HTTPS。執行時容器以非 root
+在生產環境中，把部署指向你**託管的** PostgreSQL，並去掉捆綁的資料庫；部署包中
+有一個用於此的 Compose 檔案。單個節點不需要 Redis。把你的域名交給代理，即可獲得自動 HTTPS。執行時容器以非 root
 使用者執行，並把執行時狀態儲存在一個宣告的捲上。
 
-### 企業版上的多節點 [#multi-node-on-enterprise]
+### 多個副本（預覽） [#several-replicas-preview]
 
-**目前請在單個節點上執行 Enterprise 套件。** 部署包沒有接入叢集驅動，所以請把
-`OS_CLUSTER_REPLICAS` 保持為 `1`，也不要用 `docker compose up --scale` 擴充套件應用
-服務。
+**一個節點是預設形態，也是我們支援的拓撲。** 它不需要 Redis。從 Enterprise 4.4.0 起，
+執行多個副本是**預覽**：你可以使用它，它不在合同範圍內，也不承諾高可用。它覆蓋的是
+失去一個副本的情況：其他副本繼續提供服務。它不覆蓋不停機升級、第二個資料中心或
+災難恢復。
 
-把 `OS_CLUSTER_REPLICAS` 設為大於 1 會按設計**拒絕啟動**。內建的程序內協調器把鎖、
-計數器和釋出 / 訂閱保留在每個程序內部，所以第二個副本會悄悄地與第一個分叉。不要用
-`OS_ALLOW_MEMORY_CLUSTER_MULTINODE` 讓這次拒絕靜默，也不要用 `--scale` 繞過它：
-compose 模板把副本數和執行時讀取的 `OS_CLUSTER_REPLICAS` 繫結到同一個變數，使它們
-不會不一致。
+從部署包中的 `.env.multi-replica.example` 開始，它在你的 `.env` 之上設定好這一切。
+表中的每一行都是必需的，缺少其中任何一項，啟動都會被拒絕：
 
-多節點拓撲由 Enterprise 許可證解鎖（節點上限是許可證的 `maxNodes`）。它按合同啟用，
-當合同需要時會為部署包接入叢集驅動；這裡不承諾任何日期。高可用不在套件目前包含的
-內容之中。如果你需要多於一個節點，請[聯絡銷售](mailto:sales@objectos.ai)。
+| 需要 | 設定 |
+|---|---|
+| Redis，由所有副本共享 | `OS_CLUSTER_DRIVER=redis` 和 `OS_REDIS_URL` |
+| 副本的數量 | `OS_CLUSTER_REPLICAS`。絕不要用 `docker compose up --scale`：執行時不會知道多出來的副本。 |
+| 每個副本中相同的兩個金鑰 | `OS_AUTH_SECRET` 和 `OS_SECRET_KEY` |
+| 一個 PostgreSQL | `OS_DATABASE_URL`。SQLite 是每個副本一個檔案，會被拒絕。 |
+| 每個副本都能讀取的上傳檔案 | 一臺主機上的一個共享卷，用 `OS_STORAGE_LOCAL_ROOT_SHARED=true` 宣告，或者 S3 |
+| 許可證 | 多個副本是需許可證的能力。如果你的許可證設定了 `maxNodes`，宣告更多會使啟動被拒絕。 |
+
+開啟之前請先了解這些：
+
+- **升級會停止每個副本。** 不支援兩個版本並行執行。
+- **多個副本執行時，安裝、啟用或移除應用包會被拒絕**
+  （`409 MULTI_REPLICA_PACKAGE_CHANGE_REFUSED`）。先降到一個副本，做完更改，再升回去。
+- **Redis 停機時，副本繼續提供服務。** `/api/v1/ready` 返回 `200`，正文中帶有
+  `degraded`。請針對這個詞告警，而不是針對狀態碼。
+- 副本位於多臺主機上時，用 NTP **保持時鐘一致**。
+- 我們自己的測試執行使用的是從原始碼構建的同一個執行時，而不是已釋出的映象。請先在
+  你的部署的副本上試用，或[聯絡銷售](mailto:sales@objectos.ai)。
+
+沒有叢集驅動時，`OS_CLUSTER_REPLICAS` 大於 1 會按設計**拒絕啟動**：鎖、計數器和訊息
+會留在每個程序內部，各副本會逐漸不一致。不要用 `OS_ALLOW_MEMORY_CLUSTER_MULTINODE`
+讓這次拒絕靜默。
 
 無論節點數是多少，有兩條規則始終成立：
 
@@ -376,9 +395,9 @@ compose 模板把副本數和執行時讀取的 `OS_CLUSTER_REPLICAS` 繫結到�
 
 上面的升級步驟同樣適用，只是用摘要代替標籤：
 
-1. 從釋出說明中取得**新的摘要**，並在上線之前閱讀映象的釋出清單：確認產品主版本
-   線是你所在的那一條，並檢查內嵌執行時的兼容範圍是否移動了。執行時主版本的移動
-   意味著底層有破壞性變更 —— 先閱讀那個版本的釋出說明。
+1. 從釋出說明中取得**新的摘要**，並在 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)
+   上閱讀升級到該版本之前要檢查什麼。升到新的 ObjectStack 主版本需要資料庫遷移，而
+   從那裡退回的辦法就是備份。
 2. 備份資料庫。
 3. 修改映象摘要並重啟技術棧。遷移會在新副本接收流量之前執行到完成。
 4. 確認就緒端點返回 200，且副本報告為健康。

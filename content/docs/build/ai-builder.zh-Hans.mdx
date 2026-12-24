@@ -4,7 +4,7 @@ seoTitle: "AI Builder：与助手对话来构建应用"
 description: 管理员如何通过与应用内助手对话来构建和修改应用，结果以草稿形式由人审核并发布 —— 谁可以构建、构建如何运行、它能起草什么，以及助手的数据工具和动作。
 editions: [cloud, enterprise]
 translation:
-  source_sha: fbb19d267448f7aba0900697ee86a61148ae641346c9b8f87ca1e0b7838b482a
+  source_sha: 62b20c13d9587d02d485dd6424d181cb83ad1845a4df4007f6dbdddeb38d123c
   guide_rev: 1
   mode: auto
 ---
@@ -13,13 +13,18 @@ ObjectOS 有一个应用内 AI 助手。每个拥有 AI 席位的人都用它就
 
 在助手中构建目前是**预览**功能。
 
+> **在当前的 Enterprise 版本 ObjectOS Enterprise 18.6.0 上**，构建由一个单独的 Agent
+> **Builder** 完成，它使用另一套工具和另一个开关。关于构建的部分，请改读
+> [在 18.6.0 上用 AI 构建](/docs/deploy/enterprise-releases#building-with-ai-on-1860)，
+> 而不是本页。本页关于数据工具、动作和聊天 API 的内容在那里同样成立。
+
 ## 谁可以构建 [#who-can-build]
 
 构建是同一个助手的一项技能，而不是单独的工具。只有同时满足以下三个条件时才会提供：
 
 | 条件 | 含义 |
 |---|---|
-| **环境允许** | 在 ObjectOS Cloud 上，**Team 及以上**的环境（包括 Cloud 上的 Enterprise）。在自管理的 Enterprise 部署上，由运维人员开启（见下文）。 |
+| **环境允许** | 在 ObjectOS Cloud 上，**Team 及以上**的环境（包括 Cloud 上的 Enterprise）。在自管理的 Enterprise 部署上，从 19.0 起由运维人员开启（见下文）。 |
 | **你是管理员** | 你持有 `manage_metadata` 权限。 |
 | **助手位于 Setup 中** | 当助手使用某个应用自己的技能工作时，它不会在那里构建，而是告诉你改用 Setup 中的助手来构建。 |
 
@@ -31,7 +36,7 @@ ObjectOS 有一个应用内 AI 助手。每个拥有 AI 席位的人都用它就
 | 管理员，Free 套餐 | 助手说明构建包含在 Team 及以上套餐中，并转而在数据方面提供帮助 |
 | 没有 `manage_metadata` 的成员 | 助手回答关于数据的问题；它不会修改应用 |
 
-**在自管理的 Enterprise 部署上**，构建默认关闭。运维人员用 `OS_AI_ADMIN_SKILL=on` 并重启来开启它（[环境变量](/docs/reference/environment-variables#runtime-services)）；此后，它会按上述相同的条件提供给持有 `manage_metadata` 的管理员。再次关闭该变量会让助手回到只回答问题的状态；已经保存的草稿保留在 Studio 中。
+**在自管理的 Enterprise 部署上**，从 19.0 起构建默认关闭。运维人员用 `OS_AI_ADMIN_SKILL=on` 并重启来开启它（[环境变量](/docs/reference/environment-variables#runtime-services)）；此后，它会按上述相同的条件提供给持有 `manage_metadata` 的管理员。再次关闭该变量会让助手回到只回答问题的状态；已经保存的草稿保留在 Studio 中。
 
 助手始终**以已登录的人的身份**运行：每次调用都会对照此人的权限、记录访问和字段级安全进行检查，因此它能看到或修改的永远不会超过此人自己能做的。
 

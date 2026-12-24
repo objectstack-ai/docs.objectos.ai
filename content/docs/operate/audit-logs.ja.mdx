@@ -4,7 +4,7 @@ seoTitle: "監査ログ：すべての変更、サインイン、イベント"
 description: デプロイメント上のすべての変更、サインイン、発行されたイベントを記録する監査証跡と診断ログを読みます。
 editions: [community, enterprise]
 translation:
-  source_sha: 31f53f8b2fc36162dd62afbed1f6f9bc0956998ddc42c42b2cf6222727c5092f
+  source_sha: 96a2ea7adc2b7ca41574a85155ac0739416a44bbee4cca5939dd4b1ec9fb9d55
   guide_rev: 1
   mode: auto
 ---
@@ -77,7 +77,9 @@ translation:
 
 書き込みアクションで重要な詳細は、変更前と変更後です。行の `⋮` メニューを開いて `old_value` と `new_value` を展開すると、そのレコードで何が変わったかが表示されます。読めるフィールドはすべて完全に表示され、それ以外は何も表示されません。`Object` と `Record ID` の列は*何が*影響を受けたかを、`old_value`/`new_value` は*どのように*を、`actor`、`ip_address`、`user_agent` は*誰が*、*どこから*を示します。
 
-> 行は 1 時間ごとに署名付きのチェックポイントに封印され、`os audit verify` が、プラットフォームの外で変更または削除された行を報告します。封印は変更を検知しますが、防ぐものではありません。規制で求められる場合は、データベースでテーブルを追記専用にし、保持ポリシーも定めてください。
+> **封印は ObjectStack 19.0 から始まります。** このリリースから、行は 1 時間ごとに署名付きのチェックポイントに封印され、`os audit verify` が、プラットフォームの外で変更または削除された行を報告します。ObjectStack 18.4 から 18.6 にはこのコマンドがありますが、監査ログは封印されません。ObjectOS Enterprise 18.6.0 も同じです（[Enterprise リリース](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)）。そこでは `os audit verify` は「Nothing is sealed」と答えて `0` で終了しますが、これはログが変更されていないことの証拠にはなりません。
+>
+> 封印は変更を検知しますが、防ぐものではありません。規制で求められる場合は、データベースでテーブルを追記専用にし、保持ポリシーも定めてください。
 
 ## 通知イベント [#notification-events]
 

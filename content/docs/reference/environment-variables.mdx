@@ -40,7 +40,7 @@ the template shipped with your image wins.
 | `OS_DATABASE_URL` | Both | The database the deployment runs on. Unset, the Community image refuses to start; outside it, the runtime writes a SQLite file under its home directory. In production, point this at your managed PostgreSQL — and on Enterprise, remove the bundled database service. |
 | `OS_SECRET_KEY` | Both | The key every stored secret is encrypted under: encrypted settings, `secret` fields, datasource credentials. Unset, the Community image refuses to start; outside it, the runtime mints one and keeps it on its own disk. Set it to a 32-byte value (`openssl rand -hex 32`), keep it in your secret manager, and back it up with the database. On several replicas it is **required** and must be the *same* value on every one — see [Multi-node](#multi-node). |
 | `OS_DB_USER`, `OS_DB_PASSWORD`, `OS_DB_NAME` | Enterprise | Provision the **bundled** database service in the shipped Compose stack. The credentials inside `OS_DATABASE_URL` must match them. Irrelevant once you use a managed database. |
-| `AI_GATEWAY_API_KEY` | Enterprise | The AI provider credential behind the "ask your data" agent. |
+| `AI_GATEWAY_MODEL`, `AI_GATEWAY_API_KEY` | Enterprise | The model behind the in-product AI, as `provider/model`, and its credential. Set **both**: without a model the AI stays off, and the boot log is the only place that says so. Other providers are on [AI Service](/docs/configure/ai#chat-model-provider). |
 
 ## License and cloud posture
 
@@ -81,7 +81,7 @@ value is accepted; not deciding is not.
 |---|---|---|
 | `OS_TENANCY_POSTURE` | Both; walled values Enterprise | Whether organizations are isolated from one another. Unset, or `single`, is one organization. The walled values are `isolated` and `group`. A walled posture **requires a license**: without one the runtime exits at startup rather than serve traffic while pretending to be isolated. |
 | `OS_AUTH_MEMBERSHIP_POLICY` | Both | What a fresh sign-up joins. `auto` binds every new user to the deployment's default organization — right for a single-organization box, wrong where a membership *is* the tenant boundary. `invite-only` grants membership only by an explicit act: creating a workspace, accepting an invitation, an admin, or SSO provisioning. Also settable in **Setup → Login & Security → Sign-in Methods → Membership**; setting it here pins it and makes the Setup field read-only. |
-| `OS_AI_STUDIO_AGENTS` | Enterprise | Which in-product AI agents are mounted. `ask`, the assistant, is the only agent: the separate metadata-authoring `build` agent was removed, and a `build` entry is warned about at boot and ignored. Unset mounts `ask`. On a walled posture it must still be declared, and `ask` is the value. Building in the assistant is a different switch, `OS_AI_ADMIN_SKILL` ([Runtime services](#runtime-services)). |
+| `OS_AI_STUDIO_AGENTS` | Enterprise | Which in-product AI agents are mounted. **On Enterprise 18.6.0**: `ask`, the assistant, and `build`, the agent that changes the app. Unset mounts both on a single-organization deployment, and `ask` removes building, over MCP too. **From 19.0** `ask` is the only agent: a `build` entry is warned about at boot and ignored, and building is a different switch, `OS_AI_ADMIN_SKILL` ([Runtime services](#runtime-services)). On a walled posture it must be declared on either version, and `ask` is the value to use. |
 | `OS_PLATFORM_OWNER_EMAIL` | Both | Who the deployment's platform administrators are: one email address, or a comma-separated list. Under a walled posture it is the **only** source of platform-administrator standing — since ObjectStack 17.5 an `admin_full_access` grant no longer confers it there — and unset or blank, the runtime refuses to start. A listed account holds the standing only once its address is **verified**, so the deployment needs a way to verify it: an email transport, or a trusted federated sign-in. One unparseable entry voids the whole list. A change takes effect on restart. |
 | `OS_PLATFORM_OWNER_ORGANIZATION` | Both | The id or slug of the operators' own organization, under a walled posture. Findings about the whole deployment are then also shown there as notifications, not only in the log. Use an organization that holds operators only: its administrators can read the names of other organizations in them. |
 
@@ -92,7 +92,9 @@ that verified account does.
 
 ## Multi-node
 
-Multi-node is an Enterprise capability. A Community deployment runs one
+Multi-node is an Enterprise capability, and a **preview**: see
+[Several replicas](/docs/deploy/docker#several-replicas-preview) before you use
+it. A Community deployment runs one
 replica, and declaring more — `OS_CLUSTER_REPLICAS` above 1 — refuses the
 boot rather than run replicas on per-process locks. Scaling past one replica
 changes what is mandatory: a cluster driver, and the same `OS_SECRET_KEY` and
@@ -100,7 +102,7 @@ changes what is mandatory: a cluster driver, and the same `OS_SECRET_KEY` and
 
 | Variable | Edition | Decides |
 |---|---|---|
-| `OS_CLUSTER_DRIVER` | Enterprise | Turns on the shared coordinator. Unset means one replica on the built-in in-memory coordinator. |
+| `OS_CLUSTER_DRIVER` | Enterprise | Turns on the shared coordinator. `redis` is the value for several replicas. Unset means one replica on the built-in in-memory coordinator. |
 | `OS_REDIS_URL` | Enterprise | Where that coordinator lives. |
 | `OS_CLUSTER_REPLICAS` | Enterprise | How many application replicas the bundled stack starts. The runtime reads it too, as the topology you declared: above 1 without a multi-node license, the boot is refused. |
 | `OS_EXPECT_MULTI_NODE` | Enterprise | Set to `true` to declare several replicas when `OS_CLUSTER_REPLICAS` does not say so. Settings that would break across replicas then refuse the boot. |
@@ -151,7 +153,7 @@ the older URL — actually work.
 | `OS_MCP_SERVER_ENABLED` | Both | Governs the Model Context Protocol server over HTTP at `/api/v1/mcp`, and only that surface. **On by default**: set an explicit falsy value (`false`, `0`, `off`, `no`) to disable it. An authenticated principal is always required. |
 | `OS_MCP_STDIO_ENABLED` | Both | Set to a truthy value to auto-start the long-lived **stdio** MCP transport. Off by default, and independent of the HTTP surface above. |
 | `OS_MCP_STDIO_API_KEY` | Both | The API key that stdio transport is principal-bound to, resolved through the same authorization chain as HTTP MCP, so record- and field-level security still apply. Fails closed: with stdio enabled and no resolvable key, the transport does not start. |
-| `OS_AI_ADMIN_SKILL` | Enterprise | Whether administrators can build in the in-app assistant ([AI Builder](/docs/build/ai-builder)), a preview. Only `on`, `true`, `1` or `yes` turn it on; **unset is off**. While on, a person who holds `manage_metadata` can ask the assistant to build or change the app; the assistant saves drafts only, and a person publishes them in Studio. Metadata is scoped to the deployment, not to an organization, so leave it off on a database several organizations share. A change takes effect on restart. |
+| `OS_AI_ADMIN_SKILL` | Enterprise | From 19.0; Enterprise 18.6.0 does not read it ([Building with AI on 18.6.0](/docs/deploy/enterprise-releases#building-with-ai-on-1860)). Whether administrators can build in the in-app assistant ([AI Builder](/docs/build/ai-builder)), a preview. Only `on`, `true`, `1` or `yes` turn it on; **unset is off**. While on, a person who holds `manage_metadata` can ask the assistant to build or change the app; the assistant saves drafts only, and a person publishes them in Studio. Metadata is scoped to the deployment, not to an organization, so leave it off on a database several organizations share. A change takes effect on restart. |
 
 ## Limits and outbound requests
 

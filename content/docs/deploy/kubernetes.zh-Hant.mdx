@@ -2,16 +2,17 @@
 # @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
 title: Kubernetes
 seoTitle: "Kubernetes：探針、金鑰、固定版本和遷移"
-description: 在 Kubernetes 上執行 ObjectOS 映象 —— 一個參考 Deployment、在正確端點上的正確探針、來自 Secret 的金鑰，以及在各副本之間必須保持一致的內容。
+description: 在 Kubernetes 上執行 ObjectOS 映象 —— Enterprise 的 Helm chart、用於 Community 的參考 Deployment、在正確端點上的正確探針，以及在各副本之間必須保持一致的內容。
 editions: [community, enterprise]
 translation:
-  source_sha: bd792a5f617e4e629946ec5517ad0e053b9c7604313d58d0eea12c05ae8c9269
+  source_sha: dc3929baf79ccb96a349193d32f2862a70709e92019f3a57288365937dc1fdda
   guide_rev: 1
   mode: auto
 ---
 
-**沒有 Helm chart，也沒有官方清單集**。映象在 Kubernetes 上無需修改即可執行，
-所以本頁給出一個最小參考，以及你的清單必須保持的屬性 —— 每一項都是執行時所依賴
+**ObjectOS Enterprise 在部署包中附帶一個 Helm chart**：參見
+[Helm chart](#the-helm-chart)。ObjectOS Community 沒有 chart，也沒有官方清單集。
+它的映象在 Kubernetes 上無需修改即可執行，所以本頁給出一個最小參考，以及你的清單必須保持的屬性 —— 每一項都是執行時所依賴
 或強制執行的東西。[Docker](/docs/deploy/docker) 上的一切都同樣適用：同一個映象、
 同樣的變數、同樣的升級規則。
 
@@ -91,8 +92,8 @@ Pod 掛載 —— 絕不按 Pod 生成，絕不烘焙進映象。一個自己生
 ### Community 上只用一個副本 [#one-replica-on-community]
 
 Community 上的協調是程序內的，所以保持 `replicas: 1`。宣告更多副本
-（`OS_CLUSTER_REPLICAS` 大於 1）在沒有許可證時會拒絕啟動。多節點是一項企業版
-許可證能力，而 Enterprise 套件目前只執行一個副本 —— 見下文。
+（`OS_CLUSTER_REPLICAS` 大於 1）在沒有許可證時會拒絕啟動。多個副本需要
+Enterprise 許可證，在那裡是預覽 —— [見下文](#several-replicas-preview)。
 
 ### 入口 [#ingress]
 
@@ -103,28 +104,74 @@ Community 上的協調是程序內的，所以保持 `replicas: 1`。宣告更�
 
 ## 企業版額外提供 [#enterprise-adds]
 
-**我們提供的是 Compose 技術棧，而不是 Helm chart 或 Kubernetes 清單**。你的版本中
-附帶的部署包才是受支援、經過測試的配置。在 Kubernetes 上，清單要你自己組裝，所以
-也要重現該技術棧的這些屬性。編排器不會改變部署有權獲得的任何東西。
+### Helm chart [#the-helm-chart]
+
+你的版本的部署包中有一個 Helm chart `helm/objectos-ee` 及其安裝指南。它需要
+Kubernetes 1.25 或更高版本、Helm 3、一個提供 ReadWriteOnce 卷的儲存類，以及一種把你
+的 URL 路由到 Service 的方式。預設情況下，它執行 Compose 技術棧所執行的內容：
+
+- 一個應用 Pod，升級期間是替換，絕不會同時有兩個；
+- 一個在應用提供服務之前完成的遷移步驟；
+- 一個用於 `/data` 的卷，儲存上傳檔案和執行時狀態；
+- 捆綁的 PostgreSQL、你自己的 PostgreSQL，或用於試用的 SQLite。
+
+```bash
+helm install objectos-ee ./helm/objectos-ee -n objectos \
+  --set image.digest=sha256:<digest from your release notes> \
+  --set publicUrl=https://os.example.com \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set-file license.value=./license.txt
+```
+
+`ghcr-pull` 是你用許可證附帶的映象倉庫憑據建立的拉取金鑰。沒有 `image.digest` 或
+`publicUrl` 時，chart 會拒絕渲染。大多數部署需要決定的值如下：
+
+| 值 | 決定 |
+|---|---|
+| `postgresql.enabled=false` 配合 `database.external.existingSecret` | 使用你自己的 PostgreSQL。Secret 中儲存完整的 URL。在生產環境中，優先選它而不是捆綁的資料庫。 |
+| `keys.existingSecret` | 使用你自己的 Secret 提供 `OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。留空時，chart 會建立一個並在升級之間保留它；請把它與資料庫一起備份。**使用 Argo CD 或 Flux 時請設定它**，否則它們會在每次同步時生成新的金鑰。 |
+| `license.existingSecret` | 從你管理的 Secret 中讀取許可證，而不是 `license.value`。 |
+| `env`、`secretEnv` | 任何其他[環境變數](/docs/reference/environment-variables)，明文或來自 Secret。 |
+| `ingress.enabled` 和 `ingress.*` | 讓 chart 建立 Ingress。 |
+| `maintenanceMode=true` | 讓應用 Pod 空轉並保持卷的掛載，用於備份、恢復或經過稽核的遷移。 |
+
+如果你改為自己編寫清單，本節其餘部分就是它們必須重現的內容。
 
 ### 映象按摘要固定 [#the-image-is-pinned-by-digest]
 
 在 Pod spec 中按 `@sha256:` 摘要引用企業版映象。拉取映象需要一個儲存你的許可證
 映象倉庫憑據的拉取金鑰。
 
-### 遷移在副本提供服務之前執行一次，並執行到完成 [#migrations-run-once-to-completion-before-replicas-serve]
+### 遷移在應用提供服務之前完成 [#migrations-finish-before-the-application-serves]
 
-Compose 技術棧執行一個一次性的遷移容器，它必須在任何應用副本啟動之前完成。在
-Kubernetes 上，這是一個 Job（或等效的服務前鉤子），而不是每個副本上的 init 容器
-—— 關鍵在於模式變更只執行**一次**，而不是每個副本並行各執行一次。映象正是為此
-支援一種"遷移後退出"的模式；部署包中點名了對應的變數。
+Compose 技術棧執行一個一次性的遷移容器，它必須在應用啟動之前完成。chart 用應用 Pod
+中的一個 init 容器做同樣的事。多個 Pod 同時啟動時，它們的遷移會在同一個資料庫鎖上
+排隊，所以絕不會有兩個同時更改模式。在你自己的清單中，請使用 init 容器或 Job，並且
+絕不要讓 Pod 在遷移成功之前提供服務。映象為此提供一種"遷移後退出"的模式；部署包中
+點名了對應的變數。
+
+### 多個副本（預覽） [#several-replicas-preview]
+
+**一個副本是預設形態，也是我們支援的拓撲。** 從 Enterprise 4.4.0 起，多個副本是
+**預覽**：你可以使用它們，它們不在合同範圍內，也不承諾高可用。它們覆蓋失去一個副本
+的情況。升級仍然會先停止每個 Pod，而且 chart 的多副本形態還沒有在真實叢集上測試過。
+
+把 `replicas` 設為大於 1 時，在以下各項都設定好之前，chart 會拒絕渲染：
+
+| 需要 | 原因 |
+|---|---|
+| Redis（`cluster.redis.existingSecret`） | 鎖、快取和定時任務通過它共享 |
+| 存放在 S3 中的上傳檔案（`storage.type=s3`） | 卷只屬於一個 Pod。請在增加數量**之前**移動現有的上傳檔案；更改這項設定不會移動任何檔案。 |
+| 你自己的金鑰（`keys.existingSecret`） | 每個副本都必須持有相同的兩個金鑰 |
+| PostgreSQL（`database.type=postgres`） | 檔案資料庫會變成每個 Pod 一個數據庫 |
+| 許可證 | 多個副本是需許可證的能力。如果你的許可證設定了 `maxNodes`，要求更多會使啟動被拒絕。 |
+
+有多個副本時哪些地方不同，參見
+[Docker → 多個副本](/docs/deploy/docker#several-replicas-preview)。
 
 ### 每個副本都使用完全相同的金鑰 [#every-replica-gets-identical-secrets]
 
-**目前請讓 Enterprise 套件保持一個副本。** 它沒有接入叢集驅動，宣告多於一個副本
-（`OS_CLUSTER_REPLICAS` 大於 1）會按設計拒絕啟動：程序內協調器不會在副本之間共享
-鎖、計數器或釋出 / 訂閱。多節點通過許可證合同（`maxNodes`）啟用，並不是高可用
-承諾；如果你需要，請聯絡銷售。無論副本數是多少：
+無論副本數是多少：
 
 - 使用**一個共享的加密金鑰**（`OS_SECRET_KEY`）。沒有它，每個副本會自己生成一個，
   而這些金鑰會互不相同。
@@ -138,7 +185,9 @@ Kubernetes 上，這是一個 Job（或等效的服務前鉤子），而不是�
 
 ### 滾動升級就是更換摘要 [#rolling-upgrades-change-the-digest]
 
-升級就是更換映象摘要，並讓遷移 Job 在新副本提供服務之前執行到完成。模式遷移只能
-向前：回滾映象並不會回滾模式，所以先做備份，並保留上一個摘要以便回滾。應用本身
+升級就是更換映象摘要，並讓遷移在新版本提供服務之前執行到完成。請先停止舊的 Pod：
+不支援兩個版本並行執行，這就是 chart 替換 Pod 而不是滾動更新的原因。模式遷移只能
+向前：回滾映象並不會回滾模式，所以先做備份，並保留上一個摘要以便回滾。
+每個版本之前要檢查什麼，請讀 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)。應用本身
 如果以已釋出產物的形式交付，則獨立於映象進行版本管理 —— 參見
 [部署](/docs/deploy#three-run-shapes)中的執行形態。

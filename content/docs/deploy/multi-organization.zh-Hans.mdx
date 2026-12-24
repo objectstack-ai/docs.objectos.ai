@@ -4,7 +4,7 @@ seoTitle: "多组织自管理部署：许可证与姿态"
 description: 在一个自管理部署上承载多个组织 —— 在框架中开源，在 ObjectOS Enterprise 上获得许可与支持 —— 各种姿态、Enterprise 镜像需要的许可证、启动时的拒绝，以及什么时候 ObjectOS Cloud 更合适。
 editions: [enterprise]
 translation:
-  source_sha: 3bd642502cea3867d6f132dd57cfbdf3ce6971ed62c54ff81785bf3e9af2c405
+  source_sha: d71fb766378d3beefcf6f40d2c396ad3edb2f4c449dac04754e864d890c58fcb
   guide_rev: 1
   mode: auto
 ---
@@ -89,9 +89,11 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一个自管理部署上
 | **固定产物**（`OS_ARTIFACT_URL`） | 许可方式仍然相同，但镜像自己的配置不会运行：没有 AI 治理，没有 AI 席位，镜像的 AI 开关也都不起作用。请改用组合形态。 |
 
 为什么用 AI 构建在这里很重要：元数据的作用范围是部署，而不是某个组织。在共享的
-数据库上，一个组织的管理员发布的变更，会改写其他每个组织所运行的模式。除非用
+数据库上，一个组织的管理员发布的变更，会改写其他每个组织所运行的模式。在共享的
+数据库上请保持构建关闭。在 Enterprise 18.6.0 上，这意味着
+`OS_AI_STUDIO_AGENTS=ask`，它不挂载任何构建工具。从 19.0 起，除非用
 `OS_AI_ADMIN_SKILL` 开启，否则在助手中构建（[AI Builder](/docs/build/ai-builder)）
-是关闭的；在共享的数据库上请保持关闭。
+保持关闭。
 
 ## 设墙的部署必须声明的决定 [#decisions-a-walled-deployment-must-declare]
 
@@ -101,7 +103,7 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一个自管理部署上
 | 变量 | 决定 |
 |---|---|
 | `OS_AUTH_MEMBERSHIP_POLICY` | 新注册的用户加入什么。当成员关系*就是*租户边界时，通常的答案是 `invite-only`。 |
-| `OS_AI_STUDIO_AGENTS` | 挂载哪些 AI Agent。`ask` 是唯一的 Agent，也是应当声明的值；`build` 条目会被忽略，并给出警告。 |
+| `OS_AI_STUDIO_AGENTS` | 挂载哪些 AI Agent。`ask` 是应当声明的值。在 Enterprise 18.6.0 上也接受 `ask,build`，它让可以设计应用的人为每个组织更改应用。从 19.0 起 `ask` 是唯一的 Agent，`build` 条目会被忽略，并给出警告。 |
 | `OS_PLATFORM_OWNER_EMAIL` | 谁是平台管理员。在设墙的姿态下，这是该身份的唯一来源。 |
 
 [环境变量](/docs/reference/environment-variables#multi-organization-deployments)
@@ -118,7 +120,7 @@ Apache-2.0，自 17.4 起）。在 ObjectOS 上，能在一个自管理部署上
   任何人登录，直到平台管理员通过 DNS TXT 记录证明该组织控制着它的域名。没有这项
   验证，一个组织的提供商就可以为它所声称的任何邮箱地址创建账号，包括另一个组织的
   域名。`OS_SSO_DOMAIN_VERIFICATION=false` 会关闭它。这个默认值适用于配置编写和
-  组合形态，不适用于固定产物的形态，并随 4.3.1 之后的 Enterprise 版本发布。
+  组合形态，不适用于固定产物的形态，并从 Enterprise 4.4.0 起默认开启。
 - **客户自管密钥**在配置编写和组合形态上可用，因此设墙的部署可以用你自己的 KMS
   密钥封存它的机密
   （[许可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。

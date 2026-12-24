@@ -1,15 +1,15 @@
 ---
 title: Kubernetes
 seoTitle: "Kubernetes：プローブ、シークレット、固定、マイグレーション"
-description: Kubernetes で ObjectOS イメージを実行します。参照用の Deployment、正しいエンドポイントへの正しいプローブ、Secret からのシークレット、そしてレプリカ間で同一でなければならないものを説明します。
+description: Kubernetes で ObjectOS イメージを実行します。Enterprise の Helm チャート、Community 向けの参照用 Deployment、正しいエンドポイントへの正しいプローブ、そしてレプリカ間で同一でなければならないものを説明します。
 editions: [community, enterprise]
 translation:
-  source_sha: bd792a5f617e4e629946ec5517ad0e053b9c7604313d58d0eea12c05ae8c9269
+  source_sha: dc3929baf79ccb96a349193d32f2862a70709e92019f3a57288365937dc1fdda
   guide_rev: 1
   mode: auto
 ---
 
-**Helm チャートや公式のマニフェスト一式はありません。** イメージは Kubernetes でもそのまま動作するため、このページでは最小限の参照例と、マニフェストが維持しなければならない性質を示します。それぞれ、ランタイムが依存するか強制するものです。[Docker](/docs/deploy/docker) の内容はすべて当てはまります。同じイメージ、同じ変数、同じアップグレードのルールです。
+**ObjectOS Enterprise のデプロイバンドルには Helm チャートが含まれます**。[Helm チャート](#the-helm-chart)を参照してください。ObjectOS Community にはチャートも公式のマニフェスト一式もありません。そのイメージは Kubernetes でもそのまま動作するため、このページでは最小限の参照例と、マニフェストが維持しなければならない性質を示します。それぞれ、ランタイムが依存するか強制するものです。[Docker](/docs/deploy/docker) の内容はすべて当てはまります。同じイメージ、同じ変数、同じアップグレードのルールです。
 
 ## 参照用の Deployment [#a-reference-deployment]
 
@@ -77,7 +77,7 @@ readiness を liveness プローブに使わないでください。そうしな
 
 ### Community ではレプリカ 1 つ [#one-replica-on-community]
 
-Community の調整はプロセス内で行われるため、`replicas: 1` のままにします。それ以上を宣言すると（`OS_CLUSTER_REPLICAS` が 1 より大きい）、ライセンスなしでは起動が拒否されます。マルチノードは Enterprise ライセンスの機能で、Enterprise キットは現在 1 つのレプリカで動作します（後述）。
+Community の調整はプロセス内で行われるため、`replicas: 1` のままにします。それ以上を宣言すると（`OS_CLUSTER_REPLICAS` が 1 より大きい）、ライセンスなしでは起動が拒否されます。複数のレプリカには Enterprise ライセンスが必要で、そこではプレビューです（[後述](#several-replicas-preview)）。
 
 ### Ingress [#ingress]
 
@@ -85,19 +85,63 @@ TLS はエッジで終端し、`OS_AUTH_URL` と `OS_TRUSTED_ORIGINS` を公開�
 
 ## Enterprise で追加されるもの [#enterprise-adds]
 
-**私たちが提供するのは Compose スタックであり、Helm チャートや Kubernetes マニフェストではありません。** リリースのデプロイバンドルが、サポートされテストされた構成です。Kubernetes ではマニフェストを自分で組み立てることになるため、そのスタックの次の性質も再現してください。オーケストレーターが何であれ、デプロイメントが受けられる権利は変わりません。
+### Helm チャート [#the-helm-chart]
+
+リリースのデプロイバンドルには、Helm チャート `helm/objectos-ee` とそのインストールガイドが含まれます。必要なのは、Kubernetes 1.25 以降、Helm 3、ReadWriteOnce ボリュームを提供するストレージクラス、そして URL を Service にルーティングする手段です。デフォルトでは、Compose スタックと同じものを実行します。
+
+- アプリケーションの Pod が 1 つ。アップグレード中は置き換えられ、2 つになることはありません。
+- アプリケーションが提供を始める前に完了するマイグレーションの手順。
+- アップロードとランタイムの状態を保持する `/data` 用のボリューム。
+- バンドルの PostgreSQL、自前の PostgreSQL、または試用向けの SQLite。
+
+```bash
+helm install objectos-ee ./helm/objectos-ee -n objectos \
+  --set image.digest=sha256:<digest from your release notes> \
+  --set publicUrl=https://os.example.com \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set-file license.value=./license.txt
+```
+
+`ghcr-pull` は、ライセンスされたレジストリの認証情報から作成するプルシークレットです。`image.digest` または `publicUrl` がない場合、チャートはレンダリングを拒否します。ほとんどのデプロイメントが決める値は次のとおりです。
+
+| 値 | 決めること |
+|---|---|
+| `postgresql.enabled=false` と `database.external.existingSecret` | 自前の PostgreSQL を使います。Secret には完全な URL を保持します。本番では、バンドルのデータベースよりこちらを選んでください。 |
+| `keys.existingSecret` | `OS_AUTH_SECRET` と `OS_SECRET_KEY` に自前の Secret を使います。空のままにすると、チャートが作成し、アップグレードをまたいで保持します。データベースと一緒にバックアップしてください。**Argo CD や Flux では設定してください**。設定しないと、同期のたびに新しいキーが生成されます。 |
+| `license.existingSecret` | `license.value` の代わりに、自分で管理する Secret からライセンスを読みます。 |
+| `env`、`secretEnv` | そのほかの[環境変数](/docs/reference/environment-variables)を、平文または Secret から設定します。 |
+| `ingress.enabled` と `ingress.*` | チャートに Ingress を作成させます。 |
+| `maintenanceMode=true` | バックアップ、復元、レビュー済みのマイグレーションのために、ボリュームをマウントしたままアプリケーションの Pod を待機させます。 |
+
+代わりに自分でマニフェストを書く場合は、このセクションの残りが、それらが再現しなければならない内容です。
 
 ### イメージはダイジェストで固定する [#the-image-is-pinned-by-digest]
 
 Pod の spec では、Enterprise イメージを `@sha256:` ダイジェストで参照します。プルには、ライセンスされたレジストリの認証情報を持つプルシークレットが必要です。
 
-### マイグレーションは、レプリカが提供を始める前に一度だけ、完了まで実行する [#migrations-run-once-to-completion-before-replicas-serve]
+### マイグレーションはアプリケーションが提供を始める前に完了する [#migrations-finish-before-the-application-serves]
 
-Compose スタックは、アプリケーションのレプリカが起動する前に完了しなければならない 1 回限りのマイグレーションコンテナを実行します。Kubernetes ではこれは Job（または同等の提供前フック）であり、各レプリカの init コンテナではありません。要点は、スキーマ変更がレプリカごとに並行してではなく**一度だけ**実行されることです。イメージはまさにこのためにマイグレーションして終了するモードをサポートしており、その変数はバンドルに記載されています。
+Compose スタックは、アプリケーションが起動する前に完了しなければならない 1 回限りのマイグレーションコンテナを実行します。チャートは、アプリケーションの Pod の init コンテナで同じことをします。複数の Pod が同時に起動すると、それらのマイグレーションは 1 つのデータベースロックで順番を待つため、2 つが同時にスキーマを変更することはありません。自分のマニフェストでは、init コンテナまたは Job を使い、マイグレーションが成功する前に Pod に提供を始めさせないでください。イメージには、このためのマイグレーションして終了するモードがあり、その変数はバンドルに記載されています。
+
+### 複数のレプリカ（プレビュー） [#several-replicas-preview]
+
+**1 つのレプリカがデフォルトであり、私たちがサポートする構成です。** 複数のレプリカは Enterprise 4.4.0 からの**プレビュー**です。使うことはできますが、契約の対象ではなく、高可用性の約束でもありません。対象となるのはレプリカを 1 つ失った場合です。アップグレードでは引き続きすべての Pod が先に停止し、チャートの複数レプリカの形態は、まだ実際のクラスターでテストされていません。
+
+`replicas` を 1 より大きくすると、次のそれぞれが設定されるまで、チャートはレンダリングを拒否します。
+
+| 必要なもの | 理由 |
+|---|---|
+| Redis（`cluster.redis.existingSecret`） | ロック、キャッシュ、スケジュールされた処理がこれを通じて共有されます |
+| S3 上のアップロード（`storage.type=s3`） | ボリュームは 1 つの Pod に属します。既存のアップロードは、数を増やす**前に**移してください。設定を変えてもファイルは移動しません。 |
+| 自前のキー（`keys.existingSecret`） | すべてのレプリカが同じ 2 つのキーを持つ必要があります |
+| PostgreSQL（`database.type=postgres`） | ファイルのデータベースでは、Pod ごとに別のデータベースになります |
+| ライセンス | 複数のレプリカはライセンスが必要な機能です。ライセンスに `maxNodes` が設定されている場合、それを超える要求は起動を拒否されます。 |
+
+複数のレプリカで動作が異なる点は、[Docker → 複数のレプリカ](/docs/deploy/docker#several-replicas-preview)にあります。
 
 ### すべてのレプリカに同一のシークレットを渡す [#every-replica-gets-identical-secrets]
 
-**現在、Enterprise キットは 1 つのレプリカのままにしてください。** クラスタードライバーは組み込まれておらず、2 つ以上を宣言すると（`OS_CLUSTER_REPLICAS` が 1 より大きい）設計どおり起動が拒否されます。プロセス内のコーディネーターは、レプリカ間でロック、カウンター、pub/sub を共有しないためです。マルチノードはライセンス契約（`maxNodes`）で有効になるもので、高可用性の約束ではありません。必要な場合は営業にお問い合わせください。レプリカ数にかかわらず、次のことが必要です。
+レプリカ数にかかわらず、次のことが必要です。
 
 - **1 つの共有シークレットキー**（`OS_SECRET_KEY`）を使います。それがないと、各レプリカが独自のキーを生成し、それらが食い違います。
 - **認証シークレット**も同様に、ランタイムが動作するすべての場所で同一でなければなりません。
@@ -108,4 +152,4 @@ Compose スタックは、アプリケーションのレプリカが起動する
 
 ### ローリングアップグレードはダイジェストを変更する [#rolling-upgrades-change-the-digest]
 
-アップグレードとはイメージのダイジェストの変更であり、新しいレプリカが提供を始める前にマイグレーションの Job が完了まで実行されます。スキーマのマイグレーションは前にしか進みません。イメージをロールバックしてもスキーマはロールバックされないため、先にバックアップを取り、ロールバック先として以前のダイジェストを残しておいてください。アプリ自体は、公開済みアーティファクトとして提供される場合、イメージとは独立してバージョン管理されます。[デプロイ](/docs/deploy#three-run-shapes)の実行形態を参照してください。
+アップグレードとはイメージのダイジェストの変更であり、新しいバージョンが提供を始める前にマイグレーションが完了まで実行されます。先に古い Pod を停止してください。2 つのバージョンの並行稼働はサポートされないため、チャートは Pod をローリングではなく置き換えます。スキーマのマイグレーションは前にしか進みません。イメージをロールバックしてもスキーマはロールバックされないため、先にバックアップを取り、ロールバック先として以前のダイジェストを残しておいてください。各バージョンの前に確認することは、[Enterprise リリース](/docs/deploy/enterprise-releases#which-way-to-upgrade)で読んでください。アプリ自体は、公開済みアーティファクトとして提供される場合、イメージとは独立してバージョン管理されます。[デプロイ](/docs/deploy#three-run-shapes)の実行形態を参照してください。

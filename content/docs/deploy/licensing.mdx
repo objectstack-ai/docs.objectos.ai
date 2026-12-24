@@ -49,11 +49,13 @@ banner's `features` line shows what yours grants
 | Nodes | Not limited, unless your contract sets a count (`maxNodes`) |
 | AI seats | Set by your contract, 25 or more (`maxAiSeats`) |
 | License mode | Online, or air-gap by contract |
-| In-product AI | ✓ |
+| In-product AI | ✓, as a preview |
 | AI governance | ✓ |
+| Audit compliance | ✓ |
+| Access policy console | ✓ |
 | Hierarchy security | ✓ |
 | Several organizations on one deployment | ✓ |
-| SCIM 2.0 provisioning, on by default | ✓ |
+| [SCIM 2.0 provisioning](/docs/configure/scim), on by default | ✓ |
 | Customer-managed keys for secrets | ✓ |
 | When the license ends | A subscription falls back to Community; a perpetual license keeps the versions released during maintenance |
 
@@ -64,10 +66,13 @@ ends, and renews as an Enterprise license.
 
 What each row means, and where it stops:
 
-- **In-product AI.** The "ask" agent is the included, supported agent. The
-  AI Builder (administrators building in the assistant) ships as a
-  **preview** that is not part of the contract: it is off until the operator
-  sets `OS_AI_ADMIN_SKILL=on`. A platform administrator assigns AI seats
+- **In-product AI.** "Ask your data" (the `ask` agent) and the AI Builder.
+  Both ship as a **preview**: you can use them, and neither is part of the
+  contract. On Enterprise 18.6.0 a license turns both on for a
+  single-organization deployment, and `OS_AI_STUDIO_AGENTS=ask` leaves
+  building out
+  ([Building with AI on 18.6.0](/docs/deploy/enterprise-releases#building-with-ai-on-1860)).
+  A platform administrator assigns AI seats
   to users, and the license sets how many
   ([Assigning AI seats](#assigning-ai-seats)). You bring your own model
   and key.
@@ -79,16 +84,28 @@ What each row means, and where it stops:
   refusals. Conversation history a user pastes in is not re-masked.
   Calls over `/mcp` are in the trail since Enterprise 4.4.0
   ([Audit events](/docs/reference/security#audit-events)); RLS / FLS and
-  field masking apply to them too. An administrator can also hold
-  risky AI writes, in the product and over `/mcp`, until a person approves
-  them: [Approve AI Writes](/docs/configure/ai-write-approvals).
+  field masking apply to them too. An administrator can also see every AI,
+  turn one off or limit it ([AI Governance](/docs/configure/ai-governance)),
+  and hold risky AI writes, in the product and over `/mcp`, until a person
+  approves them ([Approve AI Writes](/docs/configure/ai-write-approvals)).
+- **Audit compliance.** The **Audit Log Export** permission set, which lets the
+  people you choose export the audit log as CSV, Excel or JSON, and streaming
+  of audit events to Splunk or Datadog. Nobody holds the permission set until
+  an administrator assigns it, and every export is itself recorded. See
+  [Audit Compliance](/docs/operate/audit-compliance).
+- **Access policy console.** Shows an administrator which sign-ins the
+  organization's access policy refused or held, and who changed the policy. Who
+  a stricter policy would lock out is answered over the API; on 18.6.0 the
+  console does not show that answer. The access policy itself, and its
+  enforcement, need no license. See
+  [Access Policy Console](/docs/configure/access-policy-console).
 - **Several nodes.** The license does not limit the node count unless your
-  contract sets one, but it is not a high-availability product: high
-  availability across several replicas is in development and is not offered
-  until it ships. The deploy bundle runs one node today, and the runtime
-  refuses more than one replica until a cluster driver is configured.
-  Without a license, the runtime runs one replica, and a deployment that
-  declares more refuses to start.
+  contract sets one. One node is the default and the topology we support;
+  several replicas are a **preview** since Enterprise 4.4.0, not part of the
+  contract and not a high-availability promise
+  ([Several replicas](/docs/deploy/docker#several-replicas-preview)). A
+  deployment that declares more replicas than its license allows, or declares
+  several without a license, refuses to start.
 - **Hierarchy security.** Record visibility relative to the business-unit
   tree: the unit, unit-and-below and own-and-reports read scopes
   ([Hierarchy Visibility](/docs/configure/permissions/hierarchy-visibility)).
@@ -106,8 +123,8 @@ What each row means, and where it stops:
   single-environment and composed shapes and is refused on the
   artifact-pinned shape. Choose it at installation: secrets written before
   you enable it are not migrated, and turning it off makes the secrets it
-  sealed unreadable. Customer-managed keys ship in Enterprise releases
-  newer than 4.3.1.
+  sealed unreadable. Available since Enterprise 4.4.0. Setup is on
+  [Customer-Managed Keys](/docs/configure/customer-managed-keys).
 
 ## Assigning AI seats
 
@@ -158,7 +175,7 @@ cannot call them. What they refuse:
 | The seat count or the user could not be read, or the change could not be saved | `503`. Nothing was changed; try again. |
 
 The two actions, and the automatic seat for the `OS_PLATFORM_OWNER_EMAIL`
-accounts, ship in Enterprise releases newer than 4.3.1.
+accounts, are available since Enterprise 4.4.0.
 
 ## Online or air-gap
 
@@ -207,9 +224,10 @@ decided. A licensed deployment prints, for example:
     seats     : up to 50 AI seat(s)
     nodes     : unlimited
     expires   : 2027-06-30T00:00:00.000Z
-    features  : aiStudio, clustering, hierarchySecurity, scim, governance, multiOrg, customerManagedKeys
+    features  : aiStudio, clustering, hierarchySecurity, scim, governance, multiOrg, customerManagedKeys, auditCompliance, accessPolicyConsole
     in-UI AI  : ENABLED (AI Builder + ask)
-    preview   : AI Builder（预览，不在合同范围内）; ask is the included, supported agent
+    preview   : AI Builder（预览，不在合同范围内）
+    preview   : ask（预览，不在合同范围内）
     mode      : ONLINE (validated by the control plane)
     validated : 2026-11-07T09:12:44.000Z
     ent expiry: 2026-11-10T09:12:44.000Z
@@ -222,9 +240,9 @@ decided. A licensed deployment prints, for example:
 |---|---|
 | `seats`, `nodes` | The AI-seat and node counts the license carries; `unlimited` when it carries none |
 | `expires` | A subscription's end date; for a perpetual license, `never (perpetual license — see maintenance below)` |
-| `features` | The features the license grants: `aiStudio` (in-product AI), `governance`, `clustering`, `hierarchySecurity`, `scim`, `multiOrg`, `customerManagedKeys` |
+| `features` | The features the license grants: `aiStudio` (in-product AI), `governance`, `clustering`, `hierarchySecurity`, `scim`, `multiOrg`, `customerManagedKeys`, `auditCompliance`, `accessPolicyConsole` |
 | `in-UI AI` | Which agents this process actually mounts. When `OS_AI_STUDIO_AGENTS` narrows them, the line names what is withheld and by which variable. |
-| `preview` | The AI Builder is a preview, outside the contract (the label is printed in Chinese and reads "preview, not covered by the contract") |
+| `preview` | One line for each mounted agent that is a preview, outside the contract (the label is printed in Chinese and reads "preview, not covered by the contract") |
 | `mode` … `runtimeId` | Online licenses only: the last successful validation, when the current entitlement expires and when it is refreshed next. An air-gap license prints none of these lines. |
 
 Some states lead the banner, so they are the first thing you read:
@@ -333,8 +351,8 @@ maintenance end like a subscription. An online perpetual license still needs
 its control plane after maintenance ends, with the same 7-day grace window;
 ask for an air-gap perpetual license if the deployment must not depend on
 it. The `VERSION-LOCKED` states in the banner and in `license-check.sh` ship
-in Enterprise releases newer than 4.3.1; an older image boots licensed with
-a perpetual license.
+since Enterprise 4.4.0; an older image boots licensed with a perpetual
+license.
 
 ### Three deployments refuse to start instead
 
