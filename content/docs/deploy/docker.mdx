@@ -55,13 +55,14 @@ drivers.
 
 ## The three values you set
 
-Everything else has a workable default. These three do not:
+Everything else has a workable default. These three do not. Since ObjectStack
+18.4 the image refuses to start while one is missing, and names it:
 
-| Variable | What happens without it |
+| Variable | What it holds |
 |---|---|
-| `OS_DATABASE_URL` | Data lands in a SQLite file under the runtime's home directory — fine on one durable host, lost with a container's filesystem. Use `postgres://…` in production. |
-| `OS_AUTH_SECRET` | The sign-in endpoints under `/api/v1/auth/*` are **skipped**, and the server runs with no authentication. |
-| `OS_SECRET_KEY` | The runtime mints its own key for stored secrets and keeps it on its filesystem. In a container that key dies with the container, and every secret encrypted under it becomes unreadable. |
+| `OS_DATABASE_URL` | Your database. Use `postgres://…` in production, or a `file:` path on a mounted volume to keep SQLite. |
+| `OS_AUTH_SECRET` | The secret that signs sessions. Keep the same value on every restart: a new one signs everyone out. |
+| `OS_SECRET_KEY` | The key that encrypts stored secrets. Keep the same value on every restart: under a new one, every stored secret is unreadable. |
 
 Generate the two secrets once and keep them in your secret manager:
 
@@ -270,11 +271,15 @@ Enterprise kit runs on a single node too — see
    back does not roll the schema back.
 3. Change the image to the new exact version, or to its digest if you pin
    one, and restart. The schema is brought up to date at boot, before the
-   runtime reports ready.
+   runtime reports ready. Moving to ObjectStack 18.0 or 19.0, run that
+   release's database migration first
+   ([18.0](/docs/operate/upgrade#objectstack-180),
+   [19.0](/docs/operate/upgrade#objectstack-190)), or the new image refuses
+   to start.
 4. Confirm `/api/v1/ready` answers 200.
 5. To roll back, restore the previous tag or digest and repeat step 3 —
    valid as long as the version you are leaving made no incompatible schema
-   change.
+   change. Going back past 18.0 or 19.0 means restoring the backup too.
 
 The app versions separately: changing `OS_ARTIFACT_URL`, or the artifact you
 mount, upgrades it without touching the image.

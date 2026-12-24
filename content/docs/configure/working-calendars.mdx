@@ -1,0 +1,145 @@
+---
+title: Working Calendars
+seoTitle: "Working Calendars: Holidays, Workdays and Due Dates"
+description: Define working hours, holidays and make-up workdays, then count due dates and approval deadlines in working time.
+editions: [community, cloud, enterprise]
+---
+
+A **working calendar** says when your organization works: hours for each
+weekday, holidays, and extra workdays. Due dates and approval deadlines can
+then count working time and skip nights, weekends and holidays.
+
+## Create a calendar
+
+Open **Setup → Company Settings → Working Calendars** and add a calendar.
+
+| Field | What to enter |
+|---|---|
+| **Code** | The name formulas and approvals use, such as `cn_standard` |
+| **Time Zone** | Where the hours apply. Starts as your organization's time zone |
+| **Default** | Turn on for the calendar to use when none is named. One per organization |
+| **Maintained From** / **Maintained Through** | The dates for which you have entered the holidays |
+| **Monday** to **Sunday** | Working hours, such as `09:00-12:00, 13:00-18:00`. Leave a day off blank |
+
+Hours cannot cross midnight. The latest end is `24:00`.
+
+## Add holidays
+
+Open **Setup → Company Settings → Holidays & Workday Swaps** and add one row
+per date.
+
+| Kind | Meaning |
+|---|---|
+| **Day Off** | The whole day is off |
+| **Working Day** | The day is worked, with the hours in **Periods**. Use it for make-up workdays and half days |
+
+A **Working Day** needs its own full hours. They are not copied from the
+weekday.
+
+To enter a whole year, use **Import** with a CSV file:
+
+```csv
+calendar,date,kind,periods,note
+cn_standard,2027-01-01,off,,New Year's Day
+cn_standard,2027-01-02,on,"09:00-12:00, 13:00-18:00",Make-up workday
+```
+
+The dates above only show the format. ObjectOS does not include any country's
+holidays.
+
+## Keep it up to date
+
+**Maintained Through** protects you from wrong dates. ObjectOS refuses to count
+past it, because it cannot know the holidays after that day.
+
+Each year, enter the new holidays first, then move **Maintained Through**
+forward. The **Needs Maintenance** list shows calendars that run out within 60
+days.
+
+## Count due dates
+
+Three functions work in [formula fields](/docs/build/data/formulas) and in a
+stored field's `expression`:
+
+| Function | Answers |
+|---|---|
+| `addWorkingDays(date, n)` | The date `n` working days later |
+| `workingDaysBetween(a, b)` | How many working days from `a` to `b`. The start day is not counted |
+| `addWorkingHours(time, n)` | The time `n` working hours later |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const SupportCase = ObjectSchema.create({
+  name: 'support_case',
+  label: 'Case',
+  sharingModel: 'private',
+  fields: {
+    subject: Field.text({ label: 'Subject', required: true }),
+    opened_on: Field.date({ label: 'Opened On' }),
+    opened_at: Field.datetime({ label: 'Opened At' }),
+    // Calculated each time it is read
+    respond_by: Field.formula({
+      label: 'Respond By',
+      returnType: 'date',
+      expression: 'addWorkingDays(record.opened_on, 3)',
+    }),
+    // Stored on save, so lists and reports can filter on it
+    sla_due: Field.datetime({
+      label: 'SLA Due',
+      expression: 'addWorkingHours(record.opened_at, 8)',
+    }),
+  },
+});
+```
+
+These use the default calendar. To name another, add its code in quotes:
+`addWorkingDays(record.opened_on, 3, 'cn_standard')`.
+
+The functions do not work in filters, validation rules or flow conditions.
+Store the due date in a field, as `sla_due` does, and compare that field.
+
+> **Changing the calendar does not update stored dates.** A formula field
+> follows the change at once. A stored field keeps its value until the record is
+> saved again.
+
+## Count approval deadlines
+
+An [approval](/docs/build/automation/approvals) escalation counts every hour by
+default, weekends included. Set `clock: 'working_time'` in its `escalation`
+block to count working hours only:
+
+```text
+escalation: {
+  enabled: true,
+  timeoutHours: 4,
+  clock: 'working_time',
+  calendar: 'cn_standard',   // optional; the default calendar otherwise
+  action: 'notify',
+  escalateTo: 'approvals_supervisor',
+}
+```
+
+With hours of 09:00-12:00 and 13:00-18:00, a request sent on Friday at 17:00
+escalates on Monday at 12:00 instead of Friday at 21:00.
+
+The deadline is worked out again each time, so a holiday added later moves it.
+
+## If a date is missing
+
+ObjectOS never falls back to counting ordinary hours. When it cannot count:
+
+- a **formula or stored date** is blank, and the server log says why
+- an **approval** does not escalate, and shows "Calendar can't compute" with
+  the reason. It recovers by itself once the calendar is fixed
+
+Check three things: the organization has a default calendar, the code in the
+formula or approval exists, and **Maintained Through** is late enough.
+
+After fixing the calendar, save records whose stored dates are blank again.
+
+## Where to go next
+
+- [Formulas](/docs/build/data/formulas) — calculated fields
+- [Approvals](/docs/build/automation/approvals) — escalation and approvers
+- [Localization](/docs/configure/localization) — the organization's time zone

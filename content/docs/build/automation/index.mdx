@@ -5,7 +5,7 @@ description: Pick the right tool for the job — flows for steps, workflows for 
 editions: [community, cloud, enterprise]
 ---
 
-**Automation attaches business logic to your data model declaratively — as metadata the runtime executes — instead of scattering it through application code.** Three tools cover the ground, and picking the right one first saves you from rebuilding later.
+**Automation attaches business logic to your data model declaratively — as metadata the runtime executes — instead of scattering it through application code.** Three main tools cover the ground, and picking the right one first saves you from rebuilding later.
 
 ## Which one do I need?
 
@@ -14,6 +14,7 @@ editions: [community, cloud, enterprise]
 | "When X happens, do Y" — steps that run on a record change, a schedule, or a button click | **Flow** | [Flows](/docs/build/automation/flows) |
 | "This record may only move through these states" — a controlled lifecycle | **Workflow** (state machine) | [Workflows](/docs/build/automation/workflows) |
 | "A person must sign off before this proceeds" — routed human decisions | **Approval** | [Approvals](/docs/build/automation/approvals) |
+| "New records should go to a team" — a shared queue, or the next available person | **Queue** and **assignment rule** | [Queues & Assignment Rules](/docs/build/automation/queues) |
 
 Rule of thumb: model **state** with workflows, model **steps** with flows. Approvals are not a separate engine — an approval is a flow that pauses at an approval node until a human decides.
 

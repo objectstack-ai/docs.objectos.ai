@@ -1,0 +1,191 @@
+---
+title: Currencies & Units
+seoTitle: "Currencies, Exchange Rates and Units of Measure"
+description: Record amounts in several currencies, convert them with dated exchange rates, and give quantities a unit of measure.
+editions: [community, cloud, enterprise]
+---
+
+One invoice is in dollars, the next in euros. One material is counted in
+kilograms, another in boxes. ObjectOS can store the currency or unit with each
+record, and convert amounts into one currency for totals.
+
+Administrators maintain rates and units in **Setup → Currency & Units**.
+Developers choose on each field how its currency or unit works.
+
+## Set the home currency
+
+The **home currency** is the one your organization reports in. Set it in
+**Setup → Company Settings → Language & Region → Default currency**.
+
+Set it before you enter exchange rates. Once a rate or a converted amount
+exists, the home currency is locked.
+
+## Choose where an amount's currency comes from
+
+| `currencyMode` | The currency is | Example |
+|---|---|---|
+| `dynamic` (default) | The organization's home currency | A budget |
+| `fixed` | One currency for the whole field | A US price list |
+| `record` | Stored on each record | Invoices in the customer's currency |
+
+With `record`, the object has a second field that holds the currency code. An
+amount cannot be saved without its code.
+
+Amounts in different currencies cannot be added together, so ObjectOS refuses a
+total over a `record` amount unless the result is grouped by currency. To get
+one total, convert the amounts.
+
+## Convert into the home currency
+
+`homeAmount` stores a converted copy of the amount, plus the rate it used:
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Invoice = ObjectSchema.create({
+  name: 'invoice',
+  label: 'Invoice',
+  sharingModel: 'private',
+  fields: {
+    name: Field.text({ label: 'Number', required: true }),
+    currency_code: Field.text({ label: 'Currency', valueDomain: 'iso_4217_currency' }),
+    invoice_date: Field.date({ label: 'Invoice Date' }),
+    amount: Field.currency({
+      label: 'Amount',
+      currencyConfig: {
+        currencyMode: 'record',
+        currencyField: 'currency_code',
+        homeAmount: {
+          field: 'amount_home',
+          rateDate: 'invoice_date',
+          rateField: 'amount_rate',
+        },
+      },
+    }),
+    amount_home: Field.currency({ label: 'Amount (home currency)', readonly: true }),
+    amount_rate: Field.number({ label: 'Exchange Rate', readonly: true }),
+  },
+});
+```
+
+ObjectOS fills `amount_home` and `amount_rate` on every save that changes the
+amount, currency or date. Total `amount_home` in reports and dashboards like
+any other amount.
+
+## Enter exchange rates
+
+Open **Setup → Currency & Units → Exchange Rates** and add one row per currency
+and date.
+
+> **Check the direction.** The rate is how much **foreign** currency one unit
+> of your **home** currency buys. With home currency USD, a EUR rate of `0.92`
+> means 1 USD = 0.92 EUR.
+
+A rate applies from its **Effective Date** until a later row for the same
+currency replaces it. Each record uses the latest rate on or before its own
+date.
+
+To load many rates, use **Import** on the list with a CSV file:
+
+```csv
+currency,rate,effective_date,source
+EUR,0.92,2026-01-01,import
+JPY,156.4,2026-01-01,import
+```
+
+ObjectOS does not download rates. Enter them, import them, or write them from a
+[flow](/docs/build/automation/flows) that calls your provider.
+
+| Message when saving | Fix |
+|---|---|
+| `ERR_EXCHANGE_RATE_MISSING` | Add a rate for that currency, effective on or before the record's date |
+| `ERR_HOME_CURRENCY_UNSET` | Set the default currency in Language & Region |
+
+### After correcting a rate
+
+Saved records keep the amount they were converted with. To convert them again
+at the current rates, run this on the server. The first command only reports:
+
+```bash
+os migrate recompute-home-amounts --object invoice
+os migrate recompute-home-amounts --object invoice --apply
+```
+
+## Give quantities a unit
+
+A quantity is a number field with a `unitConfig`. Units are stored as codes,
+such as `KGM` (kilogram), `MTR` (metre) or `H87` (piece).
+
+| `unitMode` | Use it on | The unit is |
+|---|---|---|
+| `fixed` | A number | The same for every record |
+| `record` | A number | Stored on each record, in a text field you name |
+| `code` | A text field | The field itself holds a unit, such as a material's base unit |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Material = ObjectSchema.create({
+  name: 'material',
+  label: 'Material',
+  sharingModel: 'public_read',
+  fields: {
+    name: Field.text({ label: 'Name', required: true }),
+    // Always kilograms
+    weight: Field.number({
+      label: 'Weight',
+      unitConfig: { unitMode: 'fixed', unit: 'KGM' },
+    }),
+    // Each record names its own unit in `stock_unit`
+    stock: Field.number({
+      label: 'Stock',
+      unitConfig: { unitMode: 'record', unitField: 'stock_unit' },
+    }),
+    stock_unit: Field.text({ label: 'Stock Unit' }),
+  },
+});
+```
+
+Add `unitDimension`, such as `'mass'`, to accept only units of that kind.
+
+### Add your own units
+
+Standard units are available from the start. Add a unit in
+**Setup → Currency & Units → Units of Measure** only when the standard ones
+don't cover it, such as a box of 12.
+
+| Field | What to enter |
+|---|---|
+| **Code** | Uppercase letters, digits and underscores, such as `BOX_12`. Use at least 4 characters or include an underscore |
+| **Dimension** | What it measures: mass, length, area, volume, time, count or package |
+| **Ratio** | How many base units one of it equals. Leave blank for a package, which has no fixed size |
+
+The code and dimension cannot be changed later. A unit is never deleted. Mark
+it **Retired** instead: existing records keep it and new ones cannot use it.
+Retiring cannot be undone.
+
+**Standard Unit Decimals**, in the same group, sets how many decimals a
+standard unit shows. It never rounds what is stored.
+
+## Change a field that already has data
+
+The commands here and under [After correcting a rate](#after-correcting-a-rate)
+need shell access to the server.
+
+Switching an existing field to a currency or unit per record leaves the old
+rows without a code. ObjectOS warns before it saves such a change. Fill the
+gaps with these commands, which only report until you add `--apply`:
+
+```bash
+os migrate record-currency-codes --object invoice --field amount --code USD
+os migrate unit-codes --object material --field stock_unit
+```
+
+The second lists the texts found, such as `kg` and `pcs`. Map them to codes in
+a JSON file, then pass it with `--map-file units.json --apply`.
+
+## Where to go next
+
+- [Localization](/docs/configure/localization) — language, time zone and default currency
+- [Working calendars](/docs/configure/working-calendars) — holidays and working hours
+- [Currency fields](https://objectstack.ai/docs/data-modeling/currency) and [Units of measure](https://objectstack.ai/docs/data-modeling/units) — the full framework references

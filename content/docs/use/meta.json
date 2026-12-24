@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "records",
+    "recycle-bin",
     "views",
     "search",
     "import",

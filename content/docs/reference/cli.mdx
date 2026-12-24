@@ -48,7 +48,8 @@ HOME directory default:
 
 Reads `objectstack.config.ts` if present, otherwise falls back to
 `dist/objectstack.json`. Use this in production containers when you want
-strict behavior.
+strict behavior: without `OS_AUTH_SECRET` it refuses to start, where
+`os start` generates a secret and keeps it in its home directory.
 
 To boot a **published** artifact instead, name it with `OS_ARTIFACT_URL` — an
 absolute `https://`, `http://` or `file://` URL, with an optional `#sha256=`
@@ -113,6 +114,7 @@ exits with an error that names `os init`.
 |---|---|
 | `os compile` (`os build`) | Compile `objectstack.config.ts` → `dist/objectstack.json` |
 | `os validate` | Validate config against the protocol schema |
+| `os verify` | Run the `os validate` rules, then boot the app and test it through its own API |
 | `os lint` | Style and convention checks (recommended in CI) |
 | `os diff <old> <new>` | Compare two configs, detect breaking changes |
 | `os info` | Print metadata summary of a config or artifact |
@@ -120,6 +122,7 @@ exits with an error that names `os init`.
 | `os doctor` | Health check: detects circular deps, broken refs, env issues |
 | `os generate` (`os g`) | Generate TypeScript types / metadata files |
 | `os db clean` | One-time SQLite `VACUUM` + enable incremental auto-vacuum; reports reclaimed bytes (14.5+) |
+| `os db orphans` | (18.1) List detail rows whose master record no longer exists. Deletes only with `--delete`, after writing an export |
 
 `os doctor` is the **first thing to run when something feels off** — it
 catches misconfigurations the runtime would only surface as a runtime
@@ -185,6 +188,19 @@ os migrate apply --allow-destructive --yes         # also drop and tighten (CI /
 os migrate unmapped-columns --object contact --json > contact-unmapped.json
 ```
 
+### Moving to a new major
+
+ObjectStack 18.0 and 19.0 refuse to start on an older database until its
+command has run. The full order is on the
+[upgrade page](/docs/operate/upgrade#version-specific-steps).
+
+| Command | What it does |
+|---|---|
+| `os migrate security-catalog-overlays` | (18.0) Run before the first 18.0 start. Lists stored permission sets and positions whose name a package now holds; `--apply` deletes them |
+| `os migrate organization-ownership` | (18.0) Gives every row an organization. `--out FILE` writes a plan and changes no row; `--apply --plan-file FILE --backup-taken` applies that plan |
+| `os migrate stored-forms` | (19.0) Lists what the move to 19 does with each stored form. Read-only |
+| `os migrate protocol --to 19` | (19.0) Switches the database to protocol 19. Previews until `--apply` |
+
 ### Data migrations
 
 Each of these rewrites rows rather than schema, and is a fact about your
@@ -196,10 +212,26 @@ for you. Unless its row says otherwise, each is a dry run until you pass
 |---|---|
 | `os migrate files-to-references` | (17.0) Converts file-field values stored inline to `sys_file` references. `--apply` records the flag that turns on strict media values for this deployment |
 | `os migrate value-shapes` | (17.0) Scans reference and structured JSON values against their contract. `--apply` records its flag once a scan finds nothing |
-| `os migrate meta --from 17` | Replays the metadata conversion chain over an app's **sources** and lists the edits it makes; `--out FILE` writes the converted stack. An authoring step: it does not touch the database |
+| `os migrate meta --from 18` | Replays the metadata conversion chain over an app's **sources** and lists the edits it makes; `--out FILE` writes the converted stack. An authoring step: it does not touch the database |
 | `os migrate meta --stored` | The same conversion over this deployment's **stored** metadata; `--apply` rewrites the rows |
 | `os migrate account-issuer` | (17.5) Checks that the `sys_account.issuer` column can be dropped. Read-only; exits non-zero while two accounts would collide |
 | `os migrate audit-metadata-bodies` | (17.6) Rewrites the copies of metadata bodies the audit trail and activity stream hold, removing credentials and stored content hashes |
+| `os migrate activity-changed-fields` | (18.0) Makes activity written before 18.0 visible again. Run it right after the upgrade |
+| `os migrate comment-parent-pair` | (18.0) Lets long comment lists include comments written before 18.0. Run it right after the upgrade |
+| `os migrate comment-reactions` | (18.0) Moves emoji reactions to their own records, so the old column can be dropped |
+| `os migrate audit-mail-bodies` | (18.0) Masks mail bodies kept in the audit trail and activity stream |
+| `os migrate packageless-overlays` | (18.3) Moves customizations of an installed app into its `.custom` package |
+| `os migrate audit-key-material` | (18.3) Removes encrypted key columns from the audit copies |
+| `os migrate blank-single-values`, `os migrate blank-multi-values` | (18.3, 18.4) Rewrites stored empty strings and empty lists to `null` |
+| `os migrate option-codes`, `os migrate text-scalars` | (18.3) Rewrites option and text values stored as numbers or booleans to text |
+| `os migrate record-currency-codes` | (18.3) Writes the currency you name into rows that hold an amount but no currency |
+| `os migrate recompute-home-amounts` | (18.4) Recalculates home-currency amounts after an exchange rate was corrected |
+| `os migrate stored-expressions` | (18.4) Fills stored computed fields on rows that have not been saved since the field was added |
+| `os migrate stored-references` | (18.4) Lists stored references whose name more than one package holds. Read-only; `os migrate stored-references bind` settles one |
+| `os migrate audit-side-copies` | (18.5) Removes other records' field values from the audit copies |
+| `os migrate comment-participants` | (19.0) Records who took part in each older comment thread |
+| `os migrate unit-codes` | (19.0) Turns free-text units into unit codes, from a mapping file you write |
+| `os migrate list-preferences` | (19.0) Deletes personal list settings the Console no longer reads. `--apply` needs `--export FILE` |
 | `os migrate summary-nulls` | Fills roll-up `count` / `sum` columns still stored as `NULL` on older parent rows |
 | `os migrate recorded-by` | Rewrites the legacy `'system'` marker in metadata history to `NULL` |
 | `os migrate resume` | Lists migration runs that were interrupted. Read-only until `--run ID`, which resumes or unwinds one |
@@ -237,15 +269,73 @@ os register                   # create an account
 os cloud login | logout | whoami
 ```
 
+## Deploy commands
+
+`os deploy` builds the app, installs it and waits until it is live. It
+deploys to your ObjectOS Cloud environment, or to a server you run once you
+have named it with `os environments use-runtime`. Both arrived in 18.4.
+
+```bash
+os cloud login
+os deploy                     # to your ObjectOS Cloud environment
+os deploy --dry-run           # show what would change; install nothing
+
+os environments use-runtime https://app.example.com --token osk_…
+os deploy                     # now to that server
+```
+
+The token is an [API key](/docs/configure/api-access#api-keys) that server
+issued.
+
 ## Publish / package commands
 
 ```bash
 os package publish            # publish artifact as a versioned package
 os package install <id|file>  # install into a RUNNING runtime: catalog id
                               # (com.acme.crm) or a compiled artifact JSON
-                              # (air-gapped, inline). --runtime / --email /
-                              # --password identify the runtime to install into
+                              # (air-gapped, inline). --url names the runtime,
+                              # --token (or --email / --password) signs in
+os package export             # (18.3) export a running deployment as packages,
+                              # one directory each, in install order
 ```
+
+## Plugin commands
+
+For plugins that contain code, delivered as a signed `.osplugin` file. The
+server loads installed plugins the next time it starts.
+
+| Command | What it does |
+|---|---|
+| `os plugin build` | Compile a plugin into an `.osplugin` file |
+| `os plugin keygen` | (18.3) Create a publisher key pair |
+| `os plugin sign` | Sign the file with the publisher's private key |
+| `os plugin publish` | Publish the signed file to ObjectOS Cloud |
+| `os plugin trust add \| list \| revoke` | (18.3) Manage the publisher keys this server trusts |
+| `os plugin install` | (18.3) Check the signature and every file, then install |
+| `os plugin enable \| disable \| uninstall` | (18.3) Turn an installed plugin on or off, or remove it |
+
+## AI commands
+
+```bash
+os skills install             # (18.6) install the ObjectStack skills for your coding agent
+os skills update              # move them to the version you run now
+os skills status --check      # exit 1 when they do not match, for CI
+os mcp connect                # (18.4) connect Claude Code to your environment
+os mcp connect --url http://localhost:3000   # or to a server you run
+os knowledge status           # (19.0) state of each knowledge source's index
+os knowledge rebuild <source> # (19.0) rebuild one on the server
+```
+
+`os skills` writes to `.claude/skills/`; `--dir` names another agent's
+directory. See [IDE Skills](/docs/build/ai-skills) and
+[Connect AI Tools](/docs/configure/mcp).
+
+## Users and audit
+
+| Command | What it does |
+|---|---|
+| `os user set-password EMAIL` | (19.0) Sets a password directly in the database. It asks for the password, or reads it with `--password-stdin`. It also ends the account's sessions and revokes its API keys |
+| `os audit verify` | (18.4) Checks the sealed audit log and reports rows that were changed or removed. Exits `1` when anything does not verify; `--out FILE` also writes a proof file, which holds personal data |
 
 ## Environment commands
 
@@ -255,9 +345,10 @@ prod) backed by a control plane.
 ```bash
 os environments list
 os environments show <id>
-os environments create <name>
+os environments create --org <org-id> --name <name>
 os environments switch <id>
-os environments bind          # bind local artifact to an environment
+os environments bind <id>     # bind local artifact to an environment
+os environments use-runtime <url> --token <key>   # deploy to a server you run
 ```
 
 ## Test command

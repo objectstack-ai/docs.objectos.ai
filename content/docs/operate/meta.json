@@ -1,5 +1,5 @@
 {
   "title": "Operate",
   "defaultOpen": false,
-  "pages": ["index", "production", "observability", "audit-logs", "backup", "upgrade", "troubleshooting"]
+  "pages": ["index", "production", "observability", "audit-logs", "backup", "upgrade", "plugins", "troubleshooting"]
 }

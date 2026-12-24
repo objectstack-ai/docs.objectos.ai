@@ -1,0 +1,165 @@
+---
+title: Recycle bin
+seoTitle: "Recycle Bin: Undo, Restore and Purge Deleted Records"
+description: Undo a delete, restore a record with the records deleted alongside it, and control who can restore and how long records are kept.
+editions: [community, cloud, enterprise]
+---
+
+When you delete a business record, ObjectOS keeps it in the **recycle bin**
+for a limited time. Restoring it brings back the same record, with the same
+ID, creator and creation date, together with the records that were deleted
+along with it.
+
+The recycle bin arrived in ObjectStack 18.4. Records deleted on an earlier
+release are not in it.
+
+## Undo a delete
+
+After you delete one record, a message says it moved to the recycle
+bin. If you are allowed to restore your own deletes, the
+message also has an **Undo** button. Click it and the record is back.
+
+If you don't see **Undo**, or the message is gone, ask an administrator to
+restore the record from Setup.
+
+> The message after deleting several records at once has no **Undo**. An
+> administrator restores those records one by one from Setup.
+
+## Restore from Setup
+
+Open **Setup → Audit & Data → Recycle Bin**. The page opens on every deleted
+record you manage, newest first.
+
+| Column | What it shows |
+|---|---|
+| **Record** | The deleted record, and how many related records went with it |
+| **Object** | What kind of record it is |
+| **Deleted by** / **Deleted** | Who deleted it, and when |
+| **Kept until** | The date it is removed for good |
+
+Click **Restore** on a row to put it back. Pick an object in the list to see
+only its records.
+
+**Empty recycle bin** appears once you pick an object. It removes every
+deleted record of that object for good, and it cannot be undone.
+
+If the page says you have no recycle bin to manage, you need the
+[permission below](#who-can-restore).
+
+## What goes in the bin
+
+| Delete | Recoverable? |
+|---|---|
+| A business record, deleted on its own page, from a list or by ID through the API | Yes |
+| Child records deleted together with their parent | Yes, together with the parent. They cannot be restored alone |
+| Records deleted by a filter through the API | No |
+| Platform records such as users, positions and settings (`sys_`, `cloud_`, `ai_` objects) | No |
+| A record deleted with the permanent-delete option | No |
+
+A few things do not come back with a record:
+
+- **Secret fields** return empty. Enter the value again.
+- **Automation does not run.** A restore is not a create, so flows that start
+  on record creation stay quiet.
+- **Links that changed in the meantime** stay as they are. If another record
+  pointed to the deleted one and has since been pointed elsewhere, the newer
+  link wins.
+
+## When a restore is refused
+
+A restore either brings everything back or changes nothing. When it is
+refused, the message gives the reason:
+
+| Reason | What to do |
+|---|---|
+| Another record now has the same unique value | Change that record's value, then restore |
+| The parent record is also in the recycle bin | Restore the parent first |
+| The parent record was permanently deleted | The record can no longer be restored |
+| The package that provided the object was uninstalled | Install the package again, then restore |
+
+## Who can restore
+
+Two permissions, set per object in a
+[permission set](/docs/configure/permissions/permission-sets), control the bin:
+
+| Permission | Allows |
+|---|---|
+| `allowRestoreOwnDeleted` | Restoring records you deleted yourself, including the **Undo** button |
+| `manageRecycleBin` | Seeing and restoring anyone's deleted records, and removing them for good |
+
+Both need read access to the object. `modifyAllRecords` includes both, and
+`manageRecycleBin` includes `allowRestoreOwnDeleted`. The right to delete
+includes neither, so grant restore separately:
+
+```ts
+import { definePermissionSet } from '@objectstack/spec';
+
+export const SalesRep = definePermissionSet({
+  name: 'sales_rep',
+  label: 'Sales Rep',
+  objects: {
+    crm_account: {
+      allowRead: true,
+      allowEdit: true,
+      allowDelete: true,
+      allowRestoreOwnDeleted: true,
+    },
+  },
+});
+```
+
+The bin also respects field permissions: a field you cannot see on the live
+record is left out of the deleted one.
+
+## How long records are kept
+
+The default is **30 days**. On a self-managed deployment, change it with an
+environment variable:
+
+```bash
+OS_RECYCLE_BIN_RETENTION_DAYS=90
+```
+
+The value must be a positive whole number. With any other value, deletes are
+refused until you correct it.
+
+The date is fixed when the record is deleted, so a new setting applies only to
+later deletes. The **Kept until** column always shows the date that applies.
+
+The recycle bin does not replace backups. See
+[Backup](/docs/operate/backup) for recovering from larger losses.
+
+## Use the API
+
+A delete that kept the record returns `recycleBinEntryId`. If it is missing,
+the delete was permanent.
+
+```bash
+# Delete a record; the answer carries recycleBinEntryId
+curl -X DELETE https://your-host/api/v1/data/crm_account/acc_123 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Restore it
+curl -X POST https://your-host/api/v1/data/crm_account/recycle-bin/ENTRY_ID/restore \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+| Request | What it does | Permission |
+|---|---|---|
+| `GET /api/v1/data/recycle-bin` | Lists entries across every object you manage | `manageRecycleBin` |
+| `GET /api/v1/data/{object}/recycle-bin` | Lists one object's entries | `manageRecycleBin` |
+| `POST /api/v1/data/{object}/recycle-bin/{entryId}/restore` | Restores one entry | `allowRestoreOwnDeleted` for your own, `manageRecycleBin` for others' |
+| `DELETE /api/v1/data/{object}/recycle-bin/{entryId}` | Removes one entry for good | `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin` | Empties the object's bin | `manageRecycleBin` |
+
+A refused restore answers `409` with one of `RESTORE_UNIQUE_VALUE_TAKEN`,
+`RESTORE_PARENT_IN_RECYCLE_BIN`, `RESTORE_PARENT_PURGED` or
+`RESTORE_PACKAGE_UNINSTALLED`.
+
+## Where to go next
+
+| I want to… | Read |
+|---|---|
+| Work with records day to day | [Working with records](/docs/use/records) |
+| Grant the restore permissions | [Permission sets](/docs/configure/permissions/permission-sets) |
+| Protect against larger data loss | [Backup](/docs/operate/backup) |

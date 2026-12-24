@@ -1,0 +1,124 @@
+---
+title: Install Plugins
+seoTitle: "Install Plugins: Signed Artifacts and Trusted Keys"
+description: Install a signed plugin file on a self-managed server, and control which publishers the server trusts.
+editions: [community, enterprise]
+---
+
+A **plugin** adds code to the server, such as a new service or integration. It
+arrives as one `.osplugin` file with a separate signature file. The server
+installs it only if you trust the publisher who signed it.
+
+This page is about plugins that contain code. To install apps made of metadata,
+see [Packages](/docs/build/packages) and [Marketplace](/docs/build/marketplace).
+
+> **A plugin runs inside the server process, with no isolation.** A signature
+> proves who built the file, not that the code is safe. Trust a publisher only
+> if you would run their code on your server.
+
+## Install a plugin
+
+Run these commands in the project directory, on the server.
+
+**1. Trust the publisher.** Get their public key (`.pub.pem`) and key ID through
+a channel you trust, then add the key:
+
+```bash
+os plugin trust add ./acme.pub.pem --key-id acme-2026
+```
+
+**2. Install the file.** Keep the signature next to it, with the same name plus
+`.sig`:
+
+```bash
+os plugin install ./com.acme.stripe-1.0.0.osplugin
+```
+
+The command checks the signature and every file inside. If anything is wrong, it
+installs nothing and says why.
+
+**3. Restart the server.** Plugins load at startup.
+
+The trusted keys are stored in the environment's database. The commands use
+`OS_DATABASE_URL` or the project's database. Pass `--database-url` to name
+another.
+
+## Checked at every start
+
+The server checks each plugin again before loading it. It refuses a plugin if
+its files changed since the install, or if its key was revoked. A refused
+plugin is named in the startup log, and none of its code runs.
+
+## Manage plugins
+
+| Task | Command |
+|---|---|
+| Stop loading a plugin, but keep it installed | `os plugin disable com.acme.stripe` |
+| Load it again | `os plugin enable com.acme.stripe` |
+| Remove it | `os plugin uninstall com.acme.stripe` |
+
+Each takes effect at the next start. To upgrade, install the new version's file
+and restart.
+
+## Manage trusted keys
+
+| Task | Command |
+|---|---|
+| List trusted and revoked keys | `os plugin trust list` |
+| Stop trusting a key | `os plugin trust revoke acme-2026` |
+
+Revoking a key blocks new installs at once. Plugins already running with it keep
+running until the next start, so restart the server if a key was stolen.
+
+Adding and revoking keys is recorded in the [audit log](/docs/operate/audit-logs).
+
+## Publish your own plugin
+
+**1. Create a key pair.** Do this once. Keep the `.key.pem` file private and
+give the `.pub.pem` file to the people who install your plugin.
+
+```bash
+os plugin keygen --out ./keys/acme --key-id acme-2026
+```
+
+**2. Build and sign.**
+
+```bash
+os plugin build
+os plugin sign ./com.acme.stripe-1.0.0.osplugin \
+  --key ./keys/acme.key.pem --key-id acme-2026
+```
+
+**3. Deliver** the `.osplugin` file together with its `.osplugin.sig` file.
+
+The plugin's manifest must declare `runtime: 'node'`. The other values,
+`sandbox` and `worker`, can be declared, but the server does not load them yet.
+
+## Test without a signature
+
+While developing, you can install an unsigned file:
+
+```bash
+os plugin install ./my-plugin-0.1.0.osplugin --trust-unsigned
+```
+
+The server logs a warning at every start. Do not use this in production. The
+option never skips a signature that is present but wrong.
+
+## If an install is refused
+
+| Error | Fix |
+|---|---|
+| `signature_missing` | Put the `.sig` file next to the plugin, or pass its path with `--sig` |
+| `signature_key_untrusted` | Add the publisher's key with `os plugin trust add` |
+| `signature_key_revoked` | Ask the publisher for a file signed with a new key |
+| `signature_invalid` | The file is damaged or was changed. Download it again |
+| `manifest_invalid` | The file was built for another version. Ask the publisher to rebuild it |
+
+Add `--json` to get these codes in a script.
+
+## Where to go next
+
+- [Packages](/docs/build/packages) — apps made of metadata
+- [Production readiness](/docs/operate/production) — hardening a server
+- [CLI reference](/docs/reference/cli) — all `os` commands

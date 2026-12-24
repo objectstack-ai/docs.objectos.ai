@@ -56,6 +56,14 @@ You'll see:
 🗄️ Database: file:~/.objectstack/data/objectstack.db
 🎯 Environment: env_local
   → Starting server...
+  ⚠ Production mode, and this server keeps these on its own disk:
+      · Database: a SQLite file, ~/.objectstack/data/objectstack.db (OS_DATABASE_URL is not set)
+      · Sign-in secret: generated and kept in ~/.objectstack/auth-secret (OS_AUTH_SECRET is not set)
+      · Data key, which encrypts saved passwords and API keys: kept in ~/.objectstack/dev-crypto-key (OS_SECRET_KEY is not set)
+    If this disk is not kept (a container replaced, a machine rebuilt), they are lost: the data, every
+    sign-in and every saved credential.
+    To move them off this disk, set OS_DATABASE_URL, OS_AUTH_SECRET and OS_SECRET_KEY, carrying the current values over from the files above.
+    Administrators see this notice in the Console too.
 
   ✓ Server is ready
 
@@ -67,20 +75,21 @@ You'll see:
   Mode:    production
   Driver:  SqlDriver(better-sqlite3)  → ~/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 32 loaded
+  Plugins: 38 loaded
 
   Press Ctrl+C to stop
 ```
 
-That's it. You're running ObjectOS Community, the open-source runtime. See
+That's it. You're running ObjectOS Community, the open-source runtime. The
+warning is about keeping your data: on your own machine you can ignore it. See
 [Compare Editions](/docs/editions/compare) for what ObjectOS Cloud and
 ObjectOS Enterprise add on top of it.
 
-That block is transcribed from `@objectstack/cli` 17.7.0 booting an empty
+That block is transcribed from `@objectstack/cli` 19.0.0 booting an empty
 kernel. Home paths show as `~/…` — the CLI prints yours expanded. Your own boot
 also prints a `No objectstack.config.ts or artifact found` line before the
-server starts, plus startup advisories (local storage driver, dev crypto key,
-boot diagnostics) and the full list of loaded plugin names, both of which
+server starts, plus startup advisories (local storage driver, new data key)
+and the full list of loaded plugin names, both of which
 depend on your environment.
 
 ### What's running
@@ -145,7 +154,7 @@ and seed data. No restart required.
 ```bash
 os start --port 3200                       # different port
 os start --database postgres://...         # external database
-os start --auth-secret "$(openssl rand -hex 32)"  # enable auth in /api/v1/auth/*
+os start --auth-secret "$(openssl rand -hex 32)"  # your own sign-in secret
 os start --home /var/lib/objectos          # persistent home (production)
 ```
 
@@ -178,15 +187,15 @@ You'll see:
 
 ◆ Compile
 ────────────────────────────────────────
-  ✓ Build complete (312ms)
+  ✓ Build complete (154ms)
 
   Data: 1 Objects  3 Fields
-  UI: 0 Apps
+  UI: 1 Apps  1 Views
   Logic: 0 Flows
   Security: 0 Positions  0 Permissions
   Runtime: 0 plugins
 
-  Artifact: my-app/dist/objectstack.json (2.2 KB)
+  Artifact: my-app/dist/objectstack.json (3.0 KB)
 
   → Starting dev server (local mode)...
 🎯 Environment ID: env_local
@@ -211,13 +220,13 @@ You'll see:
   Mode:    development
   Driver:  SqlDriver(better-sqlite3)  → my-app/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 38 loaded
+  Plugins: 44 loaded
 
   Press Ctrl+C to stop
 ```
 
 That block is transcribed from the dev server on a scaffold created by
-`@objectstack/cli` 17.7.0. Project paths show as `my-app/…` — the CLI prints
+`@objectstack/cli` 19.0.0. Project paths show as `my-app/…` — the CLI prints
 yours expanded, and the `Build complete` timing is whatever the transcribing
 machine measured, so yours will differ. Your own run also prints per-step
 compile progress, startup advisories (configuration load, dev secret-field
@@ -278,9 +287,9 @@ have:
 - **`/api/v1/data/my_app_task`** — create, read, update and delete, with
   filter, sort and pagination ([REST API](/docs/reference/rest-api)). It
   answers signed-in callers only, so sign in as the dev admin first (below).
-- **A generated list, form and record page** — the scaffold declares no app
-  yet, so nothing in the Console links to them; open
-  `http://localhost:3000/_console/apps/setup/my_app_task`.
+- **A generated list, form and record page** — open
+  `http://localhost:3000/_console/apps/com.example.my-app/my_app_task`. To put
+  Tasks in the app's menu, add an entry to `src/apps/main.app.ts` (below).
 - **A Task row in the permission-set editor** — Setup → Access &
   Sharing → Positions and Permissions, open a set in Studio: create, read, edit and delete for that set.
 - **Audit log entries** — each create, update and delete, listed under
@@ -296,20 +305,30 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 curl -b cookies.txt http://localhost:3000/api/v1/data/my_app_task
 ```
 
+The scaffold's app menu lists only its sample object. To add Tasks, open
+`src/apps/main.app.ts` and:
+
+1. import the object: `import task from '../objects/task.object';`
+2. add this entry to `navigation`:
+   `{ id: 'task_nav', type: 'object', label: 'Tasks', objectName: task.name },`
+
 ### Project layout
 
 ```text
 my-app/
+├── app.test.ts              # a first test: every object reaches the app
 ├── objectstack.config.ts    # defineStack(): manifest + one key per barrel
 ├── src/                     # one index.ts barrel per directory
 │   ├── actions/
-│   ├── apps/
+│   ├── apps/                # main.app.ts, the app and its menu
 │   ├── dashboards/
+│   ├── datasets/
 │   ├── flows/
 │   ├── objects/             # index.ts + my_app_item.object.ts, the sample object
 │   ├── picklists/
+│   ├── security/            # permission sets
 │   ├── skills/
-│   └── views/
+│   └── views/               # my_app_item.view.ts, the sample list
 ├── dist/
 │   └── objectstack.json     # Compiled artifact (regenerated on save)
 ├── .objectstack/            # Local SQLite databases (the dev server creates them)
@@ -351,18 +370,17 @@ Either path gives you these plugins automatically:
 > FLS), Audit, Sharing, Platform objects, Metadata, ObjectQL, the default
 > datasource plus the external-datasource and datasource-admin services, Queue,
 > Jobs, Cache, Settings, Email, SMS, Messaging, Storage, Analytics, external
-> validation, Marketplace, Package management, Migration recovery, the Setup and
-> Account apps, and the Console UI.
+> validation, Marketplace, Package management, Migration recovery, the Setup,
+> Account and Workbench apps, and the Console UI.
 
-Path B also loads the automation service plus the record-change, schedule,
-time-relative and inbound HTTP/webhook flow triggers, because the scaffold's
-`objectstack.config.ts` declares `requires: ['automation', 'triggers']`. It
-also opens a dedicated telemetry datasource, a second SQLite file beside the
-database, because `npx objectstack dev` runs in development mode.
+Path B also loads the automation service, approvals, and the record-change,
+schedule, time-relative and inbound HTTP/webhook flow triggers, because the
+scaffold's `objectstack.config.ts` declares
+`requires: ['automation', 'triggers', 'approvals']`.
 
 You don't import or wire any of them — the list above loads even when nothing
-declares it, the automation service and flow triggers activate when something
-declares it needs them, and development mode adds the telemetry datasource.
+declares it, and automation, approvals and the flow triggers activate when
+something declares it needs them.
 
 ## Next steps
 
