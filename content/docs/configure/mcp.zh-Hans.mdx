@@ -3,7 +3,7 @@ title: 接入 AI 工具（MCP）
 description: 把 Claude Code、Claude Desktop 或任意 MCP 客户端指向你的 ObjectOS 应用，让 Agent 在你的权限模型约束下处理你的数据。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 0f06f0eb0bee96c4c5a9bb7c7754d12d2b4a91d61135dfc8f0dc7f11316cd743
+  source_sha: df17b3fec4b8678a0be351e2d6368c3bd4a33d23bd80632964b5a5d5fd31571d
   guide_rev: 1
   mode: auto
 ---
@@ -134,6 +134,8 @@ What objects does this app have, and what fields does the main one carry?
 Agent 也可以**构建应用**：创建和更改它的对象、视图、页面、仪表盘、流程、动作和权限集，而不仅仅是它的记录。在有人发布之前，它构建的一切都是**草稿**。
 
 **请求 `metadata:write`。** 构建工具只提供给授权中包含 `metadata:write` scope 的浏览器登录。如果你的客户端按名称请求 scope，请加上它；如果你登录时没有它，请重新连接。API Key 从不开放构建工具。该 scope 只开放工具，别无其他：每次调用都以你的身份运行，并且你需要 `manage_metadata` 权限，与 [AI Builder](/docs/build/ai-builder) 相同。没有它，这些工具不会被列出。
+
+> **ObjectOS Enterprise 18.6.0** 在许可证包含产品内 AI 的部署上，用同一个 scope 提供一套较早的构建工具，例如 `create_object` 和 `apply_blueprint`。规则相同：只写草稿，由人来发布。参见[在 18.6.0 上用 AI 构建](/docs/deploy/enterprise-releases#building-with-ai-on-1860)。
 
 | 工具 | 用途 |
 |---|---|
