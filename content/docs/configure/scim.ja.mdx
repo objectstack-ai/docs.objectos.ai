@@ -1,0 +1,104 @@
+---
+title: SCIM プロビジョニング
+seoTitle: "SCIM 2.0 プロビジョニング：ユーザーの作成と無効化"
+description: アイデンティティプロバイダーから SCIM 2.0 で ObjectOS のユーザーを作成、更新、無効化します。有効にする方法、Okta や Microsoft Entra ID の接続、グループから権限セットへのマッピング、そして誰かが退職したときに起こることを説明します。
+editions: [community, enterprise]
+translation:
+  source_sha: ff88236200ed51f9da88814ba42e83bf9f4c4a14979d5d695d57c1ac0aeadf78
+  guide_rev: 1
+  mode: auto
+---
+
+SCIM 2.0 では、アイデンティティプロバイダーが ObjectOS のアカウントを管理します。そちらで人を割り当てると、ここにアカウントが現れます。そちらで無効化すると、リクエストから数秒以内にここでのアクセスが終わります。
+
+SCIM が管理するのはアカウントです。サインインは[シングルサインオン](/docs/configure/authentication)が担い、通常は同じプロバイダーで別に設定します。
+
+| | **Community** | **Enterprise** |
+|---|---|---|
+| SCIM 2.0 | 含まれます。`OS_SCIM_ENABLED=true` を設定するまでオフです | ライセンスがあればデフォルトで有効。`OS_SCIM_ENABLED=false` でオフにします。 |
+| プロバイダーが何をしたかの確認 | 監査ログ | 監査ログと [SCIM プロビジョニングのページ](#enterprise-adds) |
+
+> 私たちは、Okta と Microsoft Entra ID が送るリクエストを送信する SCIM クライアントで、エンドツーエンドにテストしました。実際の Okta や Entra ID のテナントではまだテストしていません。まず 1 人のテストユーザーで試してください。
+
+## 始める前に [#before-you-start]
+
+- **プラットフォーム管理者**のアカウント。SCIM の認証情報の作成とグループのマッピングは、プラットフォーム管理者だけができます。
+- アイデンティティプロバイダーから到達できる、デプロイメントの `https://` アドレス。このページでは `https://objectos.example.com` と表記します。
+
+## 1. 認証情報を作成する [#1-create-a-credential]
+
+1. Setup で **SCIM Credentials**（SCIM 資格情報）を開き、**Mint Credential**（資格情報を発行）を選びます。
+2. **Connection ID** を入力します。`okta-prod` のような、変わらない名前です。この接続が行うすべての変更は、この名前で記録されます。
+3. 必要に応じて、ラベルと有効期限を追加します。
+4. トークンをコピーします。**表示されるのは一度だけ**で、後から読み取ることはできません。
+
+トークンを交換するには、同じ Connection ID で 2 つ目の認証情報を作成し、アイデンティティプロバイダーをそれに切り替え、同期が成功したことを確認してから、古い方に **Revoke Credential**（資格情報を失効）を使います。
+
+## 2. アイデンティティプロバイダーを接続する [#2-connect-the-identity-provider]
+
+| 設定 | 値 |
+|---|---|
+| Base URL（Entra ID：**Tenant URL**） | `https://objectos.example.com/api/v1/auth/scim/v2` |
+| 認証 | Bearer トークン：コピーしたもの（Entra ID：**Secret Token**） |
+| ユーザーの一意の識別子 | `userName` |
+
+**Okta。** アプリの **General** タブで、**Provisioning** を **SCIM** に設定します。**Provisioning → Integration** で上の値を入力し、認証モードに **HTTP Header** を選び、**Push New Users**、**Push Profile Updates**、**Push Groups** を有効にします。**To App** で **Create Users**、**Update User Attributes**、**Deactivate Users** を有効にします。その後、アプリに人を割り当てます。
+
+**Microsoft Entra ID。** ギャラリーにないエンタープライズアプリケーションを作成します。**Provisioning** で **Automatic** を選び、上の値を入力します。デフォルトの属性マッピングはそのままにし、スコープを **Sync only assigned users and groups** に設定して、人を割り当てます。プロビジョニングをオンにする前に、**Provision on demand** で 1 人だけ試してください。その後、Entra ID は約 40 分ごとに同期します。
+
+新しいアカウントはデフォルトの組織の通常のメンバーで、パスワードはありません。シングルサインオンだけでサインインさせたい場合は、これらのアカウントにパスワードを設定しないでください。
+
+**上司。** ObjectStack 18.6 から、`manager` 属性が ObjectOS でのその人の上司を設定します。プロバイダーが完全なユーザーレコードを送り、`manager` をマッピングしていない場合、手動で入力した上司は同期によって消えます。先にマッピングしてください。
+
+## 3. グループを権限セットにマッピングする [#3-map-groups-to-permission-sets]
+
+アイデンティティプロバイダーのグループは、**通常の権限セットを 1 つ**付与できます。誰かを管理者にすることは決してできず、そのようなマッピングは拒否されます。プラットフォーム管理者として、API でマッピングを保存します。
+
+```bash
+curl -X POST "$BASE/api/v1/auth/admin/scim/set-group-mapping" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"connectionId": "okta-prod", "groupDisplayName": "Sales", "permissionSet": "sales_user"}'
+```
+
+- **プロバイダーが ID を送る場合は、ID で照合します。** Entra ID はグループの Object ID を送ります。`groupDisplayName` の代わりに `groupExternalId` を使えば、グループの名前を変えても何も変わりません。
+- **名前によるマッピングは、完全に一致する名前にだけ一致します。** プロバイダーでグループの名前を変えると、マッピングを更新するまで、メンバーは権限セットを失います。名前の変更と同時にマッピングを更新してください。
+- マッピングのないグループは何も付与しません。グループから外された人は、そのグループが与えていたものを失います。
+
+## 誰かが退職したとき [#when-someone-leaves]
+
+プロバイダーが人を無効化すると、ObjectOS は同じリクエストの中で次のことを行います。
+
+- その人のパスワード、開いているブラウザセッション、API キー、MCP 経由で接続した AI エージェントを拒否します。
+- グループが与えていた権限セットを取り戻します。
+- その人が責任者であるすべての [AI サービスアカウント](/docs/configure/mcp)を停止します。そのため、それらのアカウントのキーは拒否されます。
+- アカウント、メンバーシップ、その人が作成したものはすべて残し、誰かが仕事を引き継げるようにします。
+
+私たちのテストでは、これらはそれぞれリクエストから 1 秒以内に有効になりました。これにプロバイダー自身の遅延が加わります。Entra ID では 40 分かかることがあるので、急ぐ場合は **Provision on demand** を使ってください。
+
+**最後の管理者は無効化できません。** 常に誰かがサインインできるよう、そのリクエストは拒否されます。
+
+**誰かを再び有効化すると**、その人はグループが与える権限セットを取り戻します。異なる点が 3 つあります。
+
+- **API キーは失効したままです**（ObjectStack 18.4 から）。本人が新しいキーを作成します。
+- **ローカルパスワード**は、ObjectStack 18.6、つまり Enterprise 18.6.0 では再び使えるようになります。その人がローカルパスワードを持っていた場合は、再び有効化する前に新しいものを設定してください。19.0 からは、無効化するとパスワードが削除され、戻るのはシングルサインオンだけです。
+- **その人の AI サービスアカウントは停止したままです。** 本人が再び有効になった後、または別の責任者が指定された後、管理者が各アカウントを再開します。再開すると、そのキーは再び使えます。
+
+## Enterprise で追加されるもの [#enterprise-adds]
+
+**SCIM プロビジョニングのページ**は、各接続が何をしたかをプラットフォーム管理者に示します。Enterprise 18.6.0 では Setup → Access Control → **SCIM provisioning**（SCIM プロビジョニング）にあります。
+
+| セクション | 表示内容 |
+|---|---|
+| **Connections**（接続） | 各認証情報：誰が作成したか、有効かどうか、いつ期限が切れるか |
+| **Last sync per connection**（接続ごとの最後の同期） | プロバイダーが最後に変更を行った時刻と、これまでの変更の件数 |
+| **Recent SCIM operations**（最近の SCIM 操作） | 作成、更新、無効化されたすべてのアカウントと、グループのすべての変更。[Audit Log Export](/docs/operate/audit-compliance#export) 権限セットを持つ人がエクスポートできます。 |
+| **Refused SCIM requests**（拒否された SCIM リクエスト） | ObjectOS が拒否したものと、そのステータスと理由 |
+| **Group mappings**（グループのマッピング） | どのグループがどの権限セットを付与するか |
+
+トークンが間違っているリクエストは、どの接続にも属さないため一覧されません。プロバイダー自身のログで探してください。
+
+## 次へ [#next]
+
+- [Okta での SSO](/docs/configure/sso-okta) と [Microsoft Entra ID での SSO](/docs/configure/sso-entra-id)：同じプロバイダーでのサインイン。
+- [権限セット](/docs/configure/permissions/permission-sets)：グループのマッピングが付与するもの。
+- [監査コンプライアンス](/docs/operate/audit-compliance)：すべての変更の記録をエクスポートする。

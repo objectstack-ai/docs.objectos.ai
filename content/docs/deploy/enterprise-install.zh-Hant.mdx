@@ -1,0 +1,120 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 安裝 Enterprise
+seoTitle: "安裝 ObjectOS Enterprise：用 Docker Compose 一條命令完成"
+description: 用部署包在一臺乾淨的 Linux 主機上安裝 ObjectOS Enterprise：主機需要什麼、那一條命令、第一個賬號、HTTPS、郵件、AI，以及安裝中斷時要檢查什麼。
+editions: [enterprise]
+translation:
+  source_sha: eef1375a848c0c2ee6b29f28640ec04d73ad2383eb194990bef7a222e7e76fb5
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS Enterprise 用**部署包**安裝，只需一條命令，裝在一臺帶 Docker Compose 的 Linux 主機上。本頁帶你從一臺乾淨的主機走到可以登入的 Console。內容以 Enterprise 18.6.0 為準。
+
+- 在 Kubernetes 上，請使用 [Helm chart](/docs/deploy/kubernetes#the-helm-chart)。
+- 在沒有外網的主機上，請先製作一個[離線包](/docs/deploy/offline-bundle)。
+
+## 你會收到什麼 [#what-you-receive]
+
+| 你會得到 | 用途 |
+|---|---|
+| 你所用版本的**映象摘要** | 指明確切的映象。按摘要安裝，絕不按標籤安裝。 |
+| 一個**映象倉庫拉取令牌** | 讓 Docker 登入私有映象倉庫。使用離線包時不需要。 |
+| 你的**許可證**，一個只有一行的檔案 | 開啟 Enterprise 功能。[許可](/docs/deploy/licensing)說明了兩種模式。 |
+| **部署包** | Compose 技術棧、Helm chart、本頁用到的指令碼及其指南 |
+
+## 主機需要什麼 [#what-the-host-needs]
+
+- x86-64 上的 Linux（`linux/amd64`），這是映象釋出的唯一架構。
+- Docker Engine 24 或更高版本，Compose 外掛 **2.24.4 或更高版本**。用 `docker compose version` 檢查。
+- 80 和 443 埠空閒。自帶的反向代理 Caddy 會監聽它們。
+- 足夠存放資料庫、上傳的檔案和備份的磁碟空間。
+
+這些指令碼只需要 `bash` 和 Docker，主機上不需要其他東西。
+
+## 安裝 [#install]
+
+```bash
+docker login <registry>          # the password is your pull token
+cd deploy
+./install.sh --image <image reference from your release>@sha256:<digest> \
+             --license-file ./license.txt \
+             --url https://os.example.com \
+             --admin-email you@example.com
+```
+
+完成後，開啟這個 URL，用你填寫的地址登入。生成的密碼在指令碼旁邊的 `initial-admin-password` 檔案中。首次登入後請修改密碼，然後刪除這個檔案。
+
+指令碼會依次完成以下步驟，並逐一打印出來：
+
+1. 檢查主機。如果已有另一個部署或它的資料，就停止。
+2. 寫入設定檔案 `.env`，其中包含新的金鑰和新的資料庫密碼。已有的 `.env` 會保留。
+3. 拉取映象並檢查許可證。任何一項失敗，它都會說明原因，並且不啟動任何東西。
+4. 啟動技術棧，等待它就緒。首次啟動會建立資料庫模式，需要幾分鐘。
+5. 建立第一個賬號，它是單組織部署的所有者。
+6. 像瀏覽器一樣開啟公開地址，只有得到響應時才報告成功。
+
+你可以再次執行它：它會保留你已有的設定和賬號。
+
+### 選項 [#options]
+
+| 選項 | 含義 |
+|---|---|
+| `--db` | `postgres` 執行自帶的 PostgreSQL，是預設值。`external` 使用你自己的 PostgreSQL，我們建議在生產中使用。`sqlite` 把資料儲存在一個檔案中，適合試用或小型安裝。 |
+| `--url` | 人們開啟的地址。不填時為 `http://localhost`。 |
+| `--admin-email` | 建立第一個賬號。不填時，請開啟 URL 自行註冊：第一個註冊的人就是部署的所有者。 |
+| `--audit-archive` | 超過 90 天的審計記錄去哪裡：`file`（預設，資料卷中的一個檔案）、`off`（留在主資料庫中），或第二個 PostgreSQL 資料庫。 |
+| `--bundle` | 從[離線包](/docs/deploy/offline-bundle)安裝。 |
+| `--yes` | 不提問。 |
+
+## 多個組織 [#several-organizations]
+
+除非你在**首次啟動之前**另行指定，否則一個部署只執行一個組織。`install.sh` 寫好 `.env` 後會立即啟動技術棧，所以順序如下。
+
+> **警告：** 第 2 步會刪除這個部署的資料。只有在全新的、還沒有任何內容的部署上，才照此列表操作。
+
+1. 執行 `install.sh`，**不要**帶 `--admin-email`。
+2. 執行 `docker compose down -v`。這會**刪除資料卷**。它不會清空你自己的資料庫（`--db external`）。這種情況下，請根據 `.env.example` 手動編寫 `.env`，然後從第 3 步開始。
+3. 設定[環境變數](/docs/reference/environment-variables#multi-organization-deployments)中為多組織部署列出的四個變數。缺少任何一個，啟動都會被拒絕。
+4. 執行 `docker compose up -d`。
+5. 執行 `./install.sh --admin-email`，地址填寫你在 `OS_PLATFORM_OWNER_EMAIL` 中給出的那個，使所有者的賬號成為第一個賬號。
+
+然後以所有者身份登入，開啟 **Setup → Organizations**，建立每個組織並邀請其成員。[多組織](/docs/deploy/multi-organization)介紹了各種姿態和許可證。
+
+## 安裝之後 [#after-the-install]
+
+1. **備份**，並把 `.env` 複製到安全的地方。它儲存著開啟已儲存機密的金鑰。參見 [Enterprise 備份](/docs/operate/enterprise-backup)。
+2. **接入郵件。** 在設定郵件提供商之前，訊息只會被記錄，不會發送，所以邀請和重設密碼的郵件都不會送達。
+3. 如果你想使用產品內 AI，**接入一個 AI 提供商**，並給每個要使用它的人分配一個 **AI 席位**：平臺管理員開啟 **Setup → Users**，對這個人執行 **Assign AI Seat**。加入部署不會自動得到席位，沒有席位的人會看到 "AI assistant unavailable"。
+4. **安裝你的應用**：用 `./install-packages.sh` 從檔案安裝，或從應用市場安裝。
+5. 投入生產之前，**校驗映象**。部署包的 README 中有校驗簽名、元件清單和構建記錄的命令。
+
+### 設定 [#settings]
+
+部署包中的 `.env.example` 說明了每一項設定。修改 `.env` 後，執行 `docker compose up -d`。
+
+### HTTPS [#https]
+
+使用 `https://` 的 URL 時，Caddy 會自行獲取證書。域名必須解析到這臺主機，並且 80 和 443 埠必須能從網際網路訪問。做不到時，請使用你自己的證書；部署包中的安裝指南說明了要改什麼。
+
+### 遙測 [#telemetry]
+
+Enterprise 映象中的 Console 不向任何第三方遙測服務上報。它本來會上報的地址在構建映象時就被移除，每次構建都會檢查這一點，也沒有任何設定可以把它開啟。普通許可證仍然每天向其控制平面校驗一次，物理隔離許可證則不會（[許可](/docs/deploy/licensing)）。
+
+## 安裝中斷時 [#when-it-stops]
+
+| 你看到的 | 處理辦法 |
+|---|---|
+| "pull failed" | 它上面的幾行說明了原因：沒有登入映象倉庫、令牌錯誤或已過期、摘要輸錯，或無法連到映象倉庫。修正後再次運行同一條命令。 |
+| 有部署 "already runs on this host"，或它的卷還在 | 到那個部署自己的目錄中操作。要遷移它，請在那裡備份，然後[在這裡恢復](/docs/operate/enterprise-backup#move-to-another-host)。 |
+| "did not become ready" | 在主機上檢視 `docker compose logs migrate app`。輸出可能包含配置，請不要公開分享。 |
+| 啟動被拒絕，並點名了一項設定 | 設定它。`.env.example` 有說明。 |
+| 登入返回 `403 INVALID_ORIGIN` | 讓 `OS_AUTH_URL` 與瀏覽器中的地址完全一致，末尾不帶斜槓。 |
+| 許可證沒有生效 | 執行 `./license-check.sh`。它會說明問題所在。 |
+
+## 下一步 [#next]
+
+- [Enterprise 備份](/docs/operate/enterprise-backup)
+- [Enterprise 升級](/docs/operate/enterprise-upgrade)
+- [生產就緒](/docs/operate/production)

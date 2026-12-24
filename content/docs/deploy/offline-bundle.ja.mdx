@@ -1,0 +1,90 @@
+---
+title: オフラインバンドル
+seoTitle: "オフラインバンドルで ObjectOS Enterprise をインストールする"
+description: インターネットに接続できないホストで ObjectOS Enterprise をインストールし、アップグレードします。接続されたマシンでバンドルを作成し、持ち込み、確認し、そこからインストールします。
+editions: [enterprise]
+translation:
+  source_sha: ac2608ad0b4ca7fccf398a41cee96af428437b5c0778131001df02c30c04c89f
+  guide_rev: 1
+  mode: auto
+---
+
+オフラインバンドルには、切断されたホストが ObjectOS Enterprise を実行するために必要なものがすべて入っています。イメージ、スクリプト、Helm チャート、そしてアプリパッケージです。インターネットに接続できる場所で作成し、持ち込んで、そこからインストールします。
+
+**エアギャップライセンス**も必要です。通常のライセンスはオンラインで検証されるため、ここでは機能しません。[エアギャップデプロイメント](/docs/deploy/air-gapped)を参照してください。
+
+## ネットワークなしで動作するもの [#what-works-without-a-network]
+
+| 動作するもの | 動作しないもの |
+|---|---|
+| インストール、アップグレード、バックアップ、復元 | レジストリからのイメージのプル。バンドルが代わりになります。 |
+| イメージの中で検証されるエアギャップライセンス | 通常のオンラインライセンス |
+| ファイルからのアプリパッケージのインストール | マーケットプレイスの閲覧 |
+| 自社のデータに対する Console | デプロイメントの ObjectOS Cloud への接続 |
+| ネットワーク内のモデルエンドポイントを使う AI | 公開プロバイダーの AI |
+
+## 1. バンドルを作成する [#1-build-the-bundle]
+
+Docker があり、プルトークンでレジストリにサインインした、接続されたマシンで実行します。
+
+```bash
+./offline-bundle.sh create \
+  --image <image reference from your release>@sha256:<digest> \
+  --package ./our-app-1.2.0.json \
+  --archive
+```
+
+Linux マシンでも Mac でも動作します。スクリプトは常に `linux/amd64` のイメージを取得します。アプリごとに `--package` を繰り返します。`--archive` を付けると、1 つの `.tar` ファイルとそのチェックサムも書き出します。
+
+バンドルには**ライセンスもキーも含まれません**。ライセンスファイルは別に運んでください。
+
+## 2. 持ち込んで確認する [#2-carry-it-in-and-check-it]
+
+```bash
+sha256sum -c objectos-ee-offline-<version>.tar.sha256
+tar -xf objectos-ee-offline-<version>.tar
+```
+
+チェックサムを、接続側で控えておいたものと比べます。バンドルを読み込む各スクリプトも、その中のすべてのファイルを確認し、最初の不一致で停止します。
+
+## 3. インストールする [#3-install]
+
+```bash
+objectos-ee-offline-<version>/kit/install.sh \
+  --bundle objectos-ee-offline-<version> \
+  --license-file ./license.txt \
+  --url https://os.internal.example \
+  --admin-email you@example.com
+```
+
+ここから先は、[Enterprise をインストールする](/docs/deploy/enterprise-install)で説明している通常のインストールです。Caddy はインターネット接続なしで公開の証明書を取得できないので、自社の証明書を用意するか、自社のプロキシで TLS を終端してください。
+
+次に、ライセンスを確認します。この確認は、ネットワークのないコンテナで実行されます。
+
+```bash
+cd objectos-ee-offline-<version>/kit && ./license-check.sh
+```
+
+## 4. アプリをインストールする [#4-install-your-apps]
+
+```bash
+OS_RUNTIME_EMAIL=you@example.com ./install-packages.sh ../packages/*.json
+```
+
+スクリプトはパスワードを尋ね、各パッケージをこのデプロイメントに直接インストールします。そのアカウントには、メタデータを管理する権限が必要です。
+
+## アップグレード [#upgrade]
+
+新しいバンドルを作成する前に、接続されたマシンで、ライセンスが新しいイメージを対象にしているかを確認します：`./license-check.sh --image <new reference>`。その後、バンドルを作成して持ち込み、デプロイメントのディレクトリで実行します。
+
+```bash
+<new bundle>/kit/offline-bundle.sh load <new bundle>   # prints the reference to use
+./upgrade.sh preflight --to <that reference>
+./upgrade.sh run --to <that reference>
+```
+
+上のとおり、**新しい**バンドルの中の `offline-bundle.sh` を使ってください。`upgrade.sh` の 2 つのステップは、[Enterprise のアップグレード](/docs/operate/enterprise-upgrade)で説明しています。
+
+## Kubernetes [#kubernetes]
+
+バンドルからイメージを読み込み、クラスター自身のレジストリにプッシュし、バンドルの `helm/` ディレクトリにあるチャートをインストールします。`image.repository` と `image.digest` は、自社のレジストリのコピーに設定します。プッシュするとダイジェストが変わることがあるので、レジストリが表示するものを使ってください。コマンドと、イメージが変わっていないことを確認する方法は、バンドルのオフラインガイドにあります。

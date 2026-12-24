@@ -5,7 +5,7 @@ seoTitle: "物理隔離部署：許可證模式和設定"
 description: 物理隔離是一種許可證模式，而不是防火牆設定 —— 斷網部署必須宣告的兩項設定，以及會在啟動時被拒絕的組合。
 editions: [enterprise]
 translation:
-  source_sha: 59f01b264b2761a2e74b287de36b87c451b559c22099cd732b78259236b6bb76
+  source_sha: 68eb9e088b808bc6fd88cd574e0443da05b5b2bdf63bd3798877e452eb352a73
   guide_rev: 1
   mode: auto
 ---
@@ -77,6 +77,9 @@ translation:
 ObjectOS 執行時映象位於斷網站點無法訪問的私有映象倉庫中，所以映象要像你的其他
 產物一樣跨越邊界。
 
+部署包中有一個指令碼，可以把映象、指令碼和你的應用包打成一個
+[離線包](/docs/deploy/offline-bundle)。
+
 在聯網一側完成校驗，趁你還能訪問映象倉庫和工具：針對你即將送入內網的確切摘要，
 檢查**簽名**、**SBOM** 和**構建溯源**（部署包的 README 中有相關命令）。然後讓
 **摘要**完成剩下的工作 —— 它是按內容定址的，所以確認網路內部的副本具有相同的
@@ -102,5 +105,6 @@ ObjectOS 執行時映象位於斷網站點無法訪問的私有映象倉庫中�
 
 ## 下一步 [#next]
 
+- [離線包](/docs/deploy/offline-bundle) —— 在聯網的機器上製作它，帶進內網，再從它安裝和升級。
 - [Docker → 企業版額外提供](/docs/deploy/docker#enterprise-adds) —— 完整的校驗、許可證、擴縮容和升級。
 - [升級](/docs/operate/upgrade)和[備份](/docs/operate/backup) —— 上述步驟所概括的操作流程。

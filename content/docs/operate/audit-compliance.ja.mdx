@@ -1,0 +1,107 @@
+---
+title: 監査コンプライアンス
+seoTitle: "監査コンプライアンス：保持、エクスポート、Splunk、Datadog"
+description: ObjectOS Enterprise のデプロイメントが監査ログをどれだけ保持するか、古い行がどこへ行くか、誰がエクスポートできるか、監査イベントを Splunk や Datadog にストリーミングする方法を説明します。
+editions: [enterprise]
+translation:
+  source_sha: 3d14f33c189078593eeeea14a9886c18c87e1d1aba03e5e0246f6c14308bfbcf
+  guide_rev: 1
+  mode: auto
+---
+
+セキュリティレビューでは、監査ログについて 3 つのことが問われます。どれだけ保持するか、監査人がどうやって写しを得るか、監視システムに届くか。このページは ObjectOS Enterprise についてそれに答えます。ログが何を記録し、アプリでどう読むかは、[監査ログ](/docs/operate/audit-logs)にあります。
+
+| 質問 | 答え |
+|---|---|
+| どれだけ保持されるか | メインデータベースに 90 日、その後、選んだアーカイブに 7 年 |
+| 誰がエクスポートできるか | 管理者が **Audit Log Export** 権限セットを与えた人だけです。デフォルトでは誰も持っていません。 |
+| 自社の SIEM に送れるか | はい。Splunk と Datadog に、各イベントの約 1 秒後に送られます |
+
+保持にはライセンスは不要です。エクスポートとストリーミングは、Enterprise ライセンスの**監査コンプライアンス**機能です（[ライセンス](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。
+
+## 保持とアーカイブ [#retention-and-the-archive]
+
+監査の行は、メインデータベースに **90 日間**残ります。その後、1 時間ごとのジョブがアーカイブに移し、そこで **7 年間**保持されてから削除されます。アーカイブの場所は `OS_AUDIT_ARCHIVE_URL` で指定します。
+
+| 値 | 結果 |
+|---|---|
+| `file:/data/audit-archive.db` | データボリューム内の SQLite ファイル。インストールスクリプトによる新規インストールは、この設定で始まります。キットの `backup.sh` に含まれます。 |
+| `postgres://USER@HOST:5432/DBNAME` | 2 つ目の PostgreSQL データベース。あらかじめ存在している必要があります。パスワードは `OS_DATASOURCE_ARCHIVE_PASSWORD` に入れ、URL には決して入れないでください。バックアップは自分で行ってください。`backup.sh` の対象はメインデータベースだけです。 |
+| `off`、または未設定 | アーカイブなし。**何も削除されず**、テーブルは大きくなり続けます。4.4.0 より前にインストールしたデプロイメントは、この設定を追加するまでこの状態です。 |
+
+起動ログの `[audit-retention]` の行が、どれが適用されているかを示します。アーカイブがメインデータベース自体である場合や、URL にパスワードが含まれる場合、ランタイムは起動を拒否します。
+
+実行中のデプロイメントにアーカイブを追加するには、`.env` に変数を設定して `docker compose up -d` を実行します。たまっていた行は、約 1 時間後からまとまりごとに移動します。
+
+**メインデータベースに長く残す。** デプロイメント全体の場合：
+
+```bash
+OS_LIFECYCLE_RETENTION_OVERRIDES={"sys_audit_log":{"maxAge":"365d"}}
+```
+
+管理者は、Setup の **Data Lifecycle** の設定で、ひとつの組織に同じ値を設定できます。`.env` の値はそれより優先されます。アーカイブでの 7 年は変更できません。
+
+## エクスポート [#export]
+
+**エクスポートの権利を与える。** Setup または API で、権限セット **Audit Log Export** をその人に割り当てます。許可されるのは監査ログの読み取りとエクスポートだけです。最初の管理者も持っていませんが、自分に割り当てることができます。
+
+```bash
+curl -X POST "$BASE/api/v1/data/sys_user_permission_set" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "usr_123", "permission_set": "audit_log_export"}'
+```
+
+**エクスポートする。** 保持者は、ログを CSV、Excel、JSON としてダウンロードします。
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o audit.csv \
+  "$BASE/api/v1/data/sys_audit_log/export?format=csv"
+```
+
+- `format` は `csv`、`xlsx`、`json` のいずれかです。`filter` で、日付、ユーザー、アクション、オブジェクトによって範囲を絞ります。
+- 1 回の呼び出しで返るのは最大 **50,000 行**です。長い期間は日付で分けてください。
+- **エクスポートのたびに、それ自体が監査ログに記録されます。** 誰がエクスポートしたか、何行か、フィルターがどのフィールドを使ったかが残ります。
+- エクスポートの対象は、メインデータベースにある行です。アーカイブに移った行は含まれません。
+
+ライセンスがない場合、この権限セットは存在せず、監査ログのエクスポートは `403` で拒否されます。
+
+AI の活動のログには専用の権限セットがあります。[AI ガバナンス](/docs/configure/ai-governance#export-the-ai-audit-log)を参照してください。
+
+## Splunk または Datadog にストリーミングする [#stream-to-splunk-or-datadog]
+
+`.env` に最初の 3 つの変数を設定し、残りの 2 つは必要な場合だけ設定します。その後、`docker compose up -d` を実行します。
+
+| 変数 | 値 |
+|---|---|
+| `OS_AUDIT_SIEM_URL` | コレクターの完全なアドレス。Splunk：`https://SPLUNK_HOST:8088/services/collector/event`。Datadog：`https://http-intake.logs.datadoghq.com/api/v2/logs`、または自社のサイトの受信ホスト。URL に認証情報が含まれていると、起動が拒否されます。 |
+| `OS_AUDIT_SIEM_FORMAT` | `splunk-hec` または `datadog` |
+| `OS_AUDIT_SIEM_TOKEN` | Splunk の HEC トークン、または Datadog の API キー |
+| `OS_AUDIT_SIEM_ACTIONS` | オプション。送信するアクションをカンマ区切りで指定します。例：`login,login_failed,account_locked,export,config_change`。未設定ならすべて送信します。 |
+| `OS_AUDIT_SIEM_QUEUE_MAX` | オプション。コレクターに到達できない間、メモリで待機するイベントの数。デフォルトは 10,000 です。 |
+
+起動ログの `[audit-siem]` の行が、イベントの送信先、またはストリーミングがオフであることを示します。
+
+| イベント | 送信される名前 |
+|---|---|
+| サインイン、サインアウト、サインインの失敗、アカウントのロック | `login`、`logout`、`login_failed`、`account_locked` |
+| データのエクスポート（監査ログのエクスポートを含む） | `export` |
+| 権限の変更 | 権限のレコードに対する `create`、`update`、`delete` |
+| 設定の変更 | `config_change` |
+| API キーの使用、または MCP 経由の OAuth トークンの使用 | `credential_use`。それぞれ 1 時間に最大 1 回 |
+| レコードの変更、インポート、アクションの実行 | `create` / `update` / `delete`、`import`、`action_invocation` |
+| 製品内の AI によるツール呼び出し | `ai_tool_call` |
+
+イベントは、誰が、何を、どのレコードに、いつ、どのアドレスから行ったかを示します。**レコードのフィールドの値は決して送信されません。** 変更前後の値は監査ログに残ります。
+
+### ストリーミングがしないこと [#what-streaming-does-not-do]
+
+- **API キーや OAuth トークンで行われたリクエストごとに 1 つのイベントを送ることはありません。** 監査ログはキーの使用を `credential_use` として、キーごとに 1 時間に最大 1 回記録します。MCP 経由の OAuth トークンの使用も同じです。これらの行は送信されます。API キーで変更されたレコードは、レコードの変更としても送信されます。
+- **レポートの実行は送信されません。** 監査ログに記録されないためです。
+- **保証付きのキューではありません。** 失敗した送信は最大 5 回再試行されます。それを超えたイベント、キューの上限を超えたイベント、サービスの停止時にまだ待機していたイベントは送信されず、破棄した件数がサービスのログに示されます。監査ログにはすべての行が残るので、欠けた分はエクスポートで補ってください。
+- **Syslog はサポートされていません。**
+
+## 次へ [#next]
+
+- [監査ログ](/docs/operate/audit-logs)：何が記録され、誰がどの行を見られるか。
+- [バックアップ](/docs/operate/backup)：アーカイブをバックアップに含める。
+- [セキュリティとコンプライアンス](/docs/reference/security)：セキュリティレビューのための概要。

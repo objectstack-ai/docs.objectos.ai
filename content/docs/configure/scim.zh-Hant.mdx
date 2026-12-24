@@ -1,0 +1,105 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: SCIM 預配
+seoTitle: "SCIM 2.0 預配：建立和停用使用者"
+description: 讓你的身份提供商通過 SCIM 2.0 建立、更新和停用 ObjectOS 使用者：如何開啟、如何接入 Okta 或 Microsoft Entra ID、如何把組對映到許可權集，以及有人離職時會發生什麼。
+editions: [community, enterprise]
+translation:
+  source_sha: ff88236200ed51f9da88814ba42e83bf9f4c4a14979d5d695d57c1ac0aeadf78
+  guide_rev: 1
+  mode: auto
+---
+
+使用 SCIM 2.0 時，由你的身份提供商管理 ObjectOS 中的賬號。在那裡分配一個人，他的賬號就會出現在這裡；在那裡停用，他在這裡的訪問會在請求發出後幾秒內結束。
+
+SCIM 管理的是賬號。登入由[單點登入](/docs/configure/authentication)負責，需要另行設定，通常使用同一個身份提供商。
+
+| | **Community** | **Enterprise** |
+|---|---|---|
+| SCIM 2.0 | 包含，在你設定 `OS_SCIM_ENABLED=true` 之前是關閉的 | 有許可證時預設開啟。`OS_SCIM_ENABLED=false` 將其關閉。 |
+| 檢視身份提供商做了什麼 | 審計日誌 | 審計日誌和 [SCIM 預配頁面](#enterprise-adds) |
+
+> 我們用一個傳送 Okta 和 Microsoft Entra ID 請求的 SCIM 客戶端做過端到端測試，尚未在真實的 Okta 或 Entra ID 租戶上測試。請先用一個測試使用者試用。
+
+## 開始之前 [#before-you-start]
+
+- 一個**平臺管理員**賬號。只有平臺管理員可以建立 SCIM 憑據和對映組。
+- 身份提供商能夠訪問的、你的部署的 `https://` 地址。本頁把它寫作 `https://objectos.example.com`。
+
+## 1. 建立憑據 [#1-create-a-credential]
+
+1. 在 Setup 中開啟 **SCIM Credentials**（SCIM 憑據），選擇 **Mint Credential**（簽發憑據）。
+2. 填寫 **Connection ID**，這是一個保持不變的名稱，例如 `okta-prod`。這個連線所做的每項更改都記在它名下。
+3. 需要的話，新增標籤和到期日期。
+4. 複製令牌。**它只顯示一次**，之後無法再次讀取。
+
+要更換令牌，先用同一個 Connection ID 建立第二個憑據，把身份提供商切換到它，確認同步已經成功，再對舊憑據使用 **Revoke Credential**（撤銷憑據）。
+
+## 2. 接入身份提供商 [#2-connect-the-identity-provider]
+
+| 設定 | 值 |
+|---|---|
+| Base URL（Entra ID 中為 **Tenant URL**） | `https://objectos.example.com/api/v1/auth/scim/v2` |
+| 身份驗證 | Bearer 令牌：你複製的那個（Entra ID 中為 **Secret Token**） |
+| 使用者的唯一識別符號 | `userName` |
+
+**Okta。** 在應用的 **General** 選項卡中，把 **Provisioning** 設為 **SCIM**。在 **Provisioning → Integration** 中填入上面的值，身份驗證模式選擇 **HTTP Header**，並啟用 **Push New Users**、**Push Profile Updates** 和 **Push Groups**。在 **To App** 中啟用 **Create Users**、**Update User Attributes** 和 **Deactivate Users**。然後把人員分配到這個應用。
+
+**Microsoft Entra ID。** 建立一個不在庫中的企業應用程式。在 **Provisioning** 中選擇 **Automatic**，填入上面的值。保留預設的屬性對映，把範圍設為 **Sync only assigned users and groups**，並分配人員。開啟預配之前，先用 **Provision on demand** 試一個人。之後 Entra ID 大約每 40 分鐘同步一次。
+
+新賬號是預設組織的普通成員，沒有密碼。如果只允許通過單點登入來登入，就不要給這些賬號設定密碼。
+
+**上級。** 從 ObjectStack 18.6 起，`manager` 屬性會設定這個人在 ObjectOS 中的上級。如果你的身份提供商傳送完整的使用者記錄而沒有對映 `manager`，同步會清空你手動填寫的上級。請先對映它。
+
+## 3. 把組對映到許可權集 [#3-map-groups-to-permission-sets]
+
+身份提供商中的一個組可以授予**一個普通許可權集**。它永遠不能讓任何人成為管理員，這樣的對映會被拒絕。以平臺管理員身份通過 API 儲存對映：
+
+```bash
+curl -X POST "$BASE/api/v1/auth/admin/scim/set-group-mapping" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"connectionId": "okta-prod", "groupDisplayName": "Sales", "permissionSet": "sales_user"}'
+```
+
+- **身份提供商傳送 ID 時，按 ID 匹配。** Entra ID 會發送組的 Object ID：用 `groupExternalId` 代替 `groupDisplayName`，這樣給組改名不會影響任何東西。
+- **按名稱的對映只匹配完全相同的名稱。** 在身份提供商中給組改名後，在你更新對映之前，組的成員會失去這個許可權集。請在改名的同時更新對映。
+- 沒有對映的組不授予任何許可權。從組中移除的人會失去該組給予的許可權。
+
+## 有人離職時 [#when-someone-leaves]
+
+身份提供商停用一個人時，ObjectOS 在同一個請求中完成以下操作：
+
+- 拒絕他的密碼、開啟著的瀏覽器會話、API 金鑰，以及他通過 MCP 接入的 AI Agent；
+- 收回他的組給予的許可權集；
+- 暫停由他擔任負責人的每一個 [AI 服務賬號](/docs/configure/mcp)，因此這些賬號的金鑰會被拒絕；
+- 保留他的賬號、成員資格和他建立的一切，方便別人接手工作。
+
+在我們的測試中，以上每一項都在請求發出後一秒內生效。身份提供商自身的延遲要另外計算：Entra ID 可能需要 40 分鐘，情況緊急時請使用 **Provision on demand**。
+
+**最後一位管理員不能被停用。** 這樣的請求會被拒絕，以保證始終有人可以登入。
+
+**重新啟用某人時**，他會重新得到所在組給予的許可權集。有三點不同：
+
+- **API 金鑰仍然處於吊銷狀態**，從 ObjectStack 18.4 起如此。由本人建立新的金鑰。
+- **本地密碼**在 ObjectStack 18.6 上會恢復可用，Enterprise 18.6.0 也是如此：如果這個人有本地密碼，請在重新啟用之前為他設定一個新密碼。從 19.0 起，停用時會刪除密碼，只有單點登入會恢復。
+- **他的 AI 服務賬號仍然處於暫停狀態。** 在這個人重新啟用之後，或指定了另一位負責人之後，由管理員逐個恢復。恢復後，這些賬號的金鑰可以繼續使用。
+
+## 企業版額外提供 [#enterprise-adds]
+
+**SCIM 預配頁面**向平臺管理員顯示每個連線做了什麼。在 Enterprise 18.6.0 上，它位於 Setup → Access Control → **SCIM provisioning**（SCIM 預配）。
+
+| 部分 | 顯示內容 |
+|---|---|
+| **Connections**（連線） | 每個憑據：誰建立的、是否有效、何時到期 |
+| **Last sync per connection**（每個連線的上次同步） | 身份提供商上次做出更改的時間，以及它做過多少次更改 |
+| **Recent SCIM operations**（最近的 SCIM 操作） | 建立、更新或停用的每個賬號，以及每次組變更。持有 [Audit Log Export](/docs/operate/audit-compliance#export) 許可權集的人可以匯出。 |
+| **Refused SCIM requests**（被拒絕的 SCIM 請求） | ObjectOS 拒絕了什麼，附狀態碼和原因 |
+| **Group mappings**（組對映） | 哪個組授予哪個許可權集 |
+
+令牌錯誤的請求不屬於任何連線，因此不會列出。請到身份提供商自己的日誌中查詢。
+
+## 下一步 [#next]
+
+- [使用 Okta 的 SSO](/docs/configure/sso-okta)和[使用 Microsoft Entra ID 的 SSO](/docs/configure/sso-entra-id) —— 用同一個身份提供商登入。
+- [許可權集](/docs/configure/permissions/permission-sets) —— 組對映授予什麼。
+- [審計合規](/docs/operate/audit-compliance) —— 匯出每次更改的記錄。

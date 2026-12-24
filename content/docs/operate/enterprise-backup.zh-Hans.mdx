@@ -1,0 +1,80 @@
+---
+title: Enterprise 备份
+seoTitle: "备份和恢复 ObjectOS Enterprise"
+description: 用一个脚本备份 ObjectOS Enterprise 部署，在同一台或新的主机上恢复它，并在真正需要之前演练恢复。
+editions: [enterprise]
+translation:
+  source_sha: 5283628e82b256f4e7d1c03f2cc23144c80a449459e1ca04749328291c19c605
+  guide_rev: 1
+  mode: auto
+---
+
+Enterprise 部署包中有一个备份整个部署的脚本，还有一个恢复它的脚本。本页介绍这两个脚本。恢复目标、SQLite 建议以及如何备份你自己的数据库服务，参见[备份与灾难恢复](/docs/operate/backup)。
+
+## 一份完整的备份包含什么 [#what-a-complete-backup-holds]
+
+| 部分 | 缺少它时 |
+|---|---|
+| 数据库 | 你会丢失所有记录和所有设计 |
+| 数据卷 `/data` | 你会丢失上传的文件；使用 SQLite 时，还会丢失数据库本身 |
+| `.env` 中的密钥 | 恢复出来的记录都在，但其中存储的机密再也无法读取 |
+
+`backup.sh` 会同时备份这三部分。
+
+## 备份 [#back-up]
+
+```bash
+./backup.sh                                  # into ./backups/<time>/
+./backup.sh --out /mnt/backup/objectos-today
+```
+
+脚本会在复制期间停止应用，完成后再启动，所以记录和文件来自同一时刻。在小型部署上，这远不到一分钟。
+
+`--online` 跳过停止，仅限 PostgreSQL。这时，复制期间上传的文件可能会在备份的某一半中缺失。
+
+> **像对待生产数据库一样对待备份。** 它包含你的全部数据和密钥。请加密后复制到主机之外，并保留多代。
+
+用主机自己的计划任务来定时备份，例如每天凌晨 02:30：
+
+```text
+30 2 * * *  cd /opt/objectos-ee/deploy && ./backup.sh >> backups/backup.log 2>&1
+```
+
+**使用你自己的 PostgreSQL 时**，脚本也会转储那个数据库。在 `.env` 中把 `OS_PG_CLIENT_IMAGE` 设为不低于你服务器主版本的镜像，例如 `postgres:17`。如果你依赖服务商的快照，仍然要在同一时间运行脚本，以备份文件和密钥。
+
+**放在第二个 PostgreSQL 数据库中的审计归档**不在备份里。请用你自己的工具备份它。默认的归档是数据卷中的一个文件，会包含在内。
+
+## 恢复 [#restore]
+
+```bash
+./restore.sh backups/<time>
+```
+
+恢复会**替换**数据库和文件，并先要求你输入 `restore`。然后它会：
+
+1. 检查备份中的每个文件，拒绝已损坏的备份；
+2. 如果这个部署的密钥与备份中的密钥不同，就拒绝；
+3. 放回文件和数据库，并启动技术栈；
+4. 把每张表的行数与备份进行比较（PostgreSQL）。
+
+使用你自己的 PostgreSQL 时，它会恢复到 `OS_DATABASE_URL` 指定的数据库。请先检查这项设置。SQLite 的备份不能恢复到 PostgreSQL，反过来也不行。
+
+## 迁移到另一台主机 [#move-to-another-host]
+
+1. 把备份和部署包复制到新主机。
+2. 在那里取得同一个镜像。备份中的 `image.txt` 写明了它。拉取它，或从[离线包](/docs/deploy/offline-bundle)加载它。
+3. 使用备份自带的密钥和新地址进行恢复：
+
+   ```bash
+   ./restore.sh /path/to/backup --with-env --url https://os.example.com
+   ```
+
+不带 `--url` 时，登录仍会期望旧主机的地址，并拒绝新地址。
+
+## 演练 [#rehearse-it]
+
+在依赖你的备份之前演练一次，在升级到新的 ObjectStack 主版本之后再演练一次。按上面的步骤在第二台主机上恢复一份备份。确认行数一致。然后登录，打开一条带附件的记录。完成后，删除那份副本及其密钥。
+
+## 在 Kubernetes 上 [#on-kubernetes]
+
+这两个脚本用于 Compose。在 Kubernetes 上，设置 chart 的 `maintenanceMode=true`，它会停止应用并保持卷的挂载。然后备份数据库、`/data`、`<release>-keys` Secret 和你的 chart 值，再关闭维护模式。部署包中的备份指南有备份和恢复的命令。

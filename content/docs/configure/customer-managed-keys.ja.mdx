@@ -1,0 +1,127 @@
+---
+title: 顧客管理の鍵
+seoTitle: "顧客管理の鍵：AWS KMS、Azure Key Vault、Vault"
+description: ObjectOS が保存するシークレットを、自社の AWS KMS、Azure Key Vault、HashiCorp Vault の鍵で暗号化します。対象になるもの、設定方法、起動が拒否される場合、鍵のローテーションと失効の方法を説明します。
+editions: [enterprise]
+translation:
+  source_sha: 81cc3b1d83cb0dae584bce192d5b9797c449d5cc156a5495c376d7b8ad94c5e7
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS はシークレットを保存します。シークレットのフィールド、データベースの認証情報、そしてメール、ストレージ、AI プロバイダーのキーなどの暗号化された設定です。デフォルトでは `OS_SECRET_KEY` で暗号化されます。顧客管理の鍵を使うと、代わりに**自社の**鍵管理サービス（KMS）の鍵で暗号化されます。あなたの鍵が KMS の外に出ることはなく、鍵を失効させるとシークレットはすぐに読めなくなります。
+
+Enterprise ライセンスが必要で、Enterprise 4.4.0 から利用できます。
+
+## 対象になるもの [#what-is-covered]
+
+| あなたの鍵で暗号化されるもの | この機能の対象外 |
+|---|---|
+| `secret` 型のフィールド | レコードとその通常のフィールド |
+| 接続したデータベースの認証情報 | 添付ファイル |
+| 暗号化された設定：メール、SMS、ストレージ、AI プロバイダーなど | ユーザー、チーム、アプリのメタデータ |
+| | 監査ログとレコードの履歴 |
+
+右の列のものには、ディスクまたはデータベースの暗号化を使ってください。
+
+| KMS | 実際のサービスでのテスト |
+|---|---|
+| AWS KMS（中国リージョンを含む） | 済み |
+| HashiCorp Vault、transit エンジン | 済み |
+| Azure Key Vault | まだです。頼りにする前に、自社の Vault でテストしてください。 |
+
+## インストール時に選ぶ [#choose-it-when-you-install]
+
+**どちらの方向にも、移行の方法はありません。** `OS_SECRET_KEY` で書き込まれたシークレットは、KMS に切り替えた後は読めません。KMS で書き込まれたシークレットは、元に戻すと読めません。すでに使用中のデプロイメントでは、すべてのシークレットを入力し直すことになります。
+
+デプロイメントがイメージ自体のアプリを実行する場合と、合成の形態で動作します。`OS_ARTIFACT_URL` を設定している場合、ランタイムはローカルの鍵を使うのではなく、起動を拒否します（[実行形態](/docs/deploy#three-run-shapes)）。
+
+## 設定する [#set-it-up]
+
+`.env` に `OS_CRYPTO_PROVIDER` と使用する KMS の変数を設定し、`docker compose up -d` を実行します。Kubernetes では、通常の値をチャートの `env` に、認証情報を `secretEnv` に入れます。
+
+### AWS KMS [#aws-kms]
+
+同じリージョンに鍵を **2 つ**作成します。
+
+| 鍵 | 種類 | 設定先 | アプリケーションに許可すること |
+|---|---|---|---|
+| データキー | 対称、暗号化と復号（`SYMMETRIC_DEFAULT`） | `OS_KMS_AWS_KEY_ID` | `kms:GenerateDataKey`、`kms:Decrypt`、`kms:DescribeKey` |
+| ダイジェストキー | HMAC（`HMAC_256`） | `OS_KMS_AWS_MAC_KEY_ID` | `kms:GenerateMac` |
+
+```bash
+OS_CRYPTO_PROVIDER=aws-kms
+OS_KMS_AWS_REGION=eu-west-1
+OS_KMS_AWS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<data key id>
+OS_KMS_AWS_MAC_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/<digest key id>
+AWS_ACCESS_KEY_ID=<access key of the application's IAM user>
+AWS_SECRET_ACCESS_KEY=<its secret>
+```
+
+- アプリケーションに鍵の管理権限は必要ありません。ローテーション、無効化、削除は、鍵の管理者が行います。
+- **静的な認証情報を使ってください。** インスタンスプロファイルとサービスアカウントの IAM ロールは、まだサポートされていません。
+- `cn-north-1` と `cn-northwest-1` では、リージョンだけを設定します。中国のエンドポイントは自動で選ばれます。そこでの鍵の ARN は `arn:aws-cn:` で始まります。
+- `OS_KMS_AWS_ENDPOINT` は、VPC エンドポイントまたはプロキシを使う場合だけ設定します。
+
+### HashiCorp Vault [#hashicorp-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=vault-transit
+OS_KMS_VAULT_ADDR=https://vault.example.com:8200
+OS_KMS_VAULT_KEY_NAME=objectos
+VAULT_TOKEN=<token limited to this key>
+```
+
+オプション：transit エンジンが `transit` にマウントされていない場合の `OS_KMS_VAULT_MOUNT` と、`VAULT_NAMESPACE`。
+
+### Azure Key Vault [#azure-key-vault]
+
+```bash
+OS_CRYPTO_PROVIDER=azure-key-vault
+OS_KMS_AZURE_KEY_ID=https://<vault>.vault.azure.net/keys/<name>
+OS_KMS_AZURE_DIGEST_KEY_ID=https://<vault>.vault.azure.net/keys/<name>/<version>
+AZURE_TENANT_ID=<tenant>
+AZURE_CLIENT_ID=<application>
+AZURE_CLIENT_SECRET=<secret>
+```
+
+1 つ目の鍵の URL にはバージョンを含めません。2 つ目は署名を許可する RSA 鍵で、バージョンを含めます。マネージド ID を使う場合は、`AZURE_CLIENT_SECRET` を省きます。
+
+KMS のアドレスはすべて `https` を使い、認証情報を含めないでください。
+
+## 動作を確認する [#check-that-it-works]
+
+起動のたびに、何かを提供する前に、ランタイムは KMS を通じてテスト用の値を暗号化して復号します。その後、ログに次の行が出ます。
+
+```text
+✓ customer-managed keys: every sys_secret is sealed under aws-kms key … boot health check passed.
+```
+
+**KMS を使えない場合、ランタイムは起動を拒否します。** ローカルの鍵にフォールバックすることはありません。`docker compose logs migrate app` を読んでください。
+
+| ログの内容 | 対処 |
+|---|---|
+| `KMS_LICENSE_REQUIRED` | ライセンスに顧客管理の鍵が含まれていません。含まれるものをインストールしてください。 |
+| `KMS_CONFIG_INVALID` と変数名 | その変数がないか、形式が間違っています。 |
+| `refused for key …` と HTTP ステータス | KMS が応答して拒否しました。鍵が無効か、削除が予定されているか、権限が足りません。 |
+| `got no response from https://…` | KMS に到達できませんでした。リージョン、エンドポイント、ネットワークの経路を確認してください。 |
+
+KMS はデータベースと同じように監視してください。KMS がなければ、デプロイメントは起動できません。
+
+## 鍵をローテーションする [#rotate-the-key]
+
+- **AWS KMS。** 通常どおりデータキーをローテーションします。ARN は変わらず、既存のシークレットは引き続き使え、ObjectOS で変更するものはありません。
+- **Vault。** transit の鍵をローテーションします。既存のシークレットは引き続き使えます。`min_decryption_version` を上げて古いバージョンを廃止する前に、残すバージョンを `OS_KMS_VAULT_DIGEST_KEY_VERSION` に設定してください。そうしないと、次の起動が拒否されます。
+- **Azure Key Vault。** `OS_KMS_AZURE_DIGEST_KEY_ID` で指定したバージョンを無効にする前に、有効なバージョンを指すように変更してください。
+
+**ObjectOS に別の鍵を指定することは、ローテーションではありません。** 既存のシークレットは引き続き古い鍵でしか開けないので、古い鍵を有効なまま保ち、`kms:Decrypt` も残してください。それらを新しい鍵に移すコマンドは、まだありません。
+
+## 鍵を失効させる [#revoke-the-key]
+
+鍵を無効にするか、アプリケーションから復号の権限を取り上げます。保存されたシークレットは読めなくなり、次の起動は拒否されます。アクセスを戻せば、再び読めるようになります。鍵が**削除**された場合、シークレットは永久に失われ、バックアップの中のシークレットも同様です。
+
+## 次へ [#next]
+
+- [環境変数](/docs/reference/environment-variables)：`OS_SECRET_KEY` とその他の取り決め。
+- [バックアップ](/docs/operate/backup)：復元したデータベースには同じ鍵が必要です。
+- [ライセンス](/docs/deploy/licensing)：Enterprise ライセンスで有効になるもの。

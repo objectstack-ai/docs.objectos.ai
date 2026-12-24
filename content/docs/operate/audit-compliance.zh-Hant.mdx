@@ -1,0 +1,108 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 審計合規
+seoTitle: "審計合規：保留、匯出、Splunk、Datadog"
+description: ObjectOS Enterprise 部署把審計日誌保留多久、較早的記錄去了哪裡、誰可以匯出，以及如何把審計事件流式傳送到 Splunk 或 Datadog。
+editions: [enterprise]
+translation:
+  source_sha: 3d14f33c189078593eeeea14a9886c18c87e1d1aba03e5e0246f6c14308bfbcf
+  guide_rev: 1
+  mode: auto
+---
+
+安全審查對審計日誌有三個問題：保留多久、審計人員如何拿到一份副本，以及它能否進入你的監控系統。本頁針對 ObjectOS Enterprise 回答這些問題。日誌記錄什麼、如何在應用中閱讀，參見[審計日誌](/docs/operate/audit-logs)。
+
+| 問題 | 回答 |
+|---|---|
+| 保留多久？ | 在主資料庫中保留 90 天，然後在你選定的歸檔中保留 7 年 |
+| 誰可以匯出？ | 只有管理員分配了 **Audit Log Export** 許可權集的人。預設沒有人持有它。 |
+| 能否接入我們的 SIEM？ | 可以：Splunk 和 Datadog，每個事件發生後約一秒 |
+
+保留不需要許可證。匯出和流式傳送屬於 Enterprise 許可證的**審計合規**功能（[許可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。
+
+## 保留與歸檔 [#retention-and-the-archive]
+
+一條審計記錄在主資料庫中保留 **90 天**。之後，每小時執行一次的任務把它移到歸檔，在那裡保留 **7 年**後刪除。`OS_AUDIT_ARCHIVE_URL` 指定歸檔的位置：
+
+| 值 | 結果 |
+|---|---|
+| `file:/data/audit-archive.db` | 資料卷中的一個 SQLite 檔案。用安裝指令碼完成的新安裝預設使用它。部署包的 `backup.sh` 會備份它。 |
+| `postgres://USER@HOST:5432/DBNAME` | 第二個 PostgreSQL 資料庫，必須事先存在。把它的密碼放在 `OS_DATASOURCE_ARCHIVE_PASSWORD` 中，絕不要寫進 URL。請自行備份它：`backup.sh` 只涵蓋主資料庫。 |
+| `off`，或未設定 | 沒有歸檔。**不會刪除任何內容**，表會一直增長。在 4.4.0 之前安裝的部署，在你新增這項設定之前都處於這種狀態。 |
+
+啟動日誌中有一行 `[audit-retention]`，說明當前是哪一種。歸檔就是主資料庫本身，或 URL 中包含密碼時，執行時會拒絕啟動。
+
+要為正在執行的部署新增歸檔，在 `.env` 中設定該變數，然後執行 `docker compose up -d`。積壓的記錄大約一小時後開始分批移動。
+
+**在主資料庫中保留更久。** 對整個部署：
+
+```bash
+OS_LIFECYCLE_RETENTION_OVERRIDES={"sys_audit_log":{"maxAge":"365d"}}
+```
+
+管理員可以在 Setup 的 **Data Lifecycle** 設定中，為某一個組織設定同樣的值。`.env` 中的值優先於它。歸檔中的 7 年無法更改。
+
+## 匯出 [#export]
+
+**授予某人匯出的權利。** 在 Setup 中或通過 API，把許可權集 **Audit Log Export** 分配給這個人。它只允許讀取和匯出審計日誌，不包含其他許可權。第一位管理員也不持有它，但可以把它分配給自己。
+
+```bash
+curl -X POST "$BASE/api/v1/data/sys_user_permission_set" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"user_id": "usr_123", "permission_set": "audit_log_export"}'
+```
+
+**匯出。** 持有者把日誌下載為 CSV、Excel 或 JSON：
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -o audit.csv \
+  "$BASE/api/v1/data/sys_audit_log/export?format=csv"
+```
+
+- `format` 是 `csv`、`xlsx` 或 `json`。`filter` 按日期、使用者、動作或物件縮小匯出範圍。
+- 每次呼叫最多返回 **50,000 行**。較長的時間段請按日期拆分。
+- **每次匯出本身都會被記錄**在審計日誌中：誰匯出的、多少行、篩選條件用了哪些欄位。
+- 匯出涵蓋主資料庫中的記錄。已經移到歸檔的記錄不在其中。
+
+沒有許可證時，這個許可權集不存在，匯出審計日誌會以 `403` 被拒絕。
+
+AI 活動日誌有自己的許可權集，參見 [AI 治理](/docs/configure/ai-governance#export-the-ai-audit-log)。
+
+## 流式傳送到 Splunk 或 Datadog [#stream-to-splunk-or-datadog]
+
+在 `.env` 中設定前三個變數，後兩個只在需要時設定。然後執行 `docker compose up -d`：
+
+| 變數 | 值 |
+|---|---|
+| `OS_AUDIT_SIEM_URL` | 收集器的完整地址。Splunk：`https://SPLUNK_HOST:8088/services/collector/event`。Datadog：`https://http-intake.logs.datadoghq.com/api/v2/logs`，或你所在站點的接收主機。URL 中包含憑據會導致啟動被拒絕。 |
+| `OS_AUDIT_SIEM_FORMAT` | `splunk-hec` 或 `datadog` |
+| `OS_AUDIT_SIEM_TOKEN` | Splunk 的 HEC 令牌，或 Datadog 的 API 金鑰 |
+| `OS_AUDIT_SIEM_ACTIONS` | 可選。要傳送的動作，用逗號分隔，例如 `login,login_failed,account_locked,export,config_change`。未設定時傳送全部。 |
+| `OS_AUDIT_SIEM_QUEUE_MAX` | 可選。收集器無法訪問時，在記憶體中等待的事件數上限。預設是 10,000。 |
+
+啟動日誌中有一行 `[audit-siem]`，說明事件發往哪裡，或流式傳送處於關閉狀態。
+
+| 事件 | 傳送為 |
+|---|---|
+| 登入、退出登入、登入失敗、賬號鎖定 | `login`、`logout`、`login_failed`、`account_locked` |
+| 資料匯出，包括審計日誌的匯出 | `export` |
+| 許可權變更 | 許可權記錄上的 `create`、`update` 或 `delete` |
+| 設定變更 | `config_change` |
+| 使用 API 金鑰，或通過 MCP 使用 OAuth 令牌 | `credential_use`，每個金鑰或令牌每小時最多一次 |
+| 記錄變更、匯入、動作執行 | `create` / `update` / `delete`、`import`、`action_invocation` |
+| 產品內 AI 的工具呼叫 | `ai_tool_call` |
+
+一個事件說明誰在什麼時候、從哪個地址、對哪條記錄做了什麼。**絕不會發送記錄欄位的值。** 改動前後的值留在審計日誌中。
+
+### 流式傳送不做什麼 [#what-streaming-does-not-do]
+
+- **它不會為用 API 金鑰或 OAuth 令牌發出的每個請求各發送一個事件。** 審計日誌把金鑰的使用記錄為 `credential_use`，每個金鑰每小時最多一次；通過 MCP 使用 OAuth 令牌也按同樣方式記錄。這些記錄會被髮送。用 API 金鑰更改的記錄，也會作為記錄變更傳送。
+- **不傳送報表執行。** 審計日誌不記錄它們。
+- **它不是有保證的佇列。** 傳送失敗最多重試五次。超過重試次數的事件、超出佇列上限的事件，以及服務停止時仍在等待的事件都不會發送，服務日誌會說明丟棄了多少個。審計日誌保留每一條記錄，所以可以用匯出來補齊缺口。
+- **不支援 Syslog。**
+
+## 下一步 [#next]
+
+- [審計日誌](/docs/operate/audit-logs) —— 記錄什麼，以及誰能看到哪些行。
+- [備份](/docs/operate/backup) —— 把歸檔納入你的備份。
+- [安全與合規](/docs/reference/security) —— 安全審查的概覽。

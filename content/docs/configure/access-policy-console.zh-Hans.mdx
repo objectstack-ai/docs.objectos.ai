@@ -1,0 +1,68 @@
+---
+title: 访问策略控制台
+seoTitle: "访问策略控制台：被拒绝的登录与策略变更"
+description: 查看你组织的访问策略拒绝或拦下了哪些登录、谁改过策略，并在保存更严格的策略之前，通过 API 查出它会把谁挡在外面。
+editions: [enterprise]
+translation:
+  source_sha: 19a507126c44e56e058c979a9ef4bd90d30eba9148eb60e9e7f5f5414f38ee31
+  guide_rev: 1
+  mode: auto
+---
+
+IP 允许列表或多因素规则可能把需要使用系统的人挡在外面。访问策略控制台显示你组织的策略拒绝或拦下了什么，以及谁改过它。更严格的策略*会*把谁挡在外面，由 API 来回答。
+
+| 部分 | 版本 |
+|---|---|
+| 访问策略：一个组织允许的 IP 范围、多因素级别和会话限制，以及它们的强制执行 | 所有自管理版本 |
+| 本页介绍的报表，以及检查谁会被挡在外面 | Enterprise 许可证 |
+
+在 Enterprise 18.6.0 上，控制台位于 Setup → Apps → **Access policy console**（访问策略控制台）。其中的 **Edit access policy** 会打开修改和保存策略的页面。
+
+> **在 18.6.0 上，Preview lock-out 按钮不显示结果。** 无论查到什么，它最后都只显示 "Preview complete."。这条消息并不表示没有人会被挡在外面。请通过 [API](#check-who-a-policy-would-lock-out) 读取答案。
+
+## 查看策略做了什么 [#see-what-the-policy-did]
+
+| 报表 | 显示内容 |
+|---|---|
+| **Sign-ins refused by the network list**（被网络列表拒绝的登录） | 账号、来源地址和时间。来自同一地址的多次拒绝合并为一行，并附次数。 |
+| **Sign-ins held for multi-factor authentication**（因多因素认证被拦下的登录） | 因为账号没有设置身份验证器应用而被拦下的每一次登录 |
+| **Policy changes**（策略变更） | 谁在什么时候改了策略，以及改动前后的值 |
+
+你可以按地址搜索这些报表。持有 [**Audit Log Export**](/docs/operate/audit-compliance#export) 权限集的人还可以把它们导出为 CSV、Excel 或 JSON。
+
+## 检查一项策略会把谁挡在外面 [#check-who-a-policy-would-lock-out]
+
+组织的管理员发送打算保存的 IP 范围或多因素级别。不会保存任何内容：
+
+```bash
+curl -X POST "$BASE/api/v1/actions/global/preview_access_policy_lockout" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"params": {"allowed_ip_ranges": "203.0.113.0/24", "mfa_required": "administrators"}}'
+```
+
+多个范围用逗号分隔。`mfa_required` 是 `off`、`administrators` 或 `everyone`。不想检查的项目可以省略。这个调用针对调用者的当前组织进行判断，对无权修改该组织策略的人返回 `403`。
+
+答案在 `data` 中：
+
+| 字段 | 含义 |
+|---|---|
+| `locked_out_count`、`locked_out_emails` | 从已知使用过的每个地址登录都会被拒绝的成员，以及因为要求多因素认证而自己还没有设置、会被拦下的成员。这里列出前十个，`preview.entries` 列出每一个。 |
+| `partly_refused_count` | 从一个地址仍能登录、从另一个地址不能登录的成员，例如在办公室可以、在家不行 |
+| `no_known_address_count` | 没有已知地址的成员。无法按地址判断他们。 |
+| `unjudged_member_count` | 没有被判断的成员，因为一次调用最多判断 2,000 人 |
+
+成员的已知地址，是其当前会话的地址和最近 30 天登录的地址。
+
+## 稳妥地引入一项限制 [#a-safe-way-to-introduce-a-restriction]
+
+1. 收集大家登录时使用的地址。[审计日志](/docs/operate/audit-logs)记录每次登录的地址。
+2. 多因素认证先从 **Administrators** 开始，再改为 **Everyone**。
+3. 在保存之前告知大家。
+4. 第二天早上，在控制台中查看被拒绝和被拦下的登录。
+
+组织的管理员保存的列表如果不包含其保存时所用的地址，保存会被拒绝。组织的列表从不拦住平台管理员，因此平台管理员始终可以更正它。
+
+## 下一步 [#next]
+
+- [认证](/docs/configure/authentication) —— 登录方式和多因素认证。
+- [审计合规](/docs/operate/audit-compliance) —— 保留并导出记录。

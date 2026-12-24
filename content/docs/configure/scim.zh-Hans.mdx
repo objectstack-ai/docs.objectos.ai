@@ -1,0 +1,104 @@
+---
+title: SCIM 预配
+seoTitle: "SCIM 2.0 预配：创建和停用用户"
+description: 让你的身份提供商通过 SCIM 2.0 创建、更新和停用 ObjectOS 用户：如何开启、如何接入 Okta 或 Microsoft Entra ID、如何把组映射到权限集，以及有人离职时会发生什么。
+editions: [community, enterprise]
+translation:
+  source_sha: ff88236200ed51f9da88814ba42e83bf9f4c4a14979d5d695d57c1ac0aeadf78
+  guide_rev: 1
+  mode: auto
+---
+
+使用 SCIM 2.0 时，由你的身份提供商管理 ObjectOS 中的账号。在那里分配一个人，他的账号就会出现在这里；在那里停用，他在这里的访问会在请求发出后几秒内结束。
+
+SCIM 管理的是账号。登录由[单点登录](/docs/configure/authentication)负责，需要另行设置，通常使用同一个身份提供商。
+
+| | **Community** | **Enterprise** |
+|---|---|---|
+| SCIM 2.0 | 包含，在你设置 `OS_SCIM_ENABLED=true` 之前是关闭的 | 有许可证时默认开启。`OS_SCIM_ENABLED=false` 将其关闭。 |
+| 查看身份提供商做了什么 | 审计日志 | 审计日志和 [SCIM 预配页面](#enterprise-adds) |
+
+> 我们用一个发送 Okta 和 Microsoft Entra ID 请求的 SCIM 客户端做过端到端测试，尚未在真实的 Okta 或 Entra ID 租户上测试。请先用一个测试用户试用。
+
+## 开始之前 [#before-you-start]
+
+- 一个**平台管理员**账号。只有平台管理员可以创建 SCIM 凭据和映射组。
+- 身份提供商能够访问的、你的部署的 `https://` 地址。本页把它写作 `https://objectos.example.com`。
+
+## 1. 创建凭据 [#1-create-a-credential]
+
+1. 在 Setup 中打开 **SCIM Credentials**（SCIM 凭据），选择 **Mint Credential**（签发凭据）。
+2. 填写 **Connection ID**，这是一个保持不变的名称，例如 `okta-prod`。这个连接所做的每项更改都记在它名下。
+3. 需要的话，添加标签和到期日期。
+4. 复制令牌。**它只显示一次**，之后无法再次读取。
+
+要更换令牌，先用同一个 Connection ID 创建第二个凭据，把身份提供商切换到它，确认同步已经成功，再对旧凭据使用 **Revoke Credential**（撤销凭据）。
+
+## 2. 接入身份提供商 [#2-connect-the-identity-provider]
+
+| 设置 | 值 |
+|---|---|
+| Base URL（Entra ID 中为 **Tenant URL**） | `https://objectos.example.com/api/v1/auth/scim/v2` |
+| 身份验证 | Bearer 令牌：你复制的那个（Entra ID 中为 **Secret Token**） |
+| 用户的唯一标识符 | `userName` |
+
+**Okta。** 在应用的 **General** 选项卡中，把 **Provisioning** 设为 **SCIM**。在 **Provisioning → Integration** 中填入上面的值，身份验证模式选择 **HTTP Header**，并启用 **Push New Users**、**Push Profile Updates** 和 **Push Groups**。在 **To App** 中启用 **Create Users**、**Update User Attributes** 和 **Deactivate Users**。然后把人员分配到这个应用。
+
+**Microsoft Entra ID。** 创建一个不在库中的企业应用程序。在 **Provisioning** 中选择 **Automatic**，填入上面的值。保留默认的属性映射，把范围设为 **Sync only assigned users and groups**，并分配人员。开启预配之前，先用 **Provision on demand** 试一个人。之后 Entra ID 大约每 40 分钟同步一次。
+
+新账号是默认组织的普通成员，没有密码。如果只允许通过单点登录来登录，就不要给这些账号设置密码。
+
+**上级。** 从 ObjectStack 18.6 起，`manager` 属性会设置这个人在 ObjectOS 中的上级。如果你的身份提供商发送完整的用户记录而没有映射 `manager`，同步会清空你手动填写的上级。请先映射它。
+
+## 3. 把组映射到权限集 [#3-map-groups-to-permission-sets]
+
+身份提供商中的一个组可以授予**一个普通权限集**。它永远不能让任何人成为管理员，这样的映射会被拒绝。以平台管理员身份通过 API 保存映射：
+
+```bash
+curl -X POST "$BASE/api/v1/auth/admin/scim/set-group-mapping" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"connectionId": "okta-prod", "groupDisplayName": "Sales", "permissionSet": "sales_user"}'
+```
+
+- **身份提供商发送 ID 时，按 ID 匹配。** Entra ID 会发送组的 Object ID：用 `groupExternalId` 代替 `groupDisplayName`，这样给组改名不会影响任何东西。
+- **按名称的映射只匹配完全相同的名称。** 在身份提供商中给组改名后，在你更新映射之前，组的成员会失去这个权限集。请在改名的同时更新映射。
+- 没有映射的组不授予任何权限。从组中移除的人会失去该组给予的权限。
+
+## 有人离职时 [#when-someone-leaves]
+
+身份提供商停用一个人时，ObjectOS 在同一个请求中完成以下操作：
+
+- 拒绝他的密码、打开着的浏览器会话、API 密钥，以及他通过 MCP 接入的 AI Agent；
+- 收回他的组给予的权限集；
+- 暂停由他担任负责人的每一个 [AI 服务账号](/docs/configure/mcp)，因此这些账号的密钥会被拒绝；
+- 保留他的账号、成员资格和他创建的一切，方便别人接手工作。
+
+在我们的测试中，以上每一项都在请求发出后一秒内生效。身份提供商自身的延迟要另外计算：Entra ID 可能需要 40 分钟，情况紧急时请使用 **Provision on demand**。
+
+**最后一位管理员不能被停用。** 这样的请求会被拒绝，以保证始终有人可以登录。
+
+**重新启用某人时**，他会重新得到所在组给予的权限集。有三点不同：
+
+- **API 密钥仍然处于吊销状态**，从 ObjectStack 18.4 起如此。由本人创建新的密钥。
+- **本地密码**在 ObjectStack 18.6 上会恢复可用，Enterprise 18.6.0 也是如此：如果这个人有本地密码，请在重新启用之前为他设置一个新密码。从 19.0 起，停用时会删除密码，只有单点登录会恢复。
+- **他的 AI 服务账号仍然处于暂停状态。** 在这个人重新启用之后，或指定了另一位负责人之后，由管理员逐个恢复。恢复后，这些账号的密钥可以继续使用。
+
+## 企业版额外提供 [#enterprise-adds]
+
+**SCIM 预配页面**向平台管理员显示每个连接做了什么。在 Enterprise 18.6.0 上，它位于 Setup → Access Control → **SCIM provisioning**（SCIM 预配）。
+
+| 部分 | 显示内容 |
+|---|---|
+| **Connections**（连接） | 每个凭据：谁创建的、是否有效、何时到期 |
+| **Last sync per connection**（每个连接的上次同步） | 身份提供商上次做出更改的时间，以及它做过多少次更改 |
+| **Recent SCIM operations**（最近的 SCIM 操作） | 创建、更新或停用的每个账号，以及每次组变更。持有 [Audit Log Export](/docs/operate/audit-compliance#export) 权限集的人可以导出。 |
+| **Refused SCIM requests**（被拒绝的 SCIM 请求） | ObjectOS 拒绝了什么，附状态码和原因 |
+| **Group mappings**（组映射） | 哪个组授予哪个权限集 |
+
+令牌错误的请求不属于任何连接，因此不会列出。请到身份提供商自己的日志中查找。
+
+## 下一步 [#next]
+
+- [使用 Okta 的 SSO](/docs/configure/sso-okta)和[使用 Microsoft Entra ID 的 SSO](/docs/configure/sso-entra-id) —— 用同一个身份提供商登录。
+- [权限集](/docs/configure/permissions/permission-sets) —— 组映射授予什么。
+- [审计合规](/docs/operate/audit-compliance) —— 导出每次更改的记录。

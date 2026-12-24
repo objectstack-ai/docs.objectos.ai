@@ -1,0 +1,119 @@
+---
+title: 安装 Enterprise
+seoTitle: "安装 ObjectOS Enterprise：用 Docker Compose 一条命令完成"
+description: 用部署包在一台干净的 Linux 主机上安装 ObjectOS Enterprise：主机需要什么、那一条命令、第一个账号、HTTPS、邮件、AI，以及安装中断时要检查什么。
+editions: [enterprise]
+translation:
+  source_sha: eef1375a848c0c2ee6b29f28640ec04d73ad2383eb194990bef7a222e7e76fb5
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS Enterprise 用**部署包**安装，只需一条命令，装在一台带 Docker Compose 的 Linux 主机上。本页带你从一台干净的主机走到可以登录的 Console。内容以 Enterprise 18.6.0 为准。
+
+- 在 Kubernetes 上，请使用 [Helm chart](/docs/deploy/kubernetes#the-helm-chart)。
+- 在没有外网的主机上，请先制作一个[离线包](/docs/deploy/offline-bundle)。
+
+## 你会收到什么 [#what-you-receive]
+
+| 你会得到 | 用途 |
+|---|---|
+| 你所用版本的**镜像摘要** | 指明确切的镜像。按摘要安装，绝不按标签安装。 |
+| 一个**镜像仓库拉取令牌** | 让 Docker 登录私有镜像仓库。使用离线包时不需要。 |
+| 你的**许可证**，一个只有一行的文件 | 开启 Enterprise 功能。[许可](/docs/deploy/licensing)说明了两种模式。 |
+| **部署包** | Compose 技术栈、Helm chart、本页用到的脚本及其指南 |
+
+## 主机需要什么 [#what-the-host-needs]
+
+- x86-64 上的 Linux（`linux/amd64`），这是镜像发布的唯一架构。
+- Docker Engine 24 或更高版本，Compose 插件 **2.24.4 或更高版本**。用 `docker compose version` 检查。
+- 80 和 443 端口空闲。自带的反向代理 Caddy 会监听它们。
+- 足够存放数据库、上传的文件和备份的磁盘空间。
+
+这些脚本只需要 `bash` 和 Docker，主机上不需要其他东西。
+
+## 安装 [#install]
+
+```bash
+docker login <registry>          # the password is your pull token
+cd deploy
+./install.sh --image <image reference from your release>@sha256:<digest> \
+             --license-file ./license.txt \
+             --url https://os.example.com \
+             --admin-email you@example.com
+```
+
+完成后，打开这个 URL，用你填写的地址登录。生成的密码在脚本旁边的 `initial-admin-password` 文件中。首次登录后请修改密码，然后删除这个文件。
+
+脚本会依次完成以下步骤，并逐一打印出来：
+
+1. 检查主机。如果已有另一个部署或它的数据，就停止。
+2. 写入设置文件 `.env`，其中包含新的密钥和新的数据库密码。已有的 `.env` 会保留。
+3. 拉取镜像并检查许可证。任何一项失败，它都会说明原因，并且不启动任何东西。
+4. 启动技术栈，等待它就绪。首次启动会创建数据库模式，需要几分钟。
+5. 创建第一个账号，它是单组织部署的所有者。
+6. 像浏览器一样打开公开地址，只有得到响应时才报告成功。
+
+你可以再次运行它：它会保留你已有的设置和账号。
+
+### 选项 [#options]
+
+| 选项 | 含义 |
+|---|---|
+| `--db` | `postgres` 运行自带的 PostgreSQL，是默认值。`external` 使用你自己的 PostgreSQL，我们建议在生产中使用。`sqlite` 把数据保存在一个文件中，适合试用或小型安装。 |
+| `--url` | 人们打开的地址。不填时为 `http://localhost`。 |
+| `--admin-email` | 创建第一个账号。不填时，请打开 URL 自行注册：第一个注册的人就是部署的所有者。 |
+| `--audit-archive` | 超过 90 天的审计记录去哪里：`file`（默认，数据卷中的一个文件）、`off`（留在主数据库中），或第二个 PostgreSQL 数据库。 |
+| `--bundle` | 从[离线包](/docs/deploy/offline-bundle)安装。 |
+| `--yes` | 不提问。 |
+
+## 多个组织 [#several-organizations]
+
+除非你在**首次启动之前**另行指定，否则一个部署只运行一个组织。`install.sh` 写好 `.env` 后会立即启动技术栈，所以顺序如下。
+
+> **警告：** 第 2 步会删除这个部署的数据。只有在全新的、还没有任何内容的部署上，才照此列表操作。
+
+1. 运行 `install.sh`，**不要**带 `--admin-email`。
+2. 运行 `docker compose down -v`。这会**删除数据卷**。它不会清空你自己的数据库（`--db external`）。这种情况下，请根据 `.env.example` 手动编写 `.env`，然后从第 3 步开始。
+3. 设置[环境变量](/docs/reference/environment-variables#multi-organization-deployments)中为多组织部署列出的四个变量。缺少任何一个，启动都会被拒绝。
+4. 运行 `docker compose up -d`。
+5. 运行 `./install.sh --admin-email`，地址填写你在 `OS_PLATFORM_OWNER_EMAIL` 中给出的那个，使所有者的账号成为第一个账号。
+
+然后以所有者身份登录，打开 **Setup → Organizations**，创建每个组织并邀请其成员。[多组织](/docs/deploy/multi-organization)介绍了各种姿态和许可证。
+
+## 安装之后 [#after-the-install]
+
+1. **备份**，并把 `.env` 复制到安全的地方。它保存着打开已存储机密的密钥。参见 [Enterprise 备份](/docs/operate/enterprise-backup)。
+2. **接入邮件。** 在设置邮件提供商之前，消息只会被记录，不会发送，所以邀请和重设密码的邮件都不会送达。
+3. 如果你想使用产品内 AI，**接入一个 AI 提供商**，并给每个要使用它的人分配一个 **AI 席位**：平台管理员打开 **Setup → Users**，对这个人运行 **Assign AI Seat**。加入部署不会自动得到席位，没有席位的人会看到 "AI assistant unavailable"。
+4. **安装你的应用**：用 `./install-packages.sh` 从文件安装，或从应用市场安装。
+5. 投入生产之前，**校验镜像**。部署包的 README 中有校验签名、组件清单和构建记录的命令。
+
+### 设置 [#settings]
+
+部署包中的 `.env.example` 说明了每一项设置。修改 `.env` 后，运行 `docker compose up -d`。
+
+### HTTPS [#https]
+
+使用 `https://` 的 URL 时，Caddy 会自行获取证书。域名必须解析到这台主机，并且 80 和 443 端口必须能从互联网访问。做不到时，请使用你自己的证书；部署包中的安装指南说明了要改什么。
+
+### 遥测 [#telemetry]
+
+Enterprise 镜像中的 Console 不向任何第三方遥测服务上报。它本来会上报的地址在构建镜像时就被移除，每次构建都会检查这一点，也没有任何设置可以把它打开。普通许可证仍然每天向其控制平面校验一次，物理隔离许可证则不会（[许可](/docs/deploy/licensing)）。
+
+## 安装中断时 [#when-it-stops]
+
+| 你看到的 | 处理办法 |
+|---|---|
+| "pull failed" | 它上面的几行说明了原因：没有登录镜像仓库、令牌错误或已过期、摘要输错，或无法连到镜像仓库。修正后再次运行同一条命令。 |
+| 有部署 "already runs on this host"，或它的卷还在 | 到那个部署自己的目录中操作。要迁移它，请在那里备份，然后[在这里恢复](/docs/operate/enterprise-backup#move-to-another-host)。 |
+| "did not become ready" | 在主机上查看 `docker compose logs migrate app`。输出可能包含配置，请不要公开分享。 |
+| 启动被拒绝，并点名了一项设置 | 设置它。`.env.example` 有说明。 |
+| 登录返回 `403 INVALID_ORIGIN` | 让 `OS_AUTH_URL` 与浏览器中的地址完全一致，末尾不带斜杠。 |
+| 许可证没有生效 | 运行 `./license-check.sh`。它会说明问题所在。 |
+
+## 下一步 [#next]
+
+- [Enterprise 备份](/docs/operate/enterprise-backup)
+- [Enterprise 升级](/docs/operate/enterprise-upgrade)
+- [生产就绪](/docs/operate/production)

@@ -1,0 +1,91 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 離線包
+seoTitle: "用離線包安裝 ObjectOS Enterprise"
+description: 在沒有外網的主機上安裝和升級 ObjectOS Enterprise：在聯網的機器上製作離線包、帶進內網、檢查，然後從它安裝。
+editions: [enterprise]
+translation:
+  source_sha: ac2608ad0b4ca7fccf398a41cee96af428437b5c0778131001df02c30c04c89f
+  guide_rev: 1
+  mode: auto
+---
+
+離線包包含一臺斷網主機執行 ObjectOS Enterprise 所需的一切：映象、指令碼、Helm chart 和你的應用包。你在有外網的地方製作它，帶進內網，再從它安裝。
+
+你還需要一個**物理隔離許可證**。普通許可證要線上校驗，在這裡無法使用：參見[物理隔離部署](/docs/deploy/air-gapped)。
+
+## 沒有網路時哪些可用 [#what-works-without-a-network]
+
+| 可用 | 不可用 |
+|---|---|
+| 安裝、升級、備份和恢復 | 從映象倉庫拉取映象。由離線包代替。 |
+| 物理隔離許可證，在映象內部校驗 | 普通的線上許可證 |
+| 從檔案安裝應用包 | 瀏覽應用市場 |
+| Console，使用你自己的資料 | 把部署連線到 ObjectOS Cloud |
+| AI，使用你網路內部的模型端點 | 來自公共提供商的 AI |
+
+## 1. 製作離線包 [#1-build-the-bundle]
+
+在一臺聯網、裝有 Docker 並已用拉取令牌登入映象倉庫的機器上執行：
+
+```bash
+./offline-bundle.sh create \
+  --image <image reference from your release>@sha256:<digest> \
+  --package ./our-app-1.2.0.json \
+  --archive
+```
+
+Linux 機器和 Mac 都可以：指令碼始終獲取 `linux/amd64` 映象。每個應用重複一次 `--package`。`--archive` 還會寫出一個 `.tar` 檔案及其校驗和。
+
+離線包中**沒有許可證，也沒有金鑰**。請單獨攜帶許可證檔案。
+
+## 2. 帶進內網並檢查 [#2-carry-it-in-and-check-it]
+
+```bash
+sha256sum -c objectos-ee-offline-<version>.tar.sha256
+tar -xf objectos-ee-offline-<version>.tar
+```
+
+把校驗和與你在聯網一側記下的進行比較。載入離線包的每個指令碼也會檢查其中的每個檔案，並在遇到第一處不一致時停止。
+
+## 3. 安裝 [#3-install]
+
+```bash
+objectos-ee-offline-<version>/kit/install.sh \
+  --bundle objectos-ee-offline-<version> \
+  --license-file ./license.txt \
+  --url https://os.internal.example \
+  --admin-email you@example.com
+```
+
+從這裡開始就是普通的安裝，參見[安裝 Enterprise](/docs/deploy/enterprise-install)。沒有外網時 Caddy 無法獲取公共證書，所以請使用你自己的證書，或在你自己的代理上終止 TLS。
+
+然後檢查許可證。這項檢查在一個沒有網路的容器中執行：
+
+```bash
+cd objectos-ee-offline-<version>/kit && ./license-check.sh
+```
+
+## 4. 安裝你的應用 [#4-install-your-apps]
+
+```bash
+OS_RUNTIME_EMAIL=you@example.com ./install-packages.sh ../packages/*.json
+```
+
+指令碼會詢問密碼，然後把每個包直接安裝到這個部署中。這個賬號必須有權管理後設資料。
+
+## 升級 [#upgrade]
+
+製作新的離線包之前，先在聯網的機器上確認你的許可證是否涵蓋新映象：`./license-check.sh --image <new reference>`。然後製作離線包，帶進內網，在你的部署目錄中執行：
+
+```bash
+<new bundle>/kit/offline-bundle.sh load <new bundle>   # prints the reference to use
+./upgrade.sh preflight --to <that reference>
+./upgrade.sh run --to <that reference>
+```
+
+請如上所示，使用**新**離線包裡的 `offline-bundle.sh`。[Enterprise 升級](/docs/operate/enterprise-upgrade)說明了 `upgrade.sh` 的兩個步驟。
+
+## Kubernetes [#kubernetes]
+
+從離線包載入映象，推送到你叢集自己的映象倉庫，然後安裝離線包 `helm/` 目錄中的 chart，把 `image.repository` 和 `image.digest` 設為你映象倉庫中的那份副本。推送可能會改變摘要，所以請使用你的映象倉庫打印出的摘要。離線包中的離線指南有相關命令，並說明如何確認映象沒有變化。
