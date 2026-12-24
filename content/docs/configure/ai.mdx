@@ -23,9 +23,9 @@ the open MCP server, bring your own AI — and with one, the AI Builder and
 
 | Layer | Where it is configured | Ships in |
 |---|---|---|
-| **Chat model provider** | The `ai` settings namespace: **Setup → Configuration → AI & Embedder**, or `OS_AI_*` environment variables | ObjectOS |
+| **Chat model provider** | The `ai` settings namespace: **Setup → Apps & AI → AI Model Service**, or `OS_AI_*` environment variables | ObjectOS |
 | **Embeddings** | `@objectstack/embedder-openai`, an OpenAI-compatible embedder | Open framework |
-| **Knowledge / RAG** | `@objectstack/service-knowledge` plus an adapter plugin | Open framework |
+| **Knowledge / RAG** | `knowledgeSources` in the stack, plus an embedder | Open framework |
 | **MCP server** | On by default at `/api/v1/mcp`; `OS_MCP_SERVER_ENABLED=false` turns it off | Open framework |
 
 ## Chat model provider
@@ -107,43 +107,47 @@ const embedder = createOpenAIEmbedder({
 [package README](https://github.com/objectstack-ai/objectstack/tree/main/packages/plugins/embedder-openai)
 lists the base URL and a typical model for each provider.
 
-No knowledge adapter in the open framework consumes an embedder yet:
-`@objectstack/knowledge-memory` and `@objectstack/knowledge-ragflow` take no
-embedder option.
-
 ## Knowledge / RAG
 
-The knowledge service declares knowledge sources and filters what comes back
-by permission; an adapter plugin does the retrieval itself.
-
-| Adapter | Backend | Good for |
-|---|---|---|
-| `@objectstack/knowledge-memory` | In-process | Dev environments and tests — not for production: no persistence |
-| `@objectstack/knowledge-ragflow` | [RAGFlow](https://github.com/infiniflow/ragflow) | Chunking, embedding, hybrid retrieval, and reranking, done by RAGFlow |
-
-In the open framework the wiring is:
+The knowledge service indexes the records you name and filters what comes back
+by permission; a store holds the index. List a source under `knowledgeSources`,
+and the runtime mounts the service and one store for you:
 
 ```ts
-import { KnowledgeServicePlugin } from '@objectstack/service-knowledge';
-import { KnowledgeRagflowPlugin } from '@objectstack/knowledge-ragflow';
+import { defineStack } from '@objectstack/spec';
+import type { KnowledgeSource } from '@objectstack/spec/ai';
 
-kernel.use(new KnowledgeServicePlugin({
-  sources: [{
-    id: 'product_docs',
-    label: 'Product documentation',
-    adapter: 'ragflow',
-    source: { kind: 'http', urls: ['https://docs.example.com/sitemap.xml'] },
-    adapterConfig: { datasetId: 'rgf_doc_dataset_id' }, // RAGFlow dataset to bind
-  }],
-}));
-kernel.use(new KnowledgeRagflowPlugin({
-  endpoint: process.env.RAGFLOW_ENDPOINT!, // e.g. http://localhost:9380
-  apiKey: process.env.RAGFLOW_API_KEY!,
-}));
+export const TaskNotes: KnowledgeSource = {
+  name: 'task_notes',
+  label: 'Task notes',
+  source: { kind: 'object', object: 'task', content: ['title', 'notes'] },
+};
+
+export default defineStack({
+  // ...
+  knowledgeSources: [TaskNotes],
+});
 ```
 
-The RAGFlow adapter does not create datasets: create one once in the RAGFlow
-UI, where you pick the chunking method, embedding model, and rerank policy.
+`content` lists its fields by name, and only those fields are sent to the
+embedder. A source names no store, because the platform database decides it:
+
+| Platform database | Store | Where the index lives |
+|---|---|---|
+| PostgreSQL | `@objectstack/knowledge-pgvector` | The same database, schema `os_knowledge` |
+| Any other | `@objectstack/knowledge-turso` | A local `knowledge.db` file, or a libSQL database saved in **Setup → Apps & AI → Knowledge** |
+
+`@objectstack/knowledge-memory` keeps its index in process, for demos and
+tests, and is never mounted for you. An app that declares no source but lets
+people author them at run time writes `requires: ['knowledge']` instead.
+
+**The service stays off until an embedder is configured.** Save an embedder
+provider under **Setup → Apps & AI → AI Model Service** and restart; until
+then the sources are held and a search answers `503`.
+
+> The RAGFlow adapter (`@objectstack/knowledge-ragflow`) was retired in
+> ObjectStack 19.0, along with file and HTTP sources and `adapterConfig`. A
+> source that names it is refused.
 
 Every hit that carries a source record is re-checked against the caller's
 permissions — the same row-level security that gates a plain ObjectQL query.
@@ -181,5 +185,5 @@ runs under the calling user's permissions.
 - [Security & Compliance](/docs/reference/security) — how AI data flows are isolated
 - [`@objectstack/embedder-openai` source](https://github.com/objectstack-ai/objectstack/tree/main/packages/plugins/embedder-openai)
 - [`@objectstack/service-knowledge` source](https://github.com/objectstack-ai/objectstack/tree/main/packages/services/service-knowledge)
-- [`@objectstack/knowledge-ragflow` source](https://github.com/objectstack-ai/objectstack/tree/main/packages/plugins/knowledge-ragflow)
+- [`@objectstack/knowledge-pgvector` source](https://github.com/objectstack-ai/objectstack/tree/main/packages/plugins/knowledge-pgvector)
 - [`@objectstack/mcp` source](https://github.com/objectstack-ai/objectstack/tree/main/packages/mcp)

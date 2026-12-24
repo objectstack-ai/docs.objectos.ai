@@ -9,30 +9,36 @@ tenant's database. But sometimes you want the same domain knowledge
 inside your IDE — when you're hand-editing `*.object.ts`, designing a
 flow, or asking Cursor to write a CEL predicate.
 
-ObjectStack ships **9 first-party agent skills** that teach coding
+ObjectStack ships **14 agent skills** that teach coding
 assistants how to author every kind of ObjectStack metadata — the ontology
-ObjectOS runs. They are
-distributed through the open [`skills`](https://www.npmjs.com/package/skills)
-ecosystem (Vercel Labs) and work with **Claude Code, Cursor, Copilot,
+ObjectOS runs. They ship as the npm package
+[`@objectstack/skills`](https://www.npmjs.com/package/@objectstack/skills), at
+the same version as every other `@objectstack/*` package, and the open
+[`skills`](https://www.npmjs.com/package/skills) CLI (Vercel Labs) copies them
+into your agent. They work with **Claude Code, Cursor, Copilot,
 Codex, Gemini CLI, Windsurf, Cline, Continue, Roo, Goose, Kiro,
 opencode** and ~50 other agents.
 
 ## Install
 
-In any project that uses `@objectstack/*` packages:
+A project made with `npm create objectstack@latest` already has the skills. In
+any other project that uses `@objectstack/*` packages, add the package at the
+version of your `@objectstack/spec`, then copy it into your agent's skills
+directory:
 
 ```bash
-npx skills add objectstack-ai/objectstack/skills
+pnpm add -D "@objectstack/skills@$(node -p "require('@objectstack/spec/package.json').version")"
+npx skills@1.7.2 experimental_sync --agent claude-code --copy -y
 ```
 
-The CLI detects which agents you have configured (`.claude/`,
-`.cursor/`, `.github/copilot/`, `AGENTS.md`, etc.) and writes the
-skills to the right place. Re-run any time to pull the latest
-versions.
+Name your own agent after `--agent`. Keep `--copy`: without it the CLI writes
+links into `node_modules`, which a clone of the repository does not have.
 
-> No `package.json` change, no global install. Skills are plain
-> markdown files committed to your repo so the whole team — and CI
-> agents — share the same instructions.
+> Skills are plain markdown files. Commit them, with `skills-lock.json`, so the
+> whole team — and CI agents — share the same instructions.
+
+Only the `os` CLI at hand? `os skills install` copies the same catalog into
+`.claude/skills/`, and `os skills status` says whether it matches.
 
 ## What you get
 
@@ -47,6 +53,11 @@ versions.
 | `objectstack-api` | REST endpoints, auth providers, realtime channels, error envelopes, batch/versioning contracts |
 | `objectstack-i18n` | Translation bundles, locale fallback, coverage |
 | `objectstack-formula` | CEL expressions — formula fields, validation/sharing/visibility predicates, conditions |
+| `objectstack-upgrade` | Moving a project to a newer ObjectStack version |
+| `objectstack-ask` | Answering questions from an app's data |
+| `objectstack-mcp-build` | Building an app over an MCP connection |
+| `objectstack-project` | How a project is planned, tested and delivered |
+| `objectui` | Building interfaces with the ObjectUI engine |
 
 Each skill is **scope-aware** — it tells the agent when to load itself
 and when to defer to a sibling skill, so Claude doesn't try to model an
@@ -66,8 +77,7 @@ skills/objectstack-data/
 └── rules/                # optional deep-dive rules
 ```
 
-The `SKILL.md` frontmatter is what `skills add` reads to route the
-skill to the right agent surface:
+The `SKILL.md` frontmatter tells an agent when to load the skill:
 
 ```yaml
 ---
@@ -103,10 +113,9 @@ publish** (see [Templates](./templates) and [Marketplace](./marketplace)).
 
 ## Updating
 
-The skills follow `@objectstack/spec` versions. Re-run
-`npx skills add objectstack-ai/objectstack/skills` after upgrading the spec
-package to keep your agent in sync with the latest Zod schemas, CEL
-helpers, and metadata vocabulary.
+The skills move with your ObjectStack version. When you upgrade, bump
+`@objectstack/skills` with the other `@objectstack/*` packages, run the
+`experimental_sync` command above again, and commit what it changed.
 
 ## Related
 

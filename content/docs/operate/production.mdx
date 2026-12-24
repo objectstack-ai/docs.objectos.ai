@@ -58,7 +58,8 @@ Behind a reverse proxy, the caller's address is the proxy's unless the app
 sets `server.trustProxy: true` — and set that only behind a proxy that
 overwrites `X-Forwarded-For` on every request, or callers can choose their
 own address. The counters are kept in memory, per process. Sign-in can take
-its own, tighter budget in **Setup → Authentication**.
+its own, tighter budget in **Setup → Login & Security → Sign-in
+Methods**.
 
 Where the limit belongs at the edge instead — an ingress or gateway — start
 from budgets like these:

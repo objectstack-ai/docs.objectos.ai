@@ -151,15 +151,15 @@ export const dealClosedWon = defineFlow({
       label: 'Set Closed Date',
       config: {
         objectName: 'opportunity',
-        filter: { id: '{record.id}' },
-        fields: { closed_date: '{TODAY()}' },
+        filter: { id: { dialect: 'cel', source: 'record.id' } },
+        fields: { closed_date: { dialect: 'cel', source: 'isoDate(today())' } },
       },
     },
     {
       id: 'notify_sales',
       type: 'notify',
       label: 'Notify Sales',
-      config: { recipients: '{record.owner}', title: 'Deal won: {record.name}' },
+      config: { recipients: { dialect: 'cel', source: 'record.owner' }, title: 'Deal won: {{ record.name }}' },
     },
     { id: 'end', type: 'end', label: 'End' },
   ],
