@@ -79,13 +79,15 @@ You can run it again: it keeps the settings and the account you have.
 
 A deployment runs one organization unless you say otherwise **before its first
 start**. `install.sh` starts the stack as soon as it has written `.env`, so the
-order is:
+order is as follows.
+
+> **Warning:** Step 2 deletes the deployment's data. Follow this list only for a
+> new deployment that holds nothing yet.
 
 1. Run `install.sh` **without** `--admin-email`.
-2. Run `docker compose down -v`. This **deletes the data volumes**, so do it
-   only on a deployment that holds nothing yet. It does not empty a database
-   of your own (`--db external`). There, write `.env` by hand from
-   `.env.example` and start at step 3.
+2. Run `docker compose down -v`. This **deletes the data volumes**. It does not
+   empty a database of your own (`--db external`). There, write `.env` by hand
+   from `.env.example` and start at step 3.
 3. Set the four variables that
    [Environment Variables](/docs/reference/environment-variables#multi-organization-deployments)
    lists for a multi-organization deployment. A missing one refuses the start.
