@@ -1,0 +1,193 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: Kubernetes
+seoTitle: "Kubernetes：探針、金鑰、固定版本和遷移"
+description: 在 Kubernetes 上執行 ObjectOS 映象 —— Enterprise 的 Helm chart、用於 Community 的參考 Deployment、在正確端點上的正確探針，以及在各副本之間必須保持一致的內容。
+editions: [community, enterprise]
+translation:
+  source_sha: dc3929baf79ccb96a349193d32f2862a70709e92019f3a57288365937dc1fdda
+  guide_rev: 1
+  mode: auto
+---
+
+**ObjectOS Enterprise 在部署包中附帶一個 Helm chart**：參見
+[Helm chart](#the-helm-chart)。ObjectOS Community 沒有 chart，也沒有官方清單集。
+它的映象在 Kubernetes 上無需修改即可執行，所以本頁給出一個最小參考，以及你的清單必須保持的屬性 —— 每一項都是執行時所依賴
+或強制執行的東西。[Docker](/docs/deploy/docker) 上的一切都同樣適用：同一個映象、
+同樣的變數、同樣的升級規則。
+
+## 參考 Deployment [#a-reference-deployment]
+
+Community 映象的一個副本，金鑰來自一個 `Secret`，每個探針各有自己的端點：
+
+```yaml title="deployment.yaml"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: objectos
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: objectos }
+  template:
+    metadata:
+      labels: { app: objectos }
+    spec:
+      containers:
+        - name: objectos
+          image: registry.example.com/crm:2.2.2   # your image FROM ghcr.io/objectstack-ai/objectstack:X.Y.Z
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: objectos-secrets   # OS_DATABASE_URL, OS_AUTH_SECRET, OS_SECRET_KEY
+          livenessProbe:
+            httpGet: { path: /api/v1/health, port: 8080 }
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: { path: /api/v1/ready, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: objectos
+spec:
+  selector: { app: objectos }
+  ports:
+    - port: 80
+      targetPort: 8080
+```
+
+## 需要保持的屬性 [#properties-to-preserve]
+
+### 映象被精確固定 [#the-image-is-pinned-exactly]
+
+按 `@sha256:` 摘要引用映象，並在旁邊寫上讀取它時對應的確切版本，絕不使用滾動標籤。
+在編排器上，這比在單臺主機上更重要：拉取策略加上會移動的標籤，意味著"同一個"
+Deployment 的兩個 Pod 可能執行不同的構建。滾動標籤隨每次釋出而移動，確切的版本
+標籤在該版本被重新構建時也會移動；參見[Docker → 固定映象](/docs/deploy/docker#pin-the-image)。
+
+### 探針指向正確的端點 [#probes-address-the-right-endpoints]
+
+`/api/v1/health` 是存活探針。`/api/v1/ready` 是就緒探針。在執行時啟動期間、關閉
+期間，以及任何資料驅動停止響應時，就緒端點都會返回 **503** —— 這樣滾動重啟可以
+乾淨地排空，而失去資料庫的 Pod 會離開 Service 的端點，而不是返回錯誤。
+
+不要把就緒檢查放到存活探針上。否則一次資料庫故障會同時重啟所有 Pod，而這並不能
+讓資料庫恢復，配置故障也會表現為 `CrashLoopBackOff`，而不是故障本身。資料庫恢復
+後，Pod 會自行恢復：就緒探針在資料庫不可用時把它們排空，之後再重新接納它們。
+
+### 金鑰來自 Secret [#secrets-come-from-a-secret]
+
+`OS_AUTH_SECRET` 和 `OS_SECRET_KEY` 應放在一個 `Secret` 中，只生成一次，並由每個
+Pod 掛載 —— 絕不按 Pod 生成，絕不烘焙進映象。一個自己生成加密金鑰的 Pod 會在下次
+重新排程時丟失它，用它加密的所有金鑰也隨之丟失。
+
+### 業務資料存放在叢集之外 [#business-data-lives-outside-the-cluster]
+
+把部署指向一個託管的 PostgreSQL。叢集內的持久卷並不是業務資料該待的地方。
+
+### Community 上只用一個副本 [#one-replica-on-community]
+
+Community 上的協調是程序內的，所以保持 `replicas: 1`。宣告更多副本
+（`OS_CLUSTER_REPLICAS` 大於 1）在沒有許可證時會拒絕啟動。多個副本需要
+Enterprise 許可證，在那裡是預覽 —— [見下文](#several-replicas-preview)。
+
+### 入口 [#ingress]
+
+在邊緣終止 TLS，並把 `OS_AUTH_URL` 和 `OS_TRUSTED_ORIGINS` 設為公網地址。在
+`OS_CORS_ORIGIN` 中顯式列出跨源前端；絕不把萬用字元源與攜帶憑據的請求一起使用。當
+執行時位於代理之後時，確保代理用它自己的 forwarded-for 頭替換客戶端提供的任何同類
+頭 —— 速率限制和審計軌跡都依賴於呼叫者身份是可信的。
+
+## 企業版額外提供 [#enterprise-adds]
+
+### Helm chart [#the-helm-chart]
+
+你的版本的部署包中有一個 Helm chart `helm/objectos-ee` 及其安裝指南。它需要
+Kubernetes 1.25 或更高版本、Helm 3、一個提供 ReadWriteOnce 卷的儲存類，以及一種把你
+的 URL 路由到 Service 的方式。預設情況下，它執行 Compose 技術棧所執行的內容：
+
+- 一個應用 Pod，升級期間是替換，絕不會同時有兩個；
+- 一個在應用提供服務之前完成的遷移步驟；
+- 一個用於 `/data` 的卷，儲存上傳檔案和執行時狀態；
+- 捆綁的 PostgreSQL、你自己的 PostgreSQL，或用於試用的 SQLite。
+
+```bash
+helm install objectos-ee ./helm/objectos-ee -n objectos \
+  --set image.digest=sha256:<digest from your release notes> \
+  --set publicUrl=https://os.example.com \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set-file license.value=./license.txt
+```
+
+`ghcr-pull` 是你用許可證附帶的映象倉庫憑據建立的拉取金鑰。沒有 `image.digest` 或
+`publicUrl` 時，chart 會拒絕渲染。大多數部署需要決定的值如下：
+
+| 值 | 決定 |
+|---|---|
+| `postgresql.enabled=false` 配合 `database.external.existingSecret` | 使用你自己的 PostgreSQL。Secret 中儲存完整的 URL。在生產環境中，優先選它而不是捆綁的資料庫。 |
+| `keys.existingSecret` | 使用你自己的 Secret 提供 `OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。留空時，chart 會建立一個並在升級之間保留它；請把它與資料庫一起備份。**使用 Argo CD 或 Flux 時請設定它**，否則它們會在每次同步時生成新的金鑰。 |
+| `license.existingSecret` | 從你管理的 Secret 中讀取許可證，而不是 `license.value`。 |
+| `env`、`secretEnv` | 任何其他[環境變數](/docs/reference/environment-variables)，明文或來自 Secret。 |
+| `ingress.enabled` 和 `ingress.*` | 讓 chart 建立 Ingress。 |
+| `maintenanceMode=true` | 讓應用 Pod 空轉並保持卷的掛載，用於備份、恢復或經過稽核的遷移。 |
+
+如果你改為自己編寫清單，本節其餘部分就是它們必須重現的內容。
+
+### 映象按摘要固定 [#the-image-is-pinned-by-digest]
+
+在 Pod spec 中按 `@sha256:` 摘要引用企業版映象。拉取映象需要一個儲存你的許可證
+映象倉庫憑據的拉取金鑰。
+
+### 遷移在應用提供服務之前完成 [#migrations-finish-before-the-application-serves]
+
+Compose 技術棧執行一個一次性的遷移容器，它必須在應用啟動之前完成。chart 用應用 Pod
+中的一個 init 容器做同樣的事。多個 Pod 同時啟動時，它們的遷移會在同一個資料庫鎖上
+排隊，所以絕不會有兩個同時更改模式。在你自己的清單中，請使用 init 容器或 Job，並且
+絕不要讓 Pod 在遷移成功之前提供服務。映象為此提供一種"遷移後退出"的模式；部署包中
+點名了對應的變數。
+
+### 多個副本（預覽） [#several-replicas-preview]
+
+**一個副本是預設形態，也是我們支援的拓撲。** 從 Enterprise 4.4.0 起，多個副本是
+**預覽**：你可以使用它們，它們不在合同範圍內，也不承諾高可用。它們覆蓋失去一個副本
+的情況。升級仍然會先停止每個 Pod，而且 chart 的多副本形態還沒有在真實叢集上測試過。
+
+把 `replicas` 設為大於 1 時，在以下各項都設定好之前，chart 會拒絕渲染：
+
+| 需要 | 原因 |
+|---|---|
+| Redis（`cluster.redis.existingSecret`） | 鎖、快取和定時任務通過它共享 |
+| 存放在 S3 中的上傳檔案（`storage.type=s3`） | 卷只屬於一個 Pod。請在增加數量**之前**移動現有的上傳檔案；更改這項設定不會移動任何檔案。 |
+| 你自己的金鑰（`keys.existingSecret`） | 每個副本都必須持有相同的兩個金鑰 |
+| PostgreSQL（`database.type=postgres`） | 檔案資料庫會變成每個 Pod 一個數據庫 |
+| 許可證 | 多個副本是需許可證的能力。如果你的許可證設定了 `maxNodes`，要求更多會使啟動被拒絕。 |
+
+有多個副本時哪些地方不同，參見
+[Docker → 多個副本](/docs/deploy/docker#several-replicas-preview)。
+
+### 每個副本都使用完全相同的金鑰 [#every-replica-gets-identical-secrets]
+
+無論副本數是多少：
+
+- 使用**一個共享的加密金鑰**（`OS_SECRET_KEY`）。沒有它，每個副本會自己生成一個，
+  而這些金鑰會互不相同。
+- **認證金鑰**同樣必須在執行時所在的每個地方都完全相同。
+
+### 許可證和雲端姿態作用於整個部署 [#license-and-cloud-posture-are-deployment-wide]
+
+許可證金鑰、許可證模式和雲端姿態設定都是部署身份的一部分。它們在每個副本中都
+必須相同，其受支援的組合會**在啟動時**檢查 —— 不匹配的 Pod 不會降級執行，而是
+直接退出。組合參見[物理隔離](/docs/deploy/air-gapped)。
+
+### 滾動升級就是更換摘要 [#rolling-upgrades-change-the-digest]
+
+升級就是更換映象摘要，並讓遷移在新版本提供服務之前執行到完成。請先停止舊的 Pod：
+不支援兩個版本並行執行，這就是 chart 替換 Pod 而不是滾動更新的原因。模式遷移只能
+向前：回滾映象並不會回滾模式，所以先做備份，並保留上一個摘要以便回滾。
+每個版本之前要檢查什麼，請讀 [Enterprise 版本](/docs/deploy/enterprise-releases#which-way-to-upgrade)。應用本身
+如果以已釋出產物的形式交付，則獨立於映象進行版本管理 —— 參見
+[部署](/docs/deploy#three-run-shapes)中的執行形態。
