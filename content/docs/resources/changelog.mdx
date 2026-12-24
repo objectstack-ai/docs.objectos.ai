@@ -7,23 +7,24 @@ editions: [community, cloud, enterprise]
 ## Versioning policy
 
 ObjectOS versions take the **[Semantic Versioning](https://semver.org/)**
-shape, `MAJOR.MINOR.PATCH`, with one exception the table states: on the
-v17 line a minor can break.
+shape, `MAJOR.MINOR.PATCH`, with one exception the table states: since the
+v17 line, a minor can break, and since v18 so can a patch.
 
 | Version bump | What it means | What to do |
 |---|---|---|
-| **Patch** (`14.7.0 → 14.7.1`) | Bug fixes, no behavior change | Roll forward, no app changes needed |
-| **Minor** (`17.4 → 17.5`) | New features — and, on the v17 line, breaking corrections too. Every 17.x release note says so in the same words: a minor "by version number, not by blast radius" | Read that release's upgrade checklist and the [version-specific steps](/docs/operate/upgrade#version-specific-steps) before rolling forward |
-| **Major** (`13 → 14`) | Breaking changes documented in release notes | Read the migration guide before upgrading |
+| **Patch** (`19.0.0 → 19.0.1`) | Everything that does not change the metadata format. Since v18 that can include a breaking correction, marked **BREAKING** in its changelog entry | Read the release notes, then roll forward |
+| **Minor** (`18.5 → 18.6`) | New features and breaking corrections. On v18, every minor broke something | Read that release's upgrade checklist and the [version-specific steps](/docs/operate/upgrade#version-specific-steps) before rolling forward |
+| **Major** (`18 → 19`) | A new metadata protocol. Apps built for the old one are refused, and 18.0 and 19.0 each need a database migration | Follow [Upgrade and Rollback](/docs/operate/upgrade) step by step |
 
 All `@objectstack/*` packages release together with a synchronized
-version number — they're tested as a matrix, not independently.
+version number — they're tested as a matrix, not independently. Pin exact
+versions: a `^18` range can move you to a release that breaks you.
 
 ## Compatibility matrix
 
 | Component | Compatibility rule |
 |---|---|
-| ObjectOS image ↔ compiled artifact | Same minor version. A 14.7.x image runs a 14.7.x artifact; a 14.7 artifact may use features unavailable in a 14.0 image. The protocol handshake (`PROTOCOL_VERSION`, 12.0+) rejects incompatible packages at install time. |
+| ObjectOS image ↔ compiled artifact | Same minor version. An 18.6 image runs an 18.6 artifact; an 18.6 artifact may use features unavailable in an 18.0 image. Across a major the app must be rebuilt: ObjectStack 19 refuses an app that declares `engines.protocol: '^18'`. The protocol handshake (`PROTOCOL_VERSION`, 12.0+) rejects incompatible packages at install time. |
 | ObjectOS ↔ CLI | Same minor version recommended. The CLI in `npm i -g` writes scaffolds pinned to its own version. |
 | ObjectOS ↔ database driver | Driver pinned by image build; verify Postgres ≥ 13 / MongoDB ≥ 5 / Turso (any current). |
 | Node.js | **22 or newer** — `engines.node` is `>=22.0.0` across every published `@objectstack/*` package since 17.0. Node 20 reached end-of-life on 2026-04-30. |
@@ -35,8 +36,8 @@ fixed calendar:
 
 | Branch | Status |
 |---|---|
-| Current major (17.x today) | Active development; new features and fixes |
-| Previous major (16.x today) | Security fixes only |
+| Current major (19.x today) | Active development; new features and fixes |
+| Previous major (18.x today) | Security fixes only |
 | Older majors | Unsupported |
 
 Critical security fixes are backported to the current and previous
@@ -51,7 +52,7 @@ Released ObjectOS versions and their CHANGELOG entries are published at:
 - **npm**: [`@objectstack/runtime`](https://www.npmjs.com/package/@objectstack/runtime)
 - **GitHub**: [github.com/objectstack-ai/objectstack/releases](https://github.com/objectstack-ai/objectstack/releases)
 - **Source CHANGELOG**: [`CHANGELOG.md`](https://github.com/objectstack-ai/objectstack/blob/main/CHANGELOG.md)
-- **Long-form release notes**: one page per release, with its upgrade checklist, at [objectstack.ai/docs/releases](https://objectstack.ai/docs/releases) — for the v17 line, [v17](https://objectstack.ai/docs/releases/v17)
+- **Long-form release notes**: one page per release, with its upgrade checklist, at [objectstack.ai/docs/releases](https://objectstack.ai/docs/releases) — the newest lines are [v19](https://objectstack.ai/docs/releases/v19) and [v18](https://objectstack.ai/docs/releases/v18)
 
 To be notified, watch
 [github.com/objectstack-ai/objectstack](https://github.com/objectstack-ai/objectstack)
@@ -59,13 +60,200 @@ To be notified, watch
 
 ## Recent highlights
 
-Every 17.x minor below changes behavior on a running deployment. The
-operator's share of each upgrade checklist is on
+Every 17.x, 18.x and 19.x release below changes behavior on a running
+deployment. The operator's share of each upgrade checklist is on
 [Upgrade and Rollback → Version-specific steps](/docs/operate/upgrade#version-specific-steps).
+
+### 19.0
+
+`@objectstack` **19.0.0** (released 2026-12-10) is the current release. It
+makes forms their own kind of metadata, regroups Setup and seals the audit
+log. Full notes:
+[objectstack.ai/docs/releases/v19](https://objectstack.ai/docs/releases/v19).
+
+> **Warning:** 19.0 refuses to start on a database an earlier release
+> created until you run `os migrate protocol --to 19 --apply`. See
+> [Upgrade and Rollback → 19.0](/docs/operate/upgrade#objectstack-190).
+
+What moved:
+
+- **Protocol 19** (breaking) — an app declares `engines.protocol: '^19'`.
+  An app built for 18 is refused.
+- **Forms leave views** (breaking) — a form is a `form` metadata type of its
+  own. The New and Edit dialogs no longer read a form: they follow the
+  object's `fieldGroups`.
+- **Setup has ten new groups** — Users & Organization, Access & Sharing,
+  Login & Security and so on. Searching for a page by its old name still
+  finds it.
+- **The audit log is sealed** — entries are signed, and `os audit verify`
+  reports any row that was changed or removed. See
+  [CLI](/docs/reference/cli#users-and-audit).
+- **Rejecting an approval needs a reason** (breaking) — in the inbox, by
+  email and through the API.
+- **Development passwords are refused in production** (security) — an account
+  that still has its development seed password cannot sign in. Set a new one
+  with `os user set-password`.
+- **Changing a password ends earlier access** (security) — sessions and other
+  sign-ins granted before the change stop working.
+- **Change the owner of a record in the Console**, and print a page straight
+  to a PDF file.
+- **The RAGFlow knowledge adapter is retired** (breaking).
+
+### 18.6
+
+`@objectstack` **18.6.0** (released 2026-11-18) is the last release of the
+v18 line. It limits where the server may call out to, and lets only a person
+confirm what an AI client asks to run. Full notes:
+[objectstack.ai/docs/releases/v18/18-6](https://objectstack.ai/docs/releases/v18/18-6).
+
+What moved:
+
+- **Outbound calls reach public addresses only** (breaking, security) —
+  webhooks and flow HTTP steps are refused a private or loopback address
+  unless `OS_EGRESS_ALLOWED_TARGETS` lists it. See
+  [Webhooks](/docs/configure/webhooks).
+- **The person confirms an AI client's action** (breaking) — an action marked
+  `requiresConfirmation` waits for the person, in the app or in their client.
+  A client can no longer send `confirm` itself.
+- **Accepting an invitation needs a verified email address** (breaking) — the
+  link in the invitation email verifies and accepts in one step.
+- **Roll-up fields are read-only** (breaking) — a write to one is refused.
+- **Field-level security covers computed fields** (security) — a formula over
+  a field you may not see is hidden from you too.
+- **Timesheet view**, and `os skills` to install the AI skills at your
+  server's version.
+
+### 18.5
+
+`@objectstack` **18.5.0** (released 2026-11-15) sets a request size limit and
+tightens single sign-on. Full notes:
+[objectstack.ai/docs/releases/v18/18-5](https://objectstack.ai/docs/releases/v18/18-5).
+
+What moved:
+
+- **Request bodies over 10 MiB are refused** (breaking) — with
+  `413 PAYLOAD_TOO_LARGE`. Raise the limit with `OS_HTTP_MAX_BODY_BYTES`;
+  file uploads keep their own.
+- **Single sign-on links to an existing account only at a verified domain**
+  (breaking, security) — when SSO domain verification is on.
+- **Two packages can ship a connector or a tool of the same name** when their
+  namespaces differ.
+- **Refusals in the reader's language** — permission, duplicate and metadata
+  errors are translated.
+- **`i18n.sourceLocale`** — an app says which language its own labels are
+  written in.
+
+### 18.4
+
+`@objectstack` **18.4.0** (released 2026-11-13) adds the recycle bin, one-way
+data sync and mobile push. Full notes:
+[objectstack.ai/docs/releases/v18/18-4](https://objectstack.ai/docs/releases/v18/18-4).
+
+What moved:
+
+- **Recycle bin** — a deleted record can be restored for 30 days, or as long
+  as `OS_RECYCLE_BIN_RETENTION_DAYS` says.
+- **Sync from an external database** — one way, in a scheduled job. SQL Server
+  and Oracle can now be connected as external data sources.
+- **Mobile push** — flows can notify people on their phones.
+- **Names are held per namespace** — two packages can each ship a flow, email
+  template or webhook of the same name. A lookup that names neither package
+  is refused.
+- **Attachments are opt-in per object** (breaking) — an object that does not
+  declare `enable: { files: true }` refuses new ones.
+- **Rename a field without losing its data** — declare `renamedFrom` on the
+  new field.
+- **The Community image refuses to start without its three settings**
+  (breaking) — `OS_DATABASE_URL`, `OS_AUTH_SECRET` and `OS_SECRET_KEY`.
+- **A second factor is always asked for** (security) — a one-time code or link
+  alone no longer signs in an account that has one.
+
+### 18.3
+
+`@objectstack` **18.3.0** (released 2026-11-03) is the largest release of the
+v18 line. Full notes:
+[objectstack.ai/docs/releases/v18/18-3](https://objectstack.ai/docs/releases/v18/18-3).
+
+What moved:
+
+- **Customizations of an installed app have one place** — a paired package
+  named after the app with `.custom` at the end. Upgrading the app keeps them.
+- **Queues and assignment rules** — a record can wait in a queue until someone
+  claims it, and rules route new records.
+- **Connector credentials belong to each organization** (breaking) — a
+  credential written into a connector in the app is refused.
+- **Records open in a drawer** from a list, on a new record page layout.
+- **Amounts in the record's own currency** — nothing is shown in US dollars by
+  default any more.
+- **Export a whole deployment as packages** with `os package export`, and
+  install signed plugins with `os plugin install`.
+
+### 18.2
+
+`@objectstack` **18.2.0** (released 2026-10-27) closes several quiet ways to
+gain access. Full notes:
+[objectstack.ai/docs/releases/v18/18-2](https://objectstack.ai/docs/releases/v18/18-2).
+
+What moved:
+
+- **A record can only take a file its writer may read** (breaking, security).
+- **App code cannot grant access** (breaking, security) — a hook or action
+  that runs as the system is refused writes to positions held, permission
+  grants, invitations and memberships.
+- **A permission set is no longer granted because it shares a position's
+  name** (breaking) — name it in the position's `permissionSets`.
+- **React pages are off by default** (breaking) — turn them on with
+  `OS_PAGE_REACT_ENABLED=true`.
+- **A package's dependencies are checked at install** — a missing one is
+  refused with `422 DEPENDENCY_MISSING`.
+
+### 18.1
+
+`@objectstack` **18.1.0** (released 2026-10-24) adds a membership for people
+outside your organization. Full notes:
+[objectstack.ai/docs/releases/v18/18-1](https://objectstack.ai/docs/releases/v18/18-1).
+
+What moved:
+
+- **External members** — a customer or supplier signs in as a member who sees
+  only what is granted to them.
+- **A production server does not start without working sign-in** (breaking).
+- **A SQLite file that cannot be read stops the boot** — it is no longer moved
+  aside and replaced with an empty one.
+- **A disabled package is disabled everywhere**, its REST actions and AI tools
+  included.
+
+### 18.0
+
+`@objectstack` **18.0.0** (released 2026-10-20) makes every row belong to an
+organization and turns positions and permission sets into app metadata. Full
+notes:
+[objectstack.ai/docs/releases/v18/18-0](https://objectstack.ai/docs/releases/v18/18-0).
+
+> **Warning:** 18.0 refuses to start on a 17.x database until you run
+> `os migrate organization-ownership`. See
+> [Upgrade and Rollback → 18.0](/docs/operate/upgrade#objectstack-180).
+
+What moved:
+
+- **Protocol 18** (breaking) — an app declares `engines.protocol: '^18'`. An
+  app built for 17 is refused.
+- **Every row has an organization** (breaking).
+- **Positions, permission sets and capabilities are metadata** (breaking) —
+  a position lists its sets in `permissionSets`.
+- **Flows use one expression style in each place** (breaking) — values take
+  CEL, text takes `{{ }}`. The single-brace `{…}` template is refused in a
+  value.
+- **API keys expire** (breaking, security) — after 90 days by default, and
+  after 90 days without use. See [API Access](/docs/configure/api-access).
+- **No other website may call the API by default** (breaking, security) —
+  list the ones that may in `OS_CORS_ORIGIN`.
+- **AI skills are a package**, `@objectstack/skills`, at the same version as
+  the rest. See [IDE Skills](/docs/build/ai-skills).
 
 ### 17.7
 
-`@objectstack` **17.7.0** (released 2026-10-06) is the current release of
+`@objectstack` **17.7.0** (released 2026-10-06) is the last release of
 the v17 line. It takes credentials out of the copies they had been made
 into, and makes a row you cannot see answer as a row that is not there.
 Full notes:

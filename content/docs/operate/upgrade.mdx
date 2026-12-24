@@ -16,6 +16,14 @@ same for both.
 documents the procedure and the reason for each step; this page repeats it as
 a checklist, and adds the steps particular releases ask for.
 
+> **Two majors need a database migration first.** ObjectStack 18.0 and 19.0
+> each refuse to start on a database an earlier release created until you have
+> run one command against it: `os migrate organization-ownership` for
+> [18.0](#objectstack-180), `os migrate protocol --to 19` for
+> [19.0](#objectstack-190). Changing the image alone leaves the deployment
+> down, with the command named in the log. A database 19.0 creates from empty
+> needs neither.
+
 ## Upgrade
 
 1. Read the notes of every ObjectStack release between the version you run
@@ -27,7 +35,8 @@ a checklist, and adds the steps particular releases ask for.
 3. Change the image to the new exact version, or to its digest if you pin
    one, and restart. The schema is brought up to date before the runtime
    reports ready; a destructive change refuses the boot and names itself
-   until you apply it with `os migrate apply --allow-destructive`.
+   until you apply it with `os migrate apply --allow-destructive`. Moving to
+   18.0 or 19.0, run that release's database migration here too.
 4. Confirm readiness (`/api/v1/ready`) returns 200.
 
 ## Roll back
@@ -36,6 +45,9 @@ Keep the **previous** version, and its digest if you pin one: that is what
 a rollback is. To roll back, restore it and repeat step 3 — valid as long as
 the version you are leaving made no incompatible schema change (the release
 notes say when it did).
+Crossing into 18.0 or 19.0 is such a change: once either database migration
+has been applied, going back means restoring the backup you took before it,
+together with the previous image.
 Secrets have the same one-way edge: a secret set or rotated on ObjectStack
 17.7 or later cannot be read by a release before 17.7 (see
 [17.7](#objectstack-177) below).
@@ -67,11 +79,42 @@ ObjectStack CLI at the version the new image embeds. They boot the app to
 read its metadata, so run them with the environment the deployment boots
 with — the same database and the same app — see
 [CLI → Database migrations](/docs/reference/cli#database-migrations--os-migrate).
+[Running the commands with the image](#running-the-commands-with-the-image)
+shows how on Community.
+
+**Coming from 17.x, go through the versions in order:** 17.7, then 18.0 with
+its database migration, then the 18.x steps up to 18.6, then 19.0 with its
+own. Pin exact versions on the way: on the v18 line every minor breaks
+something, and so can a patch.
 
 > **Rehearse on a copy.** The release notes mark most checklist lines
 > *not exercised*: derived from the change, not from a walked upgrade. Run
 > each step against a copy of the database first, and back up before the
 > real one.
+
+### Running the commands with the image
+
+The Community image carries the `os` CLI at its own version, so a one-off
+container of the **new** image, with the deployment's own variables and app,
+is the right place to run them:
+
+```bash
+mkdir -p upgrade && chmod 777 upgrade     # the container writes the plan here
+docker run --rm -it --env-file .env \
+  -v "$PWD/dist/objectstack.json:/srv/app/objectstack.json:ro" \
+  -v "$PWD/upgrade:/upgrade" \
+  ghcr.io/objectstack-ai/objectstack:18.0.0 \
+  os migrate organization-ownership --out /upgrade/plan.json
+```
+
+- **Give it the deployment's `OS_DATABASE_URL`, `OS_AUTH_SECRET` and
+  `OS_SECRET_KEY`.** Without the auth secret, the commands leave out the
+  security and audit parts of the deployment.
+- **Mount the app, even if the deployment names it with `OS_ARTIFACT_URL`.**
+  The server reads that variable; the `os migrate` commands do not. Without
+  the mounted file they run without your app and examine only a few platform
+  tables, and still exit `0`.
+- **On SQLite, stop the server** before any command that writes.
 
 ### ObjectStack 17.0
 
@@ -250,6 +293,263 @@ After the first boot:
 
 Full checklist: [17.7.0](https://objectstack.ai/docs/releases/v17/17-7#upgrade-checklist).
 
+### ObjectStack 18.0
+
+18.0 makes every row belong to an organization. A 17.x database holds rows
+that do not, so the server refuses it
+(`ORGANIZATION_OWNERSHIP_MIGRATION_REQUIRED`) until the ownership migration has
+given them owners.
+
+Before you upgrade:
+
+- **Rebuild the app for protocol 18.** An app that declares
+  `engines.protocol: '^17'` is refused. Move it to `'^18'`, rebuild it with the
+  18.0 CLI, and deploy it together with the new image.
+- **Set `OS_AUTH_SECRET`** if the deployment never did: a production
+  `os serve` whose app uses sign-in no longer starts without it.
+- **List every cross-origin front end in `OS_CORS_ORIGIN`.** Unset now admits
+  none, where it used to admit all, and `*` refuses the boot while credentials
+  are on.
+
+Migrate the database, with the 18.0 CLI:
+
+1. Clear stored permission sets and positions whose name a package now holds.
+   The command exits `1` while it lists one; `--apply` deletes them.
+
+   ```bash
+   os migrate security-catalog-overlays
+   ```
+
+2. Start 18.0 once against the database. **It refuses and exits; that is
+   expected.** The attempt creates the tables the migration moves rows into.
+3. Take the backup now, with no server running.
+4. Write the plan. This changes no row.
+
+   ```bash
+   os migrate organization-ownership --out plan.json
+   ```
+
+5. Read it. A row whose owner cannot be worked out blocks the migration until
+   you give it an organization or delete it.
+6. Apply exactly that plan:
+
+   ```bash
+   os migrate organization-ownership --apply --plan-file plan.json --backup-taken
+   ```
+
+   If it stops part-way, run it again: it continues where it stopped.
+7. Start 18.0 for real.
+8. Remove what is left over. Convert the stored emoji reactions first, then
+   read the plan, and apply it only if its destructive entries are the leftovers
+   `sys_comment.reactions`, `sys_sso_provider.created_by` and
+   `sys_sso_provider.updated_by`. Any other entry is your app's own data.
+
+   ```bash
+   os migrate comment-reactions --apply --yes
+   os migrate plan
+   os migrate apply --allow-destructive
+   ```
+
+After it:
+
+- **Stamp the older activity and comments at once.** Until the first command has
+  run, activity feeds show only what was written since the upgrade. Until the
+  second has, long comment lists can miss some. The third masks mail bodies the
+  audit trail kept in clear. Run each first without `--apply` to see its counts.
+
+  ```bash
+  os migrate activity-changed-fields --apply
+  os migrate comment-parent-pair --apply
+  os migrate audit-mail-bodies --apply
+  ```
+
+- **API keys now expire.** A key that had no expiry date gets one year from the
+  upgrade, a new key lasts 90 days by default, and a key unused for 90 days is
+  refused. See [API Access](/docs/configure/api-access#keys-expire).
+- **Inbound flow hooks accept only the timestamped signature.** Update the
+  systems that call them.
+
+Full checklist: [18.0.0](https://objectstack.ai/docs/releases/v18/18-0#upgrade-checklist).
+
+### ObjectStack 18.1
+
+- **A production `os serve` needs sign-in to be working.** It refuses to start
+  when the app turns sign-in off or the auth plugin fails to load, and
+  `--no-server` no longer avoids that.
+- **Keep the same `OS_AUTH_SECRET`.** A new one ends every session. Sign-ins
+  begun before the upgrade have to be started again.
+- **Check that every OIDC provider's issuer matches its discovery document
+  exactly.**
+- **A SQLite file that cannot be read stops the boot**, naming the file.
+- If the boot reports a notification preference collision, run
+  `os migrate duplicates`, resolve it and restart.
+
+Full checklist: [18.1.0](https://objectstack.ai/docs/releases/v18/18-1#upgrade-checklist).
+
+### ObjectStack 18.2
+
+- **Set `OS_PAGE_REACT_ENABLED=true` if the app has `kind: 'react'` pages.**
+  They are off by default and show a notice instead.
+- **List the hosts your maps load from in `OS_CONSOLE_CSP_CONNECT_SRC`.** The
+  Console now sends a content-security policy that blocks the others.
+- **Name each permission set a position should grant.** A set is no longer
+  granted because it shares the position's name; the log names each one as
+  `position_name_fold_grant`.
+- **Move writes to positions, grants, invitations and memberships out of
+  elevated hooks and actions.** They are refused there.
+- **Install a package's dependencies before the package**, or the install is
+  refused `422 DEPENDENCY_MISSING`.
+
+Full checklist: [18.2.0](https://objectstack.ai/docs/releases/v18/18-2#upgrade-checklist).
+
+### ObjectStack 18.3
+
+- **Move connector credentials out of the app.** One written into a connector
+  or its URL is refused; an administrator enters it in the environment
+  instead.
+- **Give each organization a default currency** if an email or notification
+  template prints an amount. Without one the message is not rendered.
+- **After the boot, run each of these**, first as it stands and then with
+  `--apply`:
+
+  ```bash
+  os migrate packageless-overlays     # customizations saved in Setup move into the app's .custom package
+  os migrate audit-key-material       # removes encrypted key columns from audit copies
+  os migrate blank-single-values      # empty strings become null
+  os migrate option-codes             # option values stored as numbers or booleans
+  os migrate text-scalars             # numbers and booleans stored in text fields
+  ```
+
+  Until `packageless-overlays` has run, an edit to one of those customizations
+  can be refused.
+
+Full checklist: [18.3.0](https://objectstack.ai/docs/releases/v18/18-3#upgrade-checklist).
+
+### ObjectStack 18.4
+
+Before the first boot:
+
+- **Declare `enable: { files: true }` on every object that takes
+  attachments.** Others refuse new ones with `403 FILES_DISABLED`; stored
+  attachments stay.
+- **Set `OS_DATABASE_URL`, `OS_AUTH_SECRET` and `OS_SECRET_KEY` explicitly on
+  the Community image.** It refuses to start when one is missing, because the
+  container would lose what it generated. If your container has been running on
+  generated values, **copy them out before you replace it**. They are the files
+  `auth-secret` and `dev-crypto-key` in the `.objectstack` folder of the
+  container's home directory. With new values everyone is signed out and every
+  stored credential is unreadable.
+- **Several replicas: the database and the file storage must be shared.** The
+  boot refuses a local database, and a local upload folder unless
+  `OS_STORAGE_LOCAL_ROOT_SHARED=true` declares it one shared volume.
+
+After it:
+
+- **Run `os migrate plan`, then `os migrate apply`**, to widen an index the
+  first boot leaves in its old form.
+- **Run `os migrate stored-references`.** It lists stored assignments that now
+  match more than one package; settle each with
+  `os migrate stored-references bind`.
+- Run `os migrate stored-expressions` and `os migrate blank-multi-values`, then
+  each again with `--apply`.
+- **Check who can still sign in.** A one-time code or link alone no longer signs
+  in an account with a second factor.
+
+Full checklist: [18.4.0](https://objectstack.ai/docs/releases/v18/18-4#upgrade-checklist).
+
+### ObjectStack 18.5
+
+- **Raise `OS_HTTP_MAX_BODY_BYTES` if clients send bodies over 10 MiB.** They
+  are answered `413 PAYLOAD_TOO_LARGE`; file uploads keep their own limit.
+- **With SSO domain verification on, list and verify every domain and
+  subdomain your people use**, as bare host names, before they next sign in.
+  Otherwise the sign-in is not linked to their existing account.
+- After the boot, run `os migrate audit-side-copies`, then again with
+  `--apply`.
+
+Full checklist: [18.5.0](https://objectstack.ai/docs/releases/v18/18-5#upgrade-checklist).
+
+### ObjectStack 18.6
+
+- **List the internal addresses your webhooks and flow HTTP steps call in
+  `OS_EGRESS_ALLOWED_TARGETS`**, before the first boot. Calls to a private or
+  loopback address are refused otherwise. See
+  [Webhooks](/docs/configure/webhooks#private-addresses-are-refused).
+- **Check that invited people can verify their email address.** They now have
+  to before accepting; the link in the invitation email does both.
+- **Tell users of AI clients** that an action marked for confirmation is
+  confirmed by the person, in the app or in their client. A client that sends
+  `confirm` is refused.
+- **Set the storage upload limit** if you relied on having none: a server
+  composed without one now stops at 100 MB.
+
+Full checklist: [18.6.0](https://objectstack.ai/docs/releases/v18/18-6#upgrade-checklist).
+
+### ObjectStack 19.0
+
+19.0 makes forms a metadata type of their own. A database that an earlier
+release created has to be switched to protocol 19, once, or the server refuses
+to start with `FORM_TYPE_SWITCH_REQUIRED`. That includes a database with no
+stored form.
+
+Before you upgrade, on 18.6:
+
+- **Rebuild the app for protocol 19.** `os migrate meta --from 18 --write`, run
+  in the app's source with the 19.0 CLI, moves `engines.protocol` to `'^19'` and
+  forms out of views. Then `os validate` and `os build` name what is left. A
+  `'^18'` app is refused.
+- **Declare `fieldGroups` on objects whose New and Edit dialogs a form used to
+  lay out.** Those dialogs now follow the object.
+- **Publish the drafts of views that hold a form.** They cannot be published
+  afterwards.
+- **Replace development accounts.** A production server refuses the development
+  seed password; set a new one with `os user set-password EMAIL`.
+
+Switch the database, with the 19.0 CLI:
+
+1. Preview. This writes nothing, and exits `1` if a stored form blocks the
+   switch, naming each one and what to do about it. Fix those while still on
+   18.6.
+
+   ```bash
+   os migrate protocol --to 19
+   ```
+
+2. Stop the server and take a backup.
+3. Switch. It moves every stored form or none:
+
+   ```bash
+   os migrate protocol --to 19 --apply --yes
+   ```
+
+4. Start 19.0, and confirm `/api/v1/ready` answers 200.
+5. Run `os migrate plan`, then `os migrate apply`, for the indexes and defaults
+   19.0 changes. The boot log lists them as `[schema-drift]`.
+
+> **Remote Turso databases** (`libsql://…`) cannot undo a half-finished run, so
+> the switch is refused there while there are stored forms to move. Stay on
+> 18.6 until those forms are gone or the database has moved. With none stored,
+> the switch works.
+
+After it:
+
+- **Rewrite what Studio saved.** Run `os migrate meta --stored`, then again with
+  `--apply`. It exits `1` while a stored item would not be served.
+- Run `os migrate list-preferences`, then again with `--apply` and
+  `--export FILE`. The Console no longer uses personal list settings from 18.x.
+- Run `os migrate comment-participants`, then again with `--apply`. Until then, a
+  filter for the threads you take part in misses older ones.
+- **Audit clean-up commands need the servers stopped on SQLite and Turso.** The
+  audit log is now sealed, so `os migrate audit-*` with `--apply` asks for
+  `--sealer-stopped` there.
+- **Update your own manuals.** Setup's menu has new groups, and 18.x menu paths
+  no longer match.
+- **Rejecting an approval needs a reason** everywhere, integrations included.
+
+Full checklist: [Coming from 18.x](https://objectstack.ai/docs/releases/v19#coming-from-18x);
+stored forms in detail:
+[Check stored forms](https://objectstack.ai/docs/deployment/stored-forms-upgrade).
+
 ## Enterprise adds
 
 The Enterprise image is pinned by **digest**, never by a tag, so an upgrade
@@ -261,6 +561,9 @@ is a change of digest and a rollback is the previous one.
    on, and check whether the embedded runtime's compatibility range moved.
 2. Back up the database, then change the image digest and restart the
    stack. The migration runs to completion before new replicas take traffic.
+   Crossing into ObjectStack 18.0 or 19.0, run that version's database
+   migration ([18.0](#objectstack-180), [19.0](#objectstack-190)) before the
+   new replicas start, unless your release notes say the deploy bundle does it.
 3. Confirm readiness returns 200 and the replicas report healthy. Keep the
    previous digest to roll back to.
 
