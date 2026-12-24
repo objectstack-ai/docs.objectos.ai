@@ -5,14 +5,14 @@ seoTitle: "在 ObjectOS Enterprise 上開始：許可授權，自管理"
 description: ObjectOS Enterprise 是你在自己的基礎設施上執行的許可版本 —— 如何獲得許可證，以及部署指南從哪裡開始。
 editions: [enterprise]
 translation:
-  source_sha: 5f433c28b720fc81485bbd530f59132f7af9d015d59e79581e27945d5015bd46
+  source_sha: 49b9d4b649f1ba596ad6f6f6bbbd59b4643d3e9a63e3dcb63649f6ddd6c70aa1
   guide_rev: 1
   mode: auto
 ---
 
 **ObjectOS Enterprise** 是在商業許可下、執行在你所運維的基礎設施上的
-ObjectOS：產品內 AI、AI 治理、層級安全、預設開啟的 SCIM、物理隔離執行
-和官方支援都在你自己的伺服器上。它只有一個版本，包含全部功能，按 AI 使用者
+ObjectOS：產品內 AI、AI 治理、審計日誌的匯出和流式傳送、層級安全、預設開啟的 SCIM、
+客戶自管金鑰、物理隔離執行和官方支援都在你自己的伺服器上。它只有一個版本，包含全部功能，按 AI 使用者
 授權，最少 25 個。完整列表參見[版本對比](/docs/editions/compare)，合同參見
 [許可與定價](/docs/editions/license)。
 
@@ -21,16 +21,17 @@ ObjectOS：產品內 AI、AI 治理、層級安全、預設開啟的 SCIM、物�
 ObjectOS Enterprise 按合同銷售：
 [聯絡銷售](mailto:sales@objectos.ai)。你的許可證附帶獲得許可的
 Enterprise 映象的映象倉庫憑據，每個版本的釋出說明都會註明要執行的確切
-映象摘要。
+映象摘要。當前版本是 **18.6.0**；[Enterprise 版本](/docs/deploy/enterprise-releases)
+說明了它包含什麼，以及內嵌的是哪個 ObjectStack 版本。
 
 ## 2. 部署 [#2-deploy]
 
 部署指南從[部署](/docs/deploy)開始，它會帶你走完每個部署都要做的三個
 決定。然後選擇你的形態：
 
-- [Docker](/docs/deploy/docker) —— 受支援的技術棧：拉取、校驗、許可、
-  執行、擴充套件、升級。
-- [Kubernetes](/docs/deploy/kubernetes) —— 任何編排器都必須保持的屬性。
+- [Docker](/docs/deploy/docker) —— Compose 技術棧：拉取、校驗、許可、
+  執行、升級。
+- [Kubernetes](/docs/deploy/kubernetes#the-helm-chart) —— 部署包中的 Helm chart。
 - [物理隔離](/docs/deploy/air-gapped) —— 作為一種許可證模式的物理隔離，
   以及在啟動時會被拒絕的組合。
 
