@@ -2,7 +2,7 @@ import { flattenTree, type Folder, type Item, type Node, type Root } from 'fumad
 import { llms } from 'fumadocs-core/source/llms';
 import { i18n } from '@/lib/i18n';
 import { POSITIONING } from '@/lib/positioning';
-import { SITE_URL, localeUrl, translatedLocales } from '@/lib/seo';
+import { SITE_URL, localeUrl, offeredLocales, translatedLocales } from '@/lib/seo';
 import { SITE_NAME, source } from '@/lib/source';
 
 export const revalidate = false;
@@ -41,7 +41,13 @@ const ROOT_HEADING = 'Overview';
  */
 const LANG = i18n.defaultLanguage;
 
-const OTHER_LOCALES = i18n.languages.filter((lang) => lang !== LANG);
+/**
+ * The locales announced under Other Languages: the ones with translated pages.
+ * A locale the site can route but has no translation for is left out, because
+ * every page under its prefix is the English text again (`offeredLocales` in
+ * `lib/seo.ts`).
+ */
+const OTHER_LOCALES = offeredLocales().filter((lang) => lang !== LANG);
 
 function sectionHeading(folder: Folder): string {
   const title = source.getNodeMeta(folder, LANG)?.data.title;
