@@ -8,7 +8,7 @@ editions: [community, cloud, enterprise]
 This guide connects an Okta organization to ObjectOS, so that people sign in
 with their Okta account. It covers both protocols: pick one, then follow its
 section. Everything on the ObjectOS side happens in the console, under
-**Setup → Access Control → SSO Providers** (see
+**Setup → Login & Security → SSO Providers** (see
 [Authentication](/docs/configure/authentication#setup--sso-providers) for what
 that page is and how it differs from configuring OAuth providers in code).
 
@@ -91,7 +91,7 @@ URL Okta should have.
 
 ### In ObjectOS
 
-**Setup → Access Control → SSO Providers → Register SSO Provider**:
+**Setup → Login & Security → SSO Providers → Register SSO Provider**:
 
 | Field | Value |
 |---|---|
@@ -143,7 +143,7 @@ Next: [verify your email domain](#verify-your-email-domain), then
 
 ### In ObjectOS
 
-**Setup → Access Control → SSO Providers → Register SAML Provider**:
+**Setup → Login & Security → SSO Providers → Register SAML Provider**:
 
 | Field | Value |
 |---|---|
@@ -207,7 +207,7 @@ anyone in:
 
 To verify:
 
-1. In **Setup → Access Control → SSO Providers**, run **Request Domain
+1. In **Setup → Login & Security → SSO Providers**, run **Request Domain
    Verification** on the provider. It shows a DNS TXT record once: the name is
    `_better-auth-token-okta-oidc.acme.com` (your Provider ID and domain), the
    value a one-time token. Copy both; the request stays valid for 7 days.
@@ -226,7 +226,9 @@ With a groups claim (OIDC) or groups attribute (SAML) on the provider, each
 sign-in grants the [permission sets](/docs/configure/permissions/permission-sets)
 mapped to the person's Okta groups:
 
-1. Open **Setup → IdP Group Mappings** and choose **Map SSO Group**.
+1. Open the **IdP Group Mappings** list at
+   `/_console/apps/setup/sys_idp_group_mapping` (Setup's menu has no entry for
+   it) and choose **Map SSO Group**.
 2. **SSO Provider ID**: `okta-oidc` (or `okta-saml`).
 3. **Group Display Name**: the Okta group's name, exactly as Okta sends it.
    Okta sends group names, not IDs, so leave **Group External ID** blank.
@@ -272,8 +274,8 @@ plan that includes it — today Enterprise, which ObjectOS Cloud opens by
 invitation only (see [Plans](/docs/cloud/plans-and-seats#enterprise)). On such a plan:
 
 - Configure it in your **environment's** console
-  (`https://YOUR-ENVIRONMENT-DOMAIN/_console`), under **Setup → Access Control
-  → SSO Providers**, as an environment administrator. In every URL above,
+  (`https://YOUR-ENVIRONMENT-DOMAIN/_console`), under **Setup → Login &
+  Security → SSO Providers**, as an environment administrator. In every URL above,
   replace `objectos.example.com` with the environment's domain.
 - **Domain verification is required** and cannot be turned off: verify the
   domain before anyone signs in.

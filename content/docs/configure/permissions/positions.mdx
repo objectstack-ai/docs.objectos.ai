@@ -35,42 +35,48 @@ object, field, and system capabilities.
 
 | Object | Purpose |
 |---|---|
-| `sys_position` | Position definition (flat — no hierarchy) |
 | `sys_user_position` | A user's assignment to a position |
-| `sys_position_permission_set` | Permission sets distributed through a position |
+| `sys_user_permission_set` | A permission set granted to a user directly |
 | `sys_business_unit` | Org-chart tree used for hierarchy and subtree sharing |
 | `sys_business_unit_member` | A user's membership in a business unit (`function_in_business_unit`) |
 
-Writes to the RBAC link tables (`sys_user_position`,
-`sys_position_permission_set`, `sys_user_permission_set`,
-`sys_permission_set`) require tenant-level admin rights or a
+Positions and permission sets themselves are metadata, not rows: a position
+names the sets it distributes in `permissionSets`, and an assignment names its
+position or set by name. The tables that used to hold them (`sys_position`,
+`sys_permission_set`, `sys_position_permission_set`, `sys_capability`) were
+retired in ObjectStack 18.0; a row an older database still holds grants
+nothing. To see and change definitions, open **Setup → Access & Sharing →
+Positions and Permissions**.
+
+Writes to the assignment tables (`sys_user_position`,
+`sys_user_permission_set`) require tenant-level admin rights or a
 [delegated-admin scope](/docs/configure/permissions/permission-sets#delegated-administration) —
 plain CRUD grants on those tables are not sufficient.
 
 ## Audience anchors: `everyone` and `guest`
 
-Two system-managed positions are seeded in every deployment:
+The platform declares two positions in every deployment:
 
 | Anchor | Held by |
 |---|---|
 | `everyone` | Every authenticated principal, implicitly |
 | `guest` | Sessionless (anonymous) HTTP principals only |
 
-Bind a permission set to `everyone` to grant a baseline to all signed-in
-users. Bindings are additive, and the platform refuses to bind
-high-privilege sets (View All / Modify All, delete/purge/transfer,
-system permissions, wildcards) to these anchors.
+Neither definition can be edited. What `everyone` grants all signed-in users
+is derived: the configured baseline set, plus each set a package suggests
+(`isDefault: true`) and an administrator accepts. The platform refuses to
+accept a high-privilege set there (View All / Modify All,
+delete/purge/transfer, system permissions).
 
 **`guest` grants nothing.** Anonymous access to object data is denied
-on every HTTP surface (ObjectStack 17.0), and no binding on the `guest`
-anchor gives an anonymous caller a permission set (ObjectStack 17.6).
+on every HTTP surface, and the `guest` anchor names no permission set.
 Open something to anonymous visitors by declaring the
 surface instead — a
 [public form](/docs/build/interface/views#public-forms) or a share
 link — each of which authorizes only what it declares.
 
 The configured baseline permission set (`fallbackPermissionSet`, default
-`member_default`) applies through the same `everyone` binding path. Note
+`member_default`) reaches users through `everyone`. Note
 that since ObjectStack 14.2 the member baseline no longer includes
 **delete** — record deletion must be granted explicitly per object
 through position-distributed permission sets.
@@ -167,7 +173,8 @@ earlier:
 
 | Legacy | Current |
 |---|---|
-| `sys_role` / `sys_user_role` / `sys_role_permission_set` | `sys_position` / `sys_user_position` / `sys_position_permission_set` |
+| `sys_role` / `sys_role_permission_set` | A position's definition, and the `permissionSets` it names |
+| `sys_user_role` | `sys_user_position` |
 | `defineRole` / `RoleSchema` (with `parent`) | `definePosition` / `PositionSchema` (flat) |
 | Metadata kind `role` or `profile` | `position` |
 | Sharing recipient `role` / `role_and_subordinates` | `position` / `unit_and_subordinates` |

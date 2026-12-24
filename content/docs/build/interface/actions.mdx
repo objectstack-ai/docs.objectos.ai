@@ -29,7 +29,7 @@ export const approveInvoice = Action.create({
   objectName: 'invoice',            // attaches to the invoice object
   icon: 'check',
   variant: 'primary',
-  locations: ['record_header'],     // where the button shows
+  locations: ['record_page'],       // where the button shows
   description: 'Approve this invoice?',  // shown in the param dialog
   successMessage: 'Invoice approved',
   refreshAfter: true,
@@ -86,7 +86,7 @@ The `type` field decides what the action does:
 | `flow` | Runs the flow named in `target` | Multi-step business processes |
 | `url` | Navigates to the `target` URL | Deep links, redirect-style actions |
 | `modal` | Opens the page/modal named in `target` | Custom dialogs |
-| `form` | Opens the FormView named in `target` | Guided data entry |
+| `form` | Opens the [form](/docs/build/interface/forms) named in `target` | Guided data entry |
 
 ```ts
 // api type — reuse a data-API endpoint
@@ -94,7 +94,7 @@ Action.create({
   name: 'archive_order',
   objectName: 'order',
   label: 'Archive',
-  locations: ['list_item'],
+  locations: ['record_row'],
   type: 'api',
   method: 'PATCH',
   target: '/api/v1/data/order/{id}',
@@ -111,25 +111,41 @@ they never become AI tools.
 ### REST
 
 ```bash
-# the record id can go in the body, or in the path
-curl -X POST https://app.example.com/api/v1/actions/invoice/approve_invoice/inv_123 \
+curl -X POST https://app.example.com/api/v1/actions/invoice/approve_invoice \
   -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
-  -d '{"note": "LGTM"}'
+  -d '{"recordId": "inv_123", "params": {"note": "LGTM"}}'
 ```
 
-Params are sent flat in the request body. The record id can be supplied
-either as a trailing path segment (`.../approve_invoice/:recordId`) or in
-the body. The response is your script body's return value (or the call
-result for `api`-type actions).
+`recordId` names the record and `params` holds the inputs the action declares.
+The answer is `{ "success": true, "data": … }`, where `data` is your script
+body's return value (or the call result for `api`-type actions).
 
 ### From the UI
 
-Where a button shows is declared on the action itself: `locations`
-(`record_header`, `record_more`, `list_item`, `list_toolbar`, …) and
-`order`. The `visible` predicate then decides, record by record, whether it
-renders. A list view can also name actions for each row and for a selection
-of rows:
+Where a button shows is declared on the action itself, in `locations`. Each
+word says what the action acts on:
+
+| Location | Where the button shows |
+|---|---|
+| `list` | The list view's toolbar |
+| `record` | The record page's header and the row menu in list views |
+| `record_page` | The record page's header |
+| `record_row` | The row menu in list views |
+| `record_section` | Named action bars placed on a record page |
+| `selection` | The bar a grid shows once two or more rows are selected; the action runs once per selected record |
+
+The `visible` predicate then decides, record by record, whether it renders. A
+record header draws at most three actions as buttons, by `order`, and puts the
+rest in its **More** menu; the object's `actionLayout` picks the three itself.
+To keep a `record_page` action in that menu, set `component: 'action:menu'` on
+it.
+
+> The earlier words `record_header`, `record_more`, `list_item` and
+> `list_toolbar` are refused, and so is a list view's `bulkActions`: a bulk
+> action is now one whose `locations` include `selection`.
+
+A list view can also name the actions its row menu offers:
 
 ```ts
 // One list view; the container and `data` are omitted (see Views).
@@ -137,7 +153,6 @@ of rows:
   type: 'grid',
   columns: ['number', 'customer', 'amount', 'status'],
   rowActions: ['approve_invoice', 'reject_invoice'],
-  bulkActions: ['send_to_customer'],
 }
 ```
 
@@ -153,7 +168,8 @@ Action.create({
   name: 'run_invoice_approval',
   objectName: 'invoice',
   label: 'Run approval',
-  locations: ['record_more'],
+  locations: ['record_page'],
+  component: 'action:menu',  // in the header's More menu, not a button
   type: 'flow',
   target: 'approve_invoice',
 });
@@ -187,7 +203,7 @@ the same way over REST, from a button, and from an agent:
    caller cannot read is answered as not found.
 3. **AI exposure** — an agent reaches only actions exposed to AI.
 4. **UI gating** — the `visible` and `disabled` predicates (CEL,
-   evaluated against `record`, `os.user`, and params) control whether the
+   evaluated against `record`, `current_user`, and params) control whether the
    button renders or is greyed out.
 
 What the action then does is trusted app code. A `script` body's reads
@@ -204,8 +220,8 @@ Every object gets these for free:
 |---|---|
 | `create` | Insert a record |
 | `update` | Update a record |
-| `delete` | Delete (or soft-delete) a record |
-| `restore` | Undo a soft-delete |
+| `delete` | Delete a record; it goes to the recycle bin |
+| `restore` | Put a deleted record back from the recycle bin |
 | `clone` | Deep-copy a record |
 | `share` | Direct share with a user, team, position, business unit, or a unit and its subordinates |
 

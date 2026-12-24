@@ -75,9 +75,9 @@ leaked key cannot be reconstructed from the database.
 
 Issue a key in either of two ways:
 
-- **Setup** — sign in to **Setup → API Keys** as an administrator,
-  choose the owning user, optionally set an expiration date, and copy the
-  displayed secret **once**.
+- **In the console** — open **Account → Developer → API Keys**, create a key,
+  and copy the displayed secret **once**. Administrators see everyone's keys
+  under **Setup → Integrations & Developer → API Keys**.
 - **Self-serve endpoint** — `POST /api/v1/keys` mints a key for the
   authenticated caller and returns the raw secret exactly once. The key is
   pinned to the caller's own user, so it cannot be used to impersonate
@@ -88,7 +88,7 @@ Issue a key in either of two ways:
     -H "Authorization: Bearer <session-or-access-token>" \
     -H "Content-Type: application/json" \
     -d '{"name": "etl-pipeline"}'
-  # → { "id": "...", "name": "etl-pipeline", "prefix": "os_pk_…", "key": "os_pk_live_…" }
+  # → { "success": true, "data": { "name": "etl-pipeline", "prefix": "osk_…", "key": "osk_…", "expires_at": "…" } }
   ```
 
 Pass the key on subsequent requests as a bearer token, an `x-api-key`
@@ -98,12 +98,22 @@ permissions and record-level security:
 
 ```bash
 curl https://app.example.com/api/v1/data/account \
-  -H "x-api-key: os_pk_live_…"
+  -H "x-api-key: osk_…"
 ```
 
 To revoke a key, run the `revoke_api_key` action on the corresponding
 `sys_api_key` record (also available in Setup). Revocation takes
 effect immediately on the next request.
+
+### Keys expire
+
+A key does not live forever. Unless you pass `expires_at`, it expires 90 days
+after it was created; the furthest date you may ask for is one year. A key
+with no recorded use for 90 days is refused too. An administrator changes
+these limits in the **API keys** group of **Setup → Login & Security →
+Sign-in Methods**. A refused key answers `403` with
+`API_KEY_EXPIRED`, `API_KEY_INACTIVE` or `API_KEY_REVOKED`; create its
+replacement before the date and switch the integration over.
 
 ### Keys belong to an organization (ObjectStack 17.1)
 

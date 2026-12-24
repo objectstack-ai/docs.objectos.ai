@@ -1,0 +1,150 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 套餐與席位
+seoTitle: "ObjectOS Cloud 套餐：Free、Team、Business 與席位"
+description: ObjectOS Cloud 的套餐 —— Free 最多 3 個使用者，Team 按使用者計價、3 個席位起，Business 即將推出 —— 為什麼每個成員都佔用一個席位、如何升級、取消或更改席位、由誰向你收費，以及控制台在哪裡顯示你的套餐不包含什麼。
+editions: [cloud]
+translation:
+  source_sha: d7200ab592337172e418adcc33e7f1d98095f3aa26b0153d25bfc65a917670cc
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS Cloud 目前有兩個可用的套餐，**Free** 和 **Team**，第三個套餐
+**Business** 即將推出。套餐屬於**組織**，適用於它的環境。ObjectOS Cloud
+**按使用者**定價：組織的每個成員都佔用一個席位，每個席位都可以就你的資料向 AI
+提問，並讓 AI 對資料執行操作。沒有免費的只讀席位。沒有任何套餐限制記錄或物件的
+數量。
+
+| | **Free** | **Team** | **Business** —— 即將推出 | **Enterprise** —— 僅限受邀 |
+|---|---|---|---|---|
+| 價格 | 0 美元 | 每使用者每月 24 美元，或按年付費每使用者每月 20 美元 | 計劃：每使用者每月 48 美元，或按年付費 40 美元；尚未銷售 | 聯絡銷售 |
+| [成員](#every-member-holds-a-seat) | 最多 3 人 | 3 個席位起；成員數不超過你購買的席位數 | 3 個席位起 | 按合同 |
+| [環境](/docs/cloud/environments) | 1 | 1 | 1 | 1 |
+| [AI 額度](/docs/cloud/ai-credits-and-limits) | 整個組織每週約 30 次提問 | 每個使用者每週約 100 次提問，外加 [AI 點數包](/docs/cloud/ai-credits-and-limits#buy-ai-credits) | 計劃：Team 的兩倍 | 按合同 |
+| [每個環境的儲存](/docs/cloud/storage-and-limits) | 1 GB | 20 GB | 計劃：100 GB | 不設上限 |
+| [AI Agent 訪問（MCP）](/docs/configure/mcp#on-objectos-cloud) | 每分鐘 20 次請求，每天 1,000 次 | 每分鐘 120 次請求，無每日上限 | 同 Team | 每分鐘 120 次請求，無每日上限 |
+| 在應用內 AI 助手中構建應用 | — | 管理員；助手儲存草稿，由人來發布 | 同 Team | 管理員，與 Team 相同 |
+| 品牌平臺子域名 | ✓ | ✓ | ✓ | ✓ |
+| [審批工作流](/docs/build/automation/approvals) | ✓ | ✓ | ✓ | ✓ |
+| [定時和相對時間流程](/docs/build/automation/flows) | — | ✓ | ✓ | ✓ |
+| [記錄級和欄位級安全](/docs/configure/permissions) | ✓ | ✓ | ✓ | ✓ |
+| 登入 | ObjectOS Cloud 登入 | ObjectOS Cloud 登入 | 計劃：與你的身份提供商單點登入 | ObjectOS Cloud 登入；按合同提供與你的身份提供商的單點登入 |
+| 支援 | 社群 | 標準 | 計劃：優先 | 優先 |
+
+**Business** 正在開發中。列出它是為了讓你比較價格，它會在功能完成後以屆時確定的
+價格開始銷售；在那之前，控制台中沒有任何地方銷售它。**Billing** 將它標為
+**Coming soon**，它的按鈕用來請我們在推出時通知你。
+
+ObjectOS Cloud 上的 **Enterprise** 只由我們通過邀請開通，以帶有結束日期的發票
+結算：它主要用於評估和試點。對外銷售的 ObjectOS Enterprise 是在你自己的基礎設施
+上的私有部署（[Enterprise](#enterprise)）。
+
+ObjectOS Cloud 處於[公開預覽](/docs/editions/public-preview)階段：
+價格為預覽期價格，任何變更都會提前公告。
+
+## 每個成員都佔用一個席位 [#every-member-holds-a-seat]
+
+在 ObjectOS Cloud 上，組織的每個成員都佔用一個席位，每個席位都有應用內 AI：
+就你的資料向 AI 提問，並讓 AI 對資料執行操作。人員、待處理的邀請和
+[AI 服務賬戶](/docs/configure/mcp)都計入。通過 [MCP](/docs/configure/mcp) 連線
+自己的 AI 客戶端的開發者以成員身份登入，因此他們也佔用一個席位。
+
+- **Free** 最多容納 **3** 名成員。第四個邀請或成員會以
+  `ORGANIZATION_MEMBER_LIMIT_REACHED` 被拒絕，訊息中會指出升級到 Team。Free
+  環境不能註冊 AI 服務賬戶。
+- **Team** 從 **3 個席位**起，組織的成員數最多與它購買的席位數相同。超出之後的
+  下一個邀請、成員或 AI 服務賬戶會以 `ORGANIZATION_MEMBER_LIMIT_REACHED` 被
+  拒絕，訊息中會指出增加席位（[更改席位](#change-seats)）。
+
+如果組織原有的成員數已經超過其套餐現在允許的數量，這些成員會保留；只有新的邀請
+和成員會被拒絕。
+
+你購買的席位數量是組織的一項設定，在結賬時選定，[之後可以更改](#change-seats)。
+它也決定組織的 **AI 額度**的大小，該額度按席位計算
+（[AI 點數與限制](/docs/cloud/ai-credits-and-limits)）。
+
+## 升級 [#upgrade]
+
+升級由所有者或管理員在某個環境的頁面上進行：它的頁頭，或
+**General → Plan and billing**（常規 → 套餐與計費）。
+
+1. 選擇 **Upgrade Plan**。對話方塊會詢問套餐（Team）、計費週期（按月，或
+   按年，每使用者每月 20 美元）以及席位數量，3 個或更多。少於 3 個會被拒絕。
+2. 一個安全結賬頁面會在新標籤頁中開啟。費用計入你的組織，
+   而不是某一個環境。
+3. 付款完成後，組織的套餐隨之變更，它的環境會採用新套餐，
+   無需重新部署。
+
+Business 目前還不能購買，也沒有自助升級到 Enterprise 的途徑：ObjectOS Cloud 上的
+Enterprise 通過邀請開通（[Enterprise](#enterprise)）。
+
+## 管理你的訂閱 [#manage-your-subscription]
+
+通過線上結賬購買的 Team 套餐是一項訂閱，由所有者或管理員在某個環境的 **General → Plan and billing** 中管理：**Current plan** 一行上的 **Manage subscription** 會在新標籤頁中開啟 Paddle 的客戶門戶。在門戶中你可以：
+
+- **取消**訂閱。訂閱不再續費，套餐保留到你已付費週期的結束；之後組織回到 Free，不會刪除任何內容（[降級](#downgrading)）；
+- 更新**付款方式**；
+- 檢視你的**交易記錄**並下載**發票**。
+
+訂閱期間，**Home** 上的 **Plan and usage** 卡片會向所有者和管理員顯示 **Next charge:** 及其日期；取消之後，它顯示 **Cancels at period end:** 以及套餐結束的日期。
+
+**Manage subscription** 在 Team 套餐上提供給所有者和管理員。按發票計費的套餐沒有可管理的線上訂閱：Enterprise 從不顯示該按鈕，按發票計費的 Team 套餐會答覆它沒有線上訂閱。此類套餐的更改或取消請通過 [sales@objectos.ai](mailto:sales@objectos.ai) 聯絡我們。
+
+## 更改席位 [#change-seats]
+
+對於線上購買的 Team 訂閱，所有者或管理員在某個環境的 **General → Plan and
+billing** 中，用 **Change seats**（調整席位）更改席位數量（在 Cloud 上每個席位都有
+AI）。輸入新的總數：
+
+- 增加席位會立即收取當前計費週期剩餘時間的費用，減少席位則把未使用的部分抵扣到
+  你的下一張賬單；
+- 總數不能低於 **3**，也不能低於組織已有的成員、待處理邀請和 AI 服務賬戶的數量。
+
+新的數量會在 Paddle 確認後顯示，通常在一分鐘之內，AI 額度和成員上限隨之變化。
+客戶門戶既不能更改席位數量，也不能更改套餐。按發票計費的套餐通過
+[sales@objectos.ai](mailto:sales@objectos.ai) 更改席位。
+
+## 付款、發票與退款 [#payment-invoices-and-refunds]
+
+控制台中的購買 —— Team 套餐和 [AI 點數包](/docs/cloud/ai-credits-and-limits#buy-ai-credits) —— 由我們的經銷商和記錄商戶（Merchant of Record）**Paddle.com** 售賣。Paddle 負責結賬、計算任何銷售稅或增值稅，並開具收據和發票，因此你的銀行卡賬單上的扣款和收據顯示的是 **Paddle**，而不是 ObjectOS。發票在客戶門戶中（[管理你的訂閱](#manage-your-subscription)）。
+
+款項何時可以退款以及如何申請，見 www.objectos.ai 上的[退款與取消政策](https://www.objectos.ai/en/refunds/)。
+
+## 檢視你的套餐不包含什麼 [#see-what-your-plan-leaves-out]
+
+控制台中有兩個地方會告訴你，中間無需經過銷售頁面：
+
+- **Billing** 把各個套餐並排對比，並用 **Current plan** 標出你當前
+  所在的套餐。它只向所有者和管理員顯示。
+- 環境的 **Overview** 標籤頁上有一行摺疊內容，
+  **Features that need a higher plan: N · View**。展開後會列出當前套餐
+  不包含的每項功能，以及包含它的套餐。
+  當某個鎖定功能出現在控制台的其他地方時，它會帶一個簡短的標記，註明
+  它所屬的套餐，例如 **Team plan and above**，點選後進入
+  **Billing**。
+
+## 降級 [#downgrading]
+
+降到更低的套餐從不會刪除資料：
+
+- 環境繼續執行並保留它的資料；已歸檔的環境會一直保留，直到有人刪除它
+  （[環境](/docs/cloud/environments#delete-the-environment)）。
+- 超出 Free 儲存額度的環境保留每一個位元組，仍可讀取和匯出，
+  只是不再接受上傳和匯入
+  （[儲存與限制](/docs/cloud/storage-and-limits)）。
+
+## Enterprise [#enterprise]
+
+**ObjectOS Enterprise** 作為在你自己的基礎設施上的私有部署銷售，按合同售賣，
+而不是通過 **Billing**。它涵蓋的內容見[許可與定價](/docs/editions/license)。
+
+在 ObjectOS Cloud 上，Enterprise **僅限受邀**：我們以帶有結束日期的發票為組織
+開通它，主要用於評估和試點。沒有自助購買，也沒有公開價格；
+[聯絡銷售](mailto:sales@objectos.ai)。使用舊託管 Enterprise 套餐的組織會保留該
+套餐。
+
+## 下一步 [#next]
+
+- [版本對比](/docs/editions/compare) —— 這些套餐與 Community 和 Enterprise 的並列對比。
+- [AI 點數與限制](/docs/cloud/ai-credits-and-limits) —— AI 額度如何運作。

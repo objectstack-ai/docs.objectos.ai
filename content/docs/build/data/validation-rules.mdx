@@ -223,15 +223,20 @@ constraint is not. Enforce uniqueness at the data layer:
 // Keys of an object; its name and its other fields are omitted.
 fields: {
   // Field-level
-  email: Field.email({ label: 'Contact Email', unique: true }),
+  email: Field.email({ label: 'Contact Email', unique: 'organization' }),
 },
 
 // Composite / scoped via indexes
 indexes: [
-  { fields: ['code', 'organization'], unique: true },
+  { fields: ['department', 'code'], unique: 'organization' },
   // add `partial` for a scoped/conditional constraint
 ],
 ```
+
+`unique` names its scope: `'organization'` allows one holder in each
+organization, `'global'` one across the whole deployment. An index must spell
+one of the two, and `unique: true` there is refused; on a field, `true` still
+means `'organization'`.
 
 The same logic excludes async/remote validation (a client-form concern
 and an SSRF/latency hazard on the write path) and custom handlers —

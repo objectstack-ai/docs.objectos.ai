@@ -22,29 +22,34 @@ real schemas, so what the agent writes compiles.
   repository instead. See [Build → IDE Skills](/docs/build/ai-skills).
 - **Keeping an agent current.** The skills live in the
   [objectstack repository](https://github.com/objectstack-ai/objectstack/tree/main/skills)
-  beside the schemas they describe, so re-installing after an upgrade brings
-  the agent up to date.
+  beside the schemas they describe, and are published as
+  [`@objectstack/skills`](https://www.npmjs.com/package/@objectstack/skills) at
+  the same version, so an upgrade brings the agent up to date.
 
 ## Examples
 
-**Install** the skills into the current project. The CLI detects which agents
-the project uses and writes each one's native format (`.claude/skills/`,
-`.cursor/rules/`, `AGENTS.md`, …):
+**Install** the skills into the current project, at the version of the
+`@objectstack/spec` it uses. The first command adds the package, the second
+copies it from `node_modules` into your agent's skills directory:
 
 ```bash
-npx skills add objectstack-ai/objectstack/skills
+pnpm add -D "@objectstack/skills@$(node -p "require('@objectstack/spec/package.json').version")"
+npx skills@1.7.2 experimental_sync --agent claude-code --copy -y
 ```
 
-**Pin a version** for reproducible CI:
+**Update** them with the rest of your `@objectstack/*` packages: bump
+`@objectstack/skills`, then run the second command again.
+
+**Install without a package**, with the `os` CLI:
 
 ```bash
-npx skills add https://github.com/objectstack-ai/objectstack/tree/<commit-sha>/skills
+os skills install                  # copy the catalog into .claude/skills/
+os skills status                   # compare it with the version you run
 ```
 
 **See and manage** what is installed:
 
 ```bash
-npx skills detect                  # show which agents the CLI will write to
 npx skills list                    # list installed skills
 npx skills remove <name>           # remove a skill
 ```

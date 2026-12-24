@@ -40,7 +40,7 @@ export const CrmApp = App.create({
 | `navigation` | `NavigationItem[]` | — | The navigation tree |
 | `branding` | `AppBranding` | — | `primaryColor`, `logo`, `favicon` |
 | `requiredPermissions` | `string[]` | — | Who may open the app at all |
-| `homePageId` | `string` | — | Nav item `id` to use as the landing page |
+| `landing` | `{ item, visible }[]` | — | Opens a different navigation item for each audience: `item` is a nav item `id`, `visible` a CEL predicate |
 
 ## Navigation items
 
@@ -56,8 +56,11 @@ The navigation tree supports eight item types. The common five are
 | `url` | An external URL | `url`, `target: '_blank'` |
 | `group` | Collapsible section | `children`, `expanded` |
 
+An app opens on its first navigation item, by `order`, unless `landing` sends
+the reader to another. (`homePageId` was removed in ObjectStack 17.0.)
+
 Every item **must** declare a unique `id` (lowercase `snake_case`) — it's
-what `homePageId` references. Shared
+what `landing` references. Shared
 properties: `label`, `icon`, `order`, `badge`, plus the gating trio below.
 
 ### Targeting an object entry

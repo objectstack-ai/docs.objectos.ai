@@ -37,10 +37,10 @@ in the same tenant.
 
 ### From the AI Builder
 
-> *"Start a new package for our internal CRM, namespace `crm`."*
+The AI Builder does not create packages. Create one in Studio first (below),
+then name it when you describe the change:
 
-The AI calls `create_package` and `set_active_package`. From then on,
-every object / field / action you describe lands in `crm`.
+> *"In the `com.acme.crm` package, add a `lead` object."*
 
 ### From the CLI
 
@@ -57,12 +57,11 @@ pnpm dev
 
 ## Active package
 
-In the AI Builder, a conversation carries an **active package** — the
-default container for new metadata. The AI sets it with the
-`set_active_package` tool when you say something like *"Switch to
-`com.acme.helpdesk`."* From the CLI, the active package is simply the
-one declared in the project's `objectstack.config.ts` (the `manifest:`
-block).
+Every change is saved into one package. In the AI Builder and over
+[MCP](/docs/configure/mcp#build-with-an-agent), each draft names the package it
+goes into, so say which one you mean. From the CLI, the active package is
+simply the one declared in the project's `objectstack.config.ts` (the
+`manifest:` block).
 
 ## Versioning
 
@@ -125,7 +124,7 @@ A developer gets changes into a hosted environment one of two ways:
 |---|---|---|
 | How | Build in source, then `os package publish` and install from the **Marketplace** | Your own agent, connected over [MCP](/docs/configure/mcp#build-with-an-agent) with the `metadata:write` scope, builds in the environment |
 | What lands | A **versioned** package, installed whole | **Drafts** in the environment, which a person publishes in Studio → **Changes** |
-| What it can build | Everything the environment runs, including scripts, webhooks and API-triggered flows | What the environment's AI build offers: data model, interface, sample data, app shell, record- and button-started flows, no-code actions |
+| What it can build | Everything the environment runs, including scripts, webhooks and API-triggered flows | Metadata an administrator can create in the environment: data model, interface, flows, actions, permission sets. Background jobs and other types that only a package can define are refused |
 | Best for | Releases: the same version in several environments, review in your repository, the Marketplace | Iteration: trying a change in one environment and seeing it in the app |
 
 Use the MCP build to shape an app quickly, and a package once it needs a

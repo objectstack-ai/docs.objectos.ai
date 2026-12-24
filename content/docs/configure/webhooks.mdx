@@ -22,7 +22,7 @@ When enabled, two objects show up in Setup:
 | Object | Purpose |
 |---|---|
 | `sys_webhook` | Webhook subscription (target URL, event filter, secret, status) |
-| `sys_webhook_delivery` | Delivery log (URL, response code, attempt count, retry timestamp) |
+| `sys_http_delivery` | Delivery log (URL, response code, attempt count, retry timestamp) |
 
 ## Delivery semantics
 
@@ -34,7 +34,7 @@ When enabled, two objects show up in Setup:
   outbox so deployments can horizontally scale dispatch without double
   delivery.
 - **Bounded retries.** Failed deliveries are retried with backoff until
-  a configurable cap; exhausted rows stay in `sys_webhook_delivery` for
+  a configurable cap; exhausted rows stay in `sys_http_delivery` for
   inspection.
 
 ## Signing
@@ -77,18 +77,36 @@ running both for a transition window, then disabling the old one.
   with backoff. Any other `4xx` is treated as a permanent failure and
   moved to `dead` without further retries.
 - The dispatcher does **not** mark a delivery successful until it sees a
-  `2xx`, so a failed receiver keeps the row in `sys_webhook_delivery` for
+  `2xx`, so a failed receiver keeps the row in `sys_http_delivery` for
   inspection or redelivery.
 - Be idempotent — deduplicate on the `X-Objectstack-Delivery` header (the
   delivery id) or your own event id in the payload.
+
+## Private addresses are refused
+
+A delivery reaches only public addresses. Loopback, private and link-local
+addresses are refused, judged on the address the connection is made to and on
+every redirect. The delivery goes to `dead` on its first attempt with an error
+starting `EGRESS_REFUSED`, and is not retried.
+
+To reach a receiver on your own network, list it in
+`OS_EGRESS_ALLOWED_TARGETS`: comma-separated host names, IP addresses or CIDR
+blocks, with no scheme, port or path. Link-local and cloud metadata addresses
+can never be listed.
+
+```bash
+OS_EGRESS_ALLOWED_TARGETS=hooks.internal,10.0.0.0/8
+```
 
 ## Failure handling
 
 When something fails:
 
-1. Check `sys_webhook_delivery` for the row — `status`, `response_code`,
+1. Check `sys_http_delivery` for the row — `status`, `response_code`,
    `response_body`, and `attempts` are recorded.
-2. Confirm outbound network access from ObjectOS to the receiver.
+2. Confirm outbound network access from ObjectOS to the receiver. An
+   `EGRESS_REFUSED` error means the address is private; see
+   [Private addresses](#private-addresses-are-refused).
 3. If the receiver was permanently changed, update the subscription URL
    and re-deliver the row from Setup.
 4. For incident review, audit logs (`sys_audit_log`) capture
