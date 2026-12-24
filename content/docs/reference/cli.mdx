@@ -335,7 +335,7 @@ directory. See [IDE Skills](/docs/build/ai-skills) and
 | Command | What it does |
 |---|---|
 | `os user set-password EMAIL` | (19.0) Sets a password directly in the database. It asks for the password, or reads it with `--password-stdin`. It also ends the account's sessions and revokes its API keys |
-| `os audit verify` | (18.4) Checks the sealed audit log and reports rows that were changed or removed. Exits `1` when anything does not verify; `--out FILE` also writes a proof file, which holds personal data |
+| `os audit verify` | (18.4) Checks the sealed audit log and reports rows that were changed or removed. The audit log is sealed from 19.0; on 18.4 to 18.6, ObjectOS Enterprise 18.6.0 included, it says that nothing is sealed and exits `0`. Exits `1` when anything does not verify; `--out FILE` also writes a proof file, which holds personal data |
 
 ## Environment commands
 
