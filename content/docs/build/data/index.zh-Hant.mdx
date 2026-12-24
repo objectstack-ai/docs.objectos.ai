@@ -5,7 +5,7 @@ seoTitle: "資料模型：物件、欄位和關係"
 description: 物件、欄位、關係、校驗、索引 —— 向 AI 描述，或者用 TypeScript 編寫。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 2bbbe6bb9a91988526bc3dead127d227bea57a127d70f1b036fdbdfa1ca946a8
+  source_sha: 4dc6c91ce221db1d77c4f20b519381921d365d45b6334c5531b7810a270d4e25
   guide_rev: 1
   mode: auto
 ---
@@ -263,8 +263,7 @@ enable: {
 `purge` 不由任何東西派生，直接刪除）。注意一個陷阱 —— 一個*只*包含遺留值
 的白名單會被剝離成 `[]`，這會關閉該物件的 API，而不是放寬它。
 
-> **已刪除的記錄會進入回收站。** 按 id 刪除一條記錄，會把它連同級聯刪除的記錄一起移入回收站，在保留期結束之前都可以從那裡恢復（預設 30 天，或由 `OS_RECYCLE_BIN_RETENTION_DAYS` 設定）。管理員在 **Setup → Audit & Data → Recycle Bin** 中開啟它。平臺物件（`sys_*`）沒有回收站：它們的刪除是永久的。
->
+> **已刪除的記錄會進入回收站。** 按 id 刪除一條記錄，會把它連同級聯刪除的記錄一起移入回收站，在保留期結束之前都可以從那裡恢復（預設 30 天，或由 `OS_RECYCLE_BIN_RETENTION_DAYS` 設定）。管理員在 **Setup → Audit & Data → Recycle Bin** 中開啟它。平臺物件（`sys_*`）沒有回收站：它們的刪除是永久的。參見[回收站](/docs/use/recycle-bin)。
 > 回收站沒有按物件的開關。`enable.trash` 和物件級的 `softDelete` 在回收站釋出之前就已移除，會**在解析時被拒絕**，`enable.mru` 也是如此：請刪除這些鍵。要限制記錄的保留時長，請宣告 [`lifecycle`](#data-lifecycle-retention) 策略；要留下變更內容的審計軌跡，請使用按欄位的 `trackHistory`。
 
 > **同樣已從物件表面移除的：**`softDelete`、`versioning`、`search`（改用

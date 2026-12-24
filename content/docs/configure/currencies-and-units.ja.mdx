@@ -1,0 +1,168 @@
+---
+title: 通貨と単位
+seoTitle: "通貨、為替レート、計量単位"
+description: 複数の通貨で金額を記録し、日付付きの為替レートで換算し、数量に計量単位を付けます。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 83c4382612e461bc9fa67d5870723b145a75953788bb6e63905345eca2a4521d
+  guide_rev: 1
+  mode: auto
+---
+
+ある請求書はドル、次の請求書はユーロ。ある資材はキログラム、別の資材は箱で数えます。ObjectOS は、レコードごとに通貨や単位を保存し、合計のために金額を 1 つの通貨に換算できます。
+
+管理者は **Setup → Currency & Units** で為替レートと単位を管理します。開発者は、通貨や単位の扱い方をフィールドごとに選びます。
+
+## 基準通貨を設定する [#set-the-home-currency]
+
+**基準通貨**は、組織が報告に使う通貨です。**Setup → Company Settings → Language & Region → Default currency** で設定します。
+
+為替レートを入力する前に設定してください。為替レートや換算済みの金額が存在すると、基準通貨はロックされます。
+
+## 金額の通貨の決め方を選ぶ [#choose-where-an-amounts-currency-comes-from]
+
+| `currencyMode` | 通貨 | 例 |
+|---|---|---|
+| `dynamic`（デフォルト） | 組織の基準通貨 | 予算 |
+| `fixed` | フィールド全体で 1 つの通貨 | 米国の価格表 |
+| `record` | レコードごとに保存 | 顧客の通貨による請求書 |
+
+`record` の場合、オブジェクトには通貨コードを保持する 2 つ目のフィールドがあります。コードのない金額は保存できません。
+
+異なる通貨の金額は足し合わせられないので、ObjectOS は、結果を通貨でグループ化しない限り、`record` の金額の合計を拒否します。1 つの合計を得るには、金額を換算してください。
+
+## 基準通貨に換算する [#convert-into-the-home-currency]
+
+`homeAmount` は、換算した金額のコピーと、使用したレートを保存します。
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Invoice = ObjectSchema.create({
+  name: 'invoice',
+  label: 'Invoice',
+  sharingModel: 'private',
+  fields: {
+    name: Field.text({ label: 'Number', required: true }),
+    currency_code: Field.text({ label: 'Currency', valueDomain: 'iso_4217_currency' }),
+    invoice_date: Field.date({ label: 'Invoice Date' }),
+    amount: Field.currency({
+      label: 'Amount',
+      currencyConfig: {
+        currencyMode: 'record',
+        currencyField: 'currency_code',
+        homeAmount: {
+          field: 'amount_home',
+          rateDate: 'invoice_date',
+          rateField: 'amount_rate',
+        },
+      },
+    }),
+    amount_home: Field.currency({ label: 'Amount (home currency)', readonly: true }),
+    amount_rate: Field.number({ label: 'Exchange Rate', readonly: true }),
+  },
+});
+```
+
+金額、通貨、日付を変更する保存のたびに、ObjectOS は `amount_home` と `amount_rate` を埋めます。レポートやダッシュボードでは、ほかの金額と同じように `amount_home` を合計できます。
+
+## 為替レートを入力する [#enter-exchange-rates]
+
+**Setup → Currency & Units → Exchange Rates** を開き、通貨と日付ごとに 1 行を追加します。
+
+> **向きを確認してください。** レートは、**基準通貨** 1 単位で買える**外貨**の量です。基準通貨が USD の場合、EUR のレート `0.92` は 1 USD = 0.92 EUR を意味します。
+
+レートは **Effective Date** から、同じ通貨の後の行に置き換えられるまで適用されます。各レコードは、自身の日付以前で最新のレートを使います。
+
+多数のレートを読み込むには、リストの **Import** で CSV ファイルを使います。
+
+```csv
+currency,rate,effective_date,source
+EUR,0.92,2026-01-01,import
+JPY,156.4,2026-01-01,import
+```
+
+ObjectOS は為替レートをダウンロードしません。入力するか、インポートするか、レートの提供元を呼び出す[フロー](/docs/build/automation/flows)から書き込んでください。
+
+| 保存時のメッセージ | 対処 |
+|---|---|
+| `ERR_EXCHANGE_RATE_MISSING` | レコードの日付以前から有効な、その通貨のレートを追加する |
+| `ERR_HOME_CURRENCY_UNSET` | Language & Region でデフォルトの通貨を設定する |
+
+### レートを訂正した後 [#after-correcting-a-rate]
+
+保存済みのレコードは、換算したときの金額を保持します。現在のレートで換算し直すには、サーバーで次を実行します。最初のコマンドは報告だけを行います。
+
+```bash
+os migrate recompute-home-amounts --object invoice
+os migrate recompute-home-amounts --object invoice --apply
+```
+
+## 数量に単位を付ける [#give-quantities-a-unit]
+
+数量は、`unitConfig` を持つ数値フィールドです。単位は `KGM`（キログラム）、`MTR`（メートル）、`H87`（個）のようなコードで保存されます。
+
+| `unitMode` | 使う対象 | 単位 |
+|---|---|---|
+| `fixed` | 数値 | すべてのレコードで同じ |
+| `record` | 数値 | レコードごとに、指定したテキストフィールドに保存 |
+| `code` | テキストフィールド | 資材の基本単位のように、フィールド自体が単位を保持 |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Material = ObjectSchema.create({
+  name: 'material',
+  label: 'Material',
+  sharingModel: 'public_read',
+  fields: {
+    name: Field.text({ label: 'Name', required: true }),
+    // Always kilograms
+    weight: Field.number({
+      label: 'Weight',
+      unitConfig: { unitMode: 'fixed', unit: 'KGM' },
+    }),
+    // Each record names its own unit in `stock_unit`
+    stock: Field.number({
+      label: 'Stock',
+      unitConfig: { unitMode: 'record', unitField: 'stock_unit' },
+    }),
+    stock_unit: Field.text({ label: 'Stock Unit' }),
+  },
+});
+```
+
+その種類の単位だけを受け付けるには、`'mass'` のように `unitDimension` を追加します。
+
+### 独自の単位を追加する [#add-your-own-units]
+
+標準の単位は最初から使えます。12 個入りの箱のように、標準の単位では足りない場合にだけ、**Setup → Currency & Units → Units of Measure** で単位を追加します。
+
+| フィールド | 入力する内容 |
+|---|---|
+| **Code** | `BOX_12` のような、大文字、数字、アンダースコア。4 文字以上にするか、アンダースコアを含める |
+| **Dimension** | 測るもの：質量、長さ、面積、体積、時間、個数、包装 |
+| **Ratio** | この単位 1 つが基本単位いくつ分か。包装は大きさが決まっていないので空のままにする |
+
+コードと次元は後から変更できません。単位が削除されることはありません。代わりに **Retired** にします。既存のレコードはその単位を保持し、新しいレコードでは使えなくなります。廃止は元に戻せません。
+
+同じグループの **Standard Unit Decimals** は、標準の単位で表示する小数の桁数を設定します。保存された値が丸められることはありません。
+
+## すでにデータのあるフィールドを変更する [#change-a-field-that-already-has-data]
+
+ここと[レートを訂正した後](#after-correcting-a-rate)のコマンドには、サーバーへのシェルアクセスが必要です。
+
+既存のフィールドを、レコードごとの通貨や単位に切り替えると、古い行にはコードがないままになります。ObjectOS は、そのような変更を保存する前に警告します。次のコマンドで空きを埋めてください。`--apply` を付けるまでは報告だけを行います。
+
+```bash
+os migrate record-currency-codes --object invoice --field amount --code USD
+os migrate unit-codes --object material --field stock_unit
+```
+
+2 つ目のコマンドは、`kg` や `pcs` のような見つかったテキストを一覧表示します。JSON ファイルでコードに対応付け、`--map-file units.json --apply` で渡します。
+
+## 次のステップ [#where-to-go-next]
+
+- [ローカライズ](/docs/configure/localization)：言語、タイムゾーン、デフォルトの通貨
+- [稼働日カレンダー](/docs/configure/working-calendars)：休日と勤務時間
+- [通貨フィールド](https://objectstack.ai/docs/data-modeling/currency)と[計量単位](https://objectstack.ai/docs/data-modeling/units)：フレームワークの完全なリファレンス

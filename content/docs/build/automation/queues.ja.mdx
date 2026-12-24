@@ -1,0 +1,184 @@
+---
+title: キューと割り当てルール
+seoTitle: "キューと割り当てルール：新しいレコードをチームに振り分ける"
+description: 新しいケース、リード、依頼をチームに送り、メンバーに引き受けてもらうか、次に手が空いている人に 1 件ずつ渡します。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 10198e9941ed9ef9ff17876d39837a3b9088653044f4a2d1b1409ea54e1f14e6
+  guide_rev: 1
+  mode: auto
+---
+
+新しいレコードは、所有者のいない状態で届くことがよくあります。公開フォームからのケースや、システムインポートによるリードなどです。**キュー**と**割り当てルール**は、カスタムコードなしで、誰が受け取るかを決めます。
+
+- **キュー**は、レコードが待つことのできる、名前の付いた人のグループです。
+- **割り当てルール**は、どの新しいレコードをどのキューまたは人に渡すかを示します。
+
+ルールは、メンバーが引き受けるまでレコードを待たせることも、すぐにメンバーを選ぶこともできます。
+
+どちらも、レコードが人に属するオブジェクト（`ownership: 'user'`）で機能します。
+
+## Setup で設定する [#set-them-up-in-setup]
+
+管理者は、組織自身のキューを **Setup → Routing & Approvals** で管理します。
+
+1. **Queues** でキューを作成します。ルールは、`after_sales` のような **API Name** でキューを参照します。
+2. **Queue Members** で、キューに属するユーザー、チーム、ポジション、事業単位を追加します。
+3. **Assignment Rules** でルールを作成します。オブジェクト、任意の条件、割り当て先のキューまたはユーザーを選び、キューの場合はメンバーの選び方も指定します。
+
+これらのページには `manage_platform_settings` 権限が必要です。
+
+## パッケージで定義する [#define-them-in-a-package]
+
+キューとルールをアプリとともに出荷するには、スタックで宣言します。
+
+```ts
+import { defineStack } from '@objectstack/spec';
+import { defineQueue } from '@objectstack/spec/security';
+import { defineAssignmentRule } from '@objectstack/spec/automation';
+
+export default defineStack({
+  // …objects and positions
+  queues: [
+    defineQueue({
+      name: 'support_intake',
+      label: 'Support Intake',
+      members: [{ type: 'position', value: 'service_agent' }],
+    }),
+    defineQueue({
+      name: 'escalations',
+      label: 'Escalations',
+      members: [{ type: 'position', value: 'support_lead' }],
+    }),
+  ],
+  assignmentRules: [
+    defineAssignmentRule({
+      name: 'case_intake',
+      object: 'crm_case',
+      entries: [
+        {
+          // Urgent cases wait in the queue until someone claims them.
+          name: 'urgent_to_escalations',
+          criteria: 'record.priority == "urgent"',
+          assignTo: { type: 'queue', value: 'escalations' },
+        },
+        {
+          // Everything else goes to the least busy agent.
+          name: 'everyone_else',
+          assignTo: { type: 'queue', value: 'support_intake' },
+          strategy: 'least_loaded',
+          load: 'record.status != "resolved" && record.status != "closed"',
+        },
+      ],
+    }),
+  ],
+});
+```
+
+パッケージは組織のユーザーやチームを知ることができないため、パッケージで宣言したキューのメンバーに指定できるのはポジションだけです。
+
+## ルールの選び方 [#how-a-rule-chooses]
+
+項目は順番に確認され、最初に一致したものが採用されます。`criteria` のない項目は、すべてのレコードに一致します。
+
+| `strategy` | 結果 |
+|---|---|
+| 省略 | レコードは所有者のないままキューで待つ |
+| `round_robin` | メンバーが順番に受け取る |
+| `least_loaded` | 未完了のレコードが最も少ないメンバーが受け取る |
+
+`least_loaded` には、どのレコードを未完了の作業として数えるかを示す条件 `load` が必要です。「未完了」の意味はオブジェクトごとに異なるため、ObjectOS は推測しません。
+
+Setup で作成した組織自身のルールは、パッケージのルールより先に、**Order** の小さい順に確認されます。
+
+ルールには明確な限界があります。
+
+- ルールは、レコードが**作成**されたときに一度だけ実行されます。更新で実行されることはありません。
+- すでに所有者のいるレコードは対象外です。誰かがコンソールで作成した、または自分でインポートしたレコードは、その人のものです。
+- 作成を妨げることはありません。誰も選べない場合、レコードはキューで待つか、所有者のないままになります。
+
+## 待っているレコードを引き受ける [#claim-a-waiting-record]
+
+リストで **In a queue** をオンにすると、自分を待っているレコードが表示されます。この切り替えは、キューを使うオブジェクトに表示されます。レコードを開いて **Claim** をクリックすると、所有者になります。
+
+複数の人が同じレコードを引き受けようとした場合、受け取れるのは 1 人だけです。ほかの人には、先に引き受けた人がいることが表示されます。
+
+レコードが待っている間、キューのメンバーは、オブジェクトに対する権限が読み取りと編集を許可していれば、それを見つけて編集できます。引き受けられると、ほかに付与するものがない限り、ほかのメンバーのそのアクセスは終わります。キューのメンバーであることで削除が許可されることはありません。
+
+所有者は、所有者を空にすることでレコードを元のキューに戻せます。**別の**キューに移すには、移譲の権限（`allowTransfer`）が必要です。
+
+### API で引き受ける [#claim-through-the-api]
+
+引き受けは、所有者を自分に設定する通常の更新です。
+
+```bash
+curl -X PATCH https://your-host/api/v1/data/crm_case/CASE_ID \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "owner_id": "YOUR_USER_ID" }'
+```
+
+ほかの人のほうが早かった場合、応答はタイミングによって `409`、`404`、`403` のいずれかになります。3 つとも「もう利用できない」と扱い、リストを読み込み直してください。
+
+## 新しい作業を知らせる [#tell-people-about-new-work]
+
+割り当てルールは通知を送りません。新しい所有者に知らせるには、レコードの作成後に実行される[フロー](/docs/build/automation/flows)を追加します。
+
+```ts
+import { defineFlow } from '@objectstack/spec';
+
+export const TellCaseOwner = defineFlow({
+  name: 'crm_case_tell_owner',
+  label: 'Tell the owner of a new case',
+  type: 'autolaunched',
+  status: 'active',
+  nodes: [
+    {
+      id: 'start',
+      type: 'start',
+      label: 'On create',
+      config: {
+        objectName: 'crm_case',
+        triggerType: 'record-after-create',
+        // Someone owns it, and it is not the person who filed it.
+        condition: '!isBlank(record.owner_id) && record.owner_id != record.created_by',
+      },
+    },
+    {
+      id: 'tell_owner',
+      type: 'notify',
+      label: 'Tell the owner',
+      config: {
+        topic: 'crm_case.assigned',
+        recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+        channels: ['inbox'],
+        title: 'New case: {{ record.subject }}',
+        message: 'A case was assigned to you: "{{ record.subject }}".',
+        actionUrl: '/crm_case/{{ record.id }}',
+      },
+    },
+    { id: 'end', type: 'end', label: 'End' },
+  ],
+  edges: [
+    { id: 'e1', source: 'start', target: 'tell_owner' },
+    { id: 'e2', source: 'tell_owner', target: 'end' },
+  ],
+});
+```
+
+フローをスタックの `flows` に追加し、レコードの変更で開始されるように `requires: ['automation', 'triggers']` を宣言します。
+
+待っているレコードには所有者がいないため、このフローはそのレコードについて誰にも知らせません。待っているレコードを知らせるには、キューを担当するチームに通知してください。キュー自体を通知の受信者にすることはできません。
+
+## ほかの場所でキューを使う [#use-a-queue-elsewhere]
+
+同じキュー名は、次のものとしても使えます。
+
+- [承認](/docs/build/automation/approvals)の**承認者**：`{ type: 'queue', value: 'support_intake' }`
+- [共有ルール](/docs/configure/permissions/record-access)の**受信者**。一致するレコードをキューのメンバーと共有します
+
+## 次のステップ [#where-to-go-next]
+
+- [フロー](/docs/build/automation/flows)：通知と後続のステップ
+- [ポジション](/docs/configure/permissions/positions)：キューが指定するポジションの保持者
+- [キューと割り当てルール](https://objectstack.ai/docs/automation/queues-and-assignment-rules)：フレームワークの完全なリファレンス

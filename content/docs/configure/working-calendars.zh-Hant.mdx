@@ -1,0 +1,132 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 工作日曆
+seoTitle: "工作日曆：節假日、工作日與到期日"
+description: 定義工作時間、節假日和調休工作日，然後按工作時間計算到期日和審批期限。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: c1f54e88036f28111766347b1b11c9a210dfca23460acfe85f7f3c3b72701b22
+  guide_rev: 1
+  mode: auto
+---
+
+**工作日曆**說明你的組織何時工作：每個工作日的時段、節假日和額外的工作日。這樣到期日和審批期限就可以按工作時間計算，跳過夜間、週末和節假日。
+
+## 建立日曆 [#create-a-calendar]
+
+開啟 **Setup → Company Settings → Working Calendars**，新增一個日曆。
+
+| 欄位 | 填寫什麼 |
+|---|---|
+| **Code** | 公式和審批使用的名稱，例如 `cn_standard` |
+| **Time Zone** | 工作時間適用的時區。初始為你的組織的時區 |
+| **Default** | 為未指定日曆時要使用的日曆開啟。每個組織一個 |
+| **Maintained From** / **Maintained Through** | 你已錄入節假日的日期範圍 |
+| **Monday** 至 **Sunday** | 工作時段，例如 `09:00-12:00, 13:00-18:00`。休息日留空 |
+
+時段不能跨越午夜。最晚的結束時間是 `24:00`。
+
+## 新增節假日 [#add-holidays]
+
+開啟 **Setup → Company Settings → Holidays & Workday Swaps**，每個日期新增一行。
+
+| 型別 | 含義 |
+|---|---|
+| **Day Off** | 全天休息 |
+| **Working Day** | 當天工作，時段見 **Periods**。用於調休工作日和半天 |
+
+**Working Day** 需要填寫它自己的完整時段。它們不會從對應的星期複製過來。
+
+要錄入一整年，請用 **Import** 匯入 CSV 檔案：
+
+```csv
+calendar,date,kind,periods,note
+cn_standard,2027-01-01,off,,New Year's Day
+cn_standard,2027-01-02,on,"09:00-12:00, 13:00-18:00",Make-up workday
+```
+
+上面的日期只用於展示格式。ObjectOS 不包含任何國家的節假日。
+
+## 保持更新 [#keep-it-up-to-date]
+
+**Maintained Through** 可以避免得出錯誤的日期。ObjectOS 拒絕計算超過它的日期，因為它無法知道那天之後的節假日。
+
+每年先錄入新的節假日，再把 **Maintained Through** 向後推。**Needs Maintenance** 列表顯示將在 60 天內到期的日曆。
+
+## 計算到期日 [#count-due-dates]
+
+有三個函式可用於[公式欄位](/docs/build/data/formulas)和儲存欄位的 `expression`：
+
+| 函式 | 得出 |
+|---|---|
+| `addWorkingDays(date, n)` | `n` 個工作日之後的日期 |
+| `workingDaysBetween(a, b)` | 從 `a` 到 `b` 有多少個工作日。不計起始日 |
+| `addWorkingHours(time, n)` | `n` 個工作小時之後的時間 |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const SupportCase = ObjectSchema.create({
+  name: 'support_case',
+  label: 'Case',
+  sharingModel: 'private',
+  fields: {
+    subject: Field.text({ label: 'Subject', required: true }),
+    opened_on: Field.date({ label: 'Opened On' }),
+    opened_at: Field.datetime({ label: 'Opened At' }),
+    // Calculated each time it is read
+    respond_by: Field.formula({
+      label: 'Respond By',
+      returnType: 'date',
+      expression: 'addWorkingDays(record.opened_on, 3)',
+    }),
+    // Stored on save, so lists and reports can filter on it
+    sla_due: Field.datetime({
+      label: 'SLA Due',
+      expression: 'addWorkingHours(record.opened_at, 8)',
+    }),
+  },
+});
+```
+
+它們使用預設日曆。要指定另一個日曆，請加上帶引號的程式碼：`addWorkingDays(record.opened_on, 3, 'cn_standard')`。
+
+這些函式不能用於過濾器、驗證規則或流程條件。請像 `sla_due` 那樣把到期日儲存在欄位中，然後比較該欄位。
+
+> **更改日曆不會更新已儲存的日期。** 公式欄位會立即跟隨更改。儲存欄位保持原值，直到該記錄再次儲存。
+
+## 計算審批期限 [#count-approval-deadlines]
+
+[審批](/docs/build/automation/approvals)升級預設計算每一個小時，包括週末。在它的 `escalation` 塊中設定 `clock: 'working_time'`，即可只計算工作時間：
+
+```text
+escalation: {
+  enabled: true,
+  timeoutHours: 4,
+  clock: 'working_time',
+  calendar: 'cn_standard',   // optional; the default calendar otherwise
+  action: 'notify',
+  escalateTo: 'approvals_supervisor',
+}
+```
+
+工作時段為 09:00-12:00 和 13:00-18:00 時，週五 17:00 傳送的請求會在週一 12:00 升級，而不是週五 21:00。
+
+期限每次都會重新計算，因此之後新增的節假日會使它順延。
+
+## 如果缺少日期 [#if-a-date-is-missing]
+
+ObjectOS 從不退回到按普通小時計算。無法計算時：
+
+- **公式或儲存的日期**為空，伺服器日誌會說明原因
+- **審批**不會升級，並顯示 “Calendar can't compute”（日曆無法計算）及其原因。日曆修正後它會自行恢復
+
+檢查三件事：組織有預設日曆，公式或審批中的程式碼存在，並且 **Maintained Through** 足夠晚。
+
+修正日曆之後，請重新儲存那些儲存日期為空的記錄。
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [公式](/docs/build/data/formulas) —— 計算欄位
+- [審批](/docs/build/automation/approvals) —— 升級和審批人
+- [本地化](/docs/configure/localization) —— 組織的時區

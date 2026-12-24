@@ -4,7 +4,7 @@ seoTitle: "CLI 参考：每个 os 命令及其参数"
 description: 每个 `os` 命令、它做什么，以及最有用的参数。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 3a77aa68e28e880be0de253974a5977e4412d168b16c73e544224ce1bdd82412
+  source_sha: a1eb30a6c65a132e4d45de02f82dc103663e74e9f8a625d0f260f078a2a84e27
   guide_rev: 1
   mode: auto
 ---
@@ -49,7 +49,7 @@ HOME 目录默认值：
 ### `os serve` —— 生产服务器 [#os-serve--production-server]
 
 如果存在 `objectstack.config.ts` 就读取它，否则回落到 `dist/objectstack.json`。当你
-希望行为严格时，在生产容器中使用它。
+希望行为严格时，在生产容器中使用它：没有 `OS_AUTH_SECRET` 时它会拒绝启动，而 `os start` 会生成一个密钥并保存在其主目录中。
 
 如果要改为启动一个**已发布的**产物，就用 `OS_ARTIFACT_URL` 指定它 —— 一个绝对的
 `https://`、`http://` 或 `file://` URL，可以在片段中带一个可选的 `#sha256=` 完整性
@@ -110,6 +110,7 @@ os create plugin my-plugin
 |---|---|
 | `os compile`（`os build`） | 把 `objectstack.config.ts` 编译为 `dist/objectstack.json` |
 | `os validate` | 依据协议 schema 校验配置 |
+| `os verify` | 运行 `os validate` 的规则，然后启动应用并通过它自己的 API 测试它 |
 | `os lint` | 风格和约定检查（推荐在 CI 中使用） |
 | `os diff <old> <new>` | 比较两份配置，检测破坏性变更 |
 | `os info` | 打印配置或产物的元数据摘要 |
@@ -117,6 +118,7 @@ os create plugin my-plugin
 | `os doctor` | 健康检查：检测循环依赖、损坏的引用、环境问题 |
 | `os generate`（`os g`） | 生成 TypeScript 类型 / 元数据文件 |
 | `os db clean` | 一次性的 SQLite `VACUUM` + 启用增量自动清理；报告回收的字节数（14.5+） |
+| `os db orphans` | （18.1）列出主记录已不存在的明细行。只有带 `--delete` 时才删除，并且会先写出一份导出文件 |
 
 `os doctor` 是**感觉不对劲时首先要运行的命令** —— 它能捕获运行时只会以运行时警告
 形式呈现的错误配置。
@@ -175,6 +177,17 @@ os migrate apply --allow-destructive --yes         # also drop and tighten (CI /
 os migrate unmapped-columns --object contact --json > contact-unmapped.json
 ```
 
+### 升级到新的主版本 [#moving-to-a-new-major]
+
+在各自的命令运行之前，ObjectStack 18.0 和 19.0 会拒绝在较旧的数据库上启动。完整的顺序见[升级页面](/docs/operate/upgrade#version-specific-steps)。
+
+| 命令 | 作用 |
+|---|---|
+| `os migrate security-catalog-overlays` | （18.0）在首次启动 18.0 之前运行。列出名称现在已被某个包占用的已存储权限集和岗位；`--apply` 会删除它们 |
+| `os migrate organization-ownership` | （18.0）给每一行指定一个组织。`--out FILE` 写出计划且不更改任何行；`--apply --plan-file FILE --backup-taken` 应用该计划 |
+| `os migrate stored-forms` | （19.0）列出升级到 19 时对每个已存储表单的处理。只读 |
+| `os migrate protocol --to 19` | （19.0）把数据库切换到协议 19。在加上 `--apply` 之前只做预览 |
+
 ### 数据迁移 [#data-migrations]
 
 这些命令改写的是行而不是模式，它们关乎的是你的数据库，而不是你安装的版本：运行时
@@ -185,10 +198,26 @@ os migrate unmapped-columns --object contact --json > contact-unmapped.json
 |---|---|
 | `os migrate files-to-references` | （17.0）把内联存储的文件字段值转换为 `sys_file` 引用。`--apply` 会记录为本部署开启严格媒体值的标志 |
 | `os migrate value-shapes` | （17.0）依据契约扫描引用值和结构化 JSON 值。一旦扫描没有发现任何问题，`--apply` 会记录它的标志 |
-| `os migrate meta --from 17` | 在应用的**源码**上重放元数据转换链，并列出它做的编辑；`--out FILE` 写出转换后的技术栈。这是一个编写步骤：它不触及数据库 |
+| `os migrate meta --from 18` | 在应用的**源码**上重放元数据转换链，并列出它做的编辑；`--out FILE` 写出转换后的技术栈。这是一个编写步骤：它不触及数据库 |
 | `os migrate meta --stored` | 在本部署**存储的**元数据上执行同样的转换；`--apply` 会改写这些行 |
 | `os migrate account-issuer` | （17.5）检查 `sys_account.issuer` 列能否被删除。只读；只要有两个账户会冲突，就以非零状态退出 |
 | `os migrate audit-metadata-bodies` | （17.6）改写审计轨迹和活动流中保存的元数据正文副本，移除其中的凭据和存储的内容哈希 |
+| `os migrate activity-changed-fields` | （18.0）让 18.0 之前写入的动态重新可见。升级后立即运行 |
+| `os migrate comment-parent-pair` | （18.0）让较长的评论列表包含 18.0 之前写的评论。升级后立即运行 |
+| `os migrate comment-reactions` | （18.0）把表情回应移到它们自己的记录中，以便删除旧列 |
+| `os migrate audit-mail-bodies` | （18.0）遮盖审计轨迹和动态流中保留的邮件正文 |
+| `os migrate packageless-overlays` | （18.3）把对已安装应用的定制移入它的 `.custom` 包 |
+| `os migrate audit-key-material` | （18.3）从审计副本中移除加密的密钥列 |
+| `os migrate blank-single-values`、`os migrate blank-multi-values` | （18.3、18.4）把已存储的空字符串和空列表改写为 `null` |
+| `os migrate option-codes`、`os migrate text-scalars` | （18.3）把以数字或布尔值存储的选项值和文本值改写为文本 |
+| `os migrate record-currency-codes` | （18.3）把你指定的货币写入有金额但没有货币的行 |
+| `os migrate recompute-home-amounts` | （18.4）在更正汇率之后重新计算本位币金额 |
+| `os migrate stored-expressions` | （18.4）为自添加字段以来尚未保存过的行填充已存储的计算字段 |
+| `os migrate stored-references` | （18.4）列出名称被多个包持有的已存储引用。只读；`os migrate stored-references bind` 用于确定其中一个 |
+| `os migrate audit-side-copies` | （18.5）从审计副本中移除其他记录的字段值 |
+| `os migrate comment-participants` | （19.0）记录每个较早的评论讨论串有谁参与 |
+| `os migrate unit-codes` | （19.0）根据你编写的映射文件，把自由文本单位转换为单位代码 |
+| `os migrate list-preferences` | （19.0）删除控制台不再读取的个人列表设置。`--apply` 需要 `--export FILE` |
 | `os migrate summary-nulls` | 填充较旧父记录上仍以 `NULL` 存储的汇总 `count` / `sum` 列 |
 | `os migrate recorded-by` | 把元数据历史中遗留的 `'system'` 标记改写为 `NULL` |
 | `os migrate resume` | 列出被中断的迁移运行。在加 `--run ID` 之前都是只读的，加上后会恢复或撤销其中一个 |
@@ -226,15 +255,67 @@ os register                   # create an account
 os cloud login | logout | whoami
 ```
 
+## 部署命令 [#deploy-commands]
+
+`os deploy` 会构建应用、安装它，并等待它上线。它部署到你的 ObjectOS Cloud 环境，或者部署到你自己运行的服务器，前提是你已用 `os environments use-runtime` 指定它。两者都在 18.4 中推出。
+
+```bash
+os cloud login
+os deploy                     # to your ObjectOS Cloud environment
+os deploy --dry-run           # show what would change; install nothing
+
+os environments use-runtime https://app.example.com --token osk_…
+os deploy                     # now to that server
+```
+
+令牌是该服务器签发的 [API Key](/docs/configure/api-access#api-keys)。
+
 ## 发布 / 打包命令 [#publish--package-commands]
 
 ```bash
 os package publish            # publish artifact as a versioned package
 os package install <id|file>  # install into a RUNNING runtime: catalog id
                               # (com.acme.crm) or a compiled artifact JSON
-                              # (air-gapped, inline). --runtime / --email /
-                              # --password identify the runtime to install into
+                              # (air-gapped, inline). --url names the runtime,
+                              # --token (or --email / --password) signs in
+os package export             # (18.3) export a running deployment as packages,
+                              # one directory each, in install order
 ```
+
+## 插件命令 [#plugin-commands]
+
+用于包含代码的插件，它们以签名的 `.osplugin` 文件交付。服务器会在下次启动时加载已安装的插件。
+
+| 命令 | 作用 |
+|---|---|
+| `os plugin build` | 把插件编译为 `.osplugin` 文件 |
+| `os plugin keygen` | （18.3）创建发布者密钥对 |
+| `os plugin sign` | 用发布者的私钥为文件签名 |
+| `os plugin publish` | 把已签名的文件发布到 ObjectOS Cloud |
+| `os plugin trust add \| list \| revoke` | （18.3）管理此服务器信任的发布者密钥 |
+| `os plugin install` | （18.3）检查签名和每个文件，然后安装 |
+| `os plugin enable \| disable \| uninstall` | （18.3）启用或停用已安装的插件，或将其移除 |
+
+## AI 命令 [#ai-commands]
+
+```bash
+os skills install             # (18.6) install the ObjectStack skills for your coding agent
+os skills update              # move them to the version you run now
+os skills status --check      # exit 1 when they do not match, for CI
+os mcp connect                # (18.4) connect Claude Code to your environment
+os mcp connect --url http://localhost:3000   # or to a server you run
+os knowledge status           # (19.0) state of each knowledge source's index
+os knowledge rebuild <source> # (19.0) rebuild one on the server
+```
+
+`os skills` 写入 `.claude/skills/`；`--dir` 指定其他 Agent 的目录。参见 [IDE 技能](/docs/build/ai-skills)和[连接 AI 工具](/docs/configure/mcp)。
+
+## 用户与审计 [#users-and-audit]
+
+| 命令 | 作用 |
+|---|---|
+| `os user set-password EMAIL` | （19.0）直接在数据库中设置密码。它会询问密码，或用 `--password-stdin` 读取密码。它还会结束该账户的会话并吊销其 API Key |
+| `os audit verify` | （18.4）检查已封存的审计日志，并报告被更改或移除的行。只要有任何内容未通过校验就以 `1` 退出；`--out FILE` 还会写出一份证明文件，其中包含个人数据 |
 
 ## 环境命令 [#environment-commands]
 
@@ -243,9 +324,10 @@ os package install <id|file>  # install into a RUNNING runtime: catalog id
 ```bash
 os environments list
 os environments show <id>
-os environments create <name>
+os environments create --org <org-id> --name <name>
 os environments switch <id>
-os environments bind          # bind local artifact to an environment
+os environments bind <id>     # bind local artifact to an environment
+os environments use-runtime <url> --token <key>   # deploy to a server you run
 ```
 
 ## 测试命令 [#test-command]

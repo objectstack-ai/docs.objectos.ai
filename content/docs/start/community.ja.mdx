@@ -4,7 +4,7 @@ seoTitle: "os start または os init で ObjectOS Community をローカルで�
 description: "オープンソースのランタイムである ObjectOS Community で、ゼロから動作するアプリまで。ひとつの CLI、ひとつのコマンドで、アカウントも Docker も不要です。"
 editions: [community]
 translation:
-  source_sha: c0a7957d92a1b9ee0fa9efa07d8cc3c748a53f93baa27f02e93835fb84ac7f75
+  source_sha: 892aee9094c749e92bd54e307ad64010112916fec7adabfaf01876a4595ad19e
   guide_rev: 1
   mode: auto
 ---
@@ -50,6 +50,14 @@ os start
 🗄️ Database: file:~/.objectstack/data/objectstack.db
 🎯 Environment: env_local
   → Starting server...
+  ⚠ Production mode, and this server keeps these on its own disk:
+      · Database: a SQLite file, ~/.objectstack/data/objectstack.db (OS_DATABASE_URL is not set)
+      · Sign-in secret: generated and kept in ~/.objectstack/auth-secret (OS_AUTH_SECRET is not set)
+      · Data key, which encrypts saved passwords and API keys: kept in ~/.objectstack/dev-crypto-key (OS_SECRET_KEY is not set)
+    If this disk is not kept (a container replaced, a machine rebuilt), they are lost: the data, every
+    sign-in and every saved credential.
+    To move them off this disk, set OS_DATABASE_URL, OS_AUTH_SECRET and OS_SECRET_KEY, carrying the current values over from the files above.
+    Administrators see this notice in the Console too.
 
   ✓ Server is ready
 
@@ -61,14 +69,14 @@ os start
   Mode:    production
   Driver:  SqlDriver(better-sqlite3)  → ~/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 32 loaded
+  Plugins: 38 loaded
 
   Press Ctrl+C to stop
 ```
 
-それだけです。オープンソースのランタイムである ObjectOS Community が動作しています。ObjectOS Cloud と ObjectOS Enterprise がその上に何を追加するかは、[エディションの比較](/docs/editions/compare)を参照してください。
+それだけです。オープンソースのランタイムである ObjectOS Community が動作しています。警告はデータの保持に関するものです。自分のマシンでは無視してかまいません。ObjectOS Cloud と ObjectOS Enterprise がその上に何を追加するかは、[エディションの比較](/docs/editions/compare)を参照してください。
 
-上のブロックは、`@objectstack/cli` 17.7.0 が空のカーネルを起動したときの出力を書き写したものです。ホームパスは `~/…` と表示していますが、CLI は展開したパスを表示します。実際の起動では、サーバーの起動前に `No objectstack.config.ts or artifact found` の行も表示され、さらに起動時の注意事項（ローカルストレージドライバー、開発用の暗号鍵、起動診断）と読み込まれたプラグイン名の完全な一覧も表示されます。どちらも環境によって異なります。
+上のブロックは、`@objectstack/cli` 19.0.0 が空のカーネルを起動したときの出力を書き写したものです。ホームパスは `~/…` と表示していますが、CLI は展開したパスを表示します。実際の起動では、サーバーの起動前に `No objectstack.config.ts or artifact found` の行も表示され、さらに起動時の注意事項（ローカルストレージドライバー、新しいデータキー）と読み込まれたプラグイン名の完全な一覧も表示されます。どちらも環境によって異なります。
 
 ### 何が動いているか [#whats-running]
 
@@ -110,7 +118,7 @@ AI が計画を提案し、あなたが承認すると、メタデータが稼�
 ```bash
 os start --port 3200                       # different port
 os start --database postgres://...         # external database
-os start --auth-secret "$(openssl rand -hex 32)"  # enable auth in /api/v1/auth/*
+os start --auth-secret "$(openssl rand -hex 32)"  # your own sign-in secret
 os start --home /var/lib/objectos          # persistent home (production)
 ```
 
@@ -140,15 +148,15 @@ npx objectstack dev
 
 ◆ Compile
 ────────────────────────────────────────
-  ✓ Build complete (312ms)
+  ✓ Build complete (154ms)
 
   Data: 1 Objects  3 Fields
-  UI: 0 Apps
+  UI: 1 Apps  1 Views
   Logic: 0 Flows
   Security: 0 Positions  0 Permissions
   Runtime: 0 plugins
 
-  Artifact: my-app/dist/objectstack.json (2.2 KB)
+  Artifact: my-app/dist/objectstack.json (3.0 KB)
 
   → Starting dev server (local mode)...
 🎯 Environment ID: env_local
@@ -173,12 +181,12 @@ npx objectstack dev
   Mode:    development
   Driver:  SqlDriver(better-sqlite3)  → my-app/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 38 loaded
+  Plugins: 44 loaded
 
   Press Ctrl+C to stop
 ```
 
-上のブロックは、`@objectstack/cli` 17.7.0 で作成したスキャフォールド上の開発サーバーの出力を書き写したものです。プロジェクトパスは `my-app/…` と表示していますが、CLI は展開したパスを表示します。また `Build complete` の時間は書き写したマシンが計測した値なので、あなたの環境では異なります。実際の実行では、ステップごとのコンパイル進捗、起動時の注意事項（設定の読み込み、開発用のシークレットフィールド暗号化）、読み込まれたプラグイン名の完全な一覧、起動診断、MCP 接続の末尾メッセージも表示されます。その末尾メッセージは別のプロセスが出力するため、通常はバナーの途中に入り込み、しばしば 1 行ずつ交互に混ざります。
+上のブロックは、`@objectstack/cli` 19.0.0 で作成したスキャフォールド上の開発サーバーの出力を書き写したものです。プロジェクトパスは `my-app/…` と表示していますが、CLI は展開したパスを表示します。また `Build complete` の時間は書き写したマシンが計測した値なので、あなたの環境では異なります。実際の実行では、ステップごとのコンパイル進捗、起動時の注意事項（設定の読み込み、開発用のシークレットフィールド暗号化）、読み込まれたプラグイン名の完全な一覧、起動診断、MCP 接続の末尾メッセージも表示されます。その末尾メッセージは別のプロセスが出力するため、通常はバナーの途中に入り込み、しばしば 1 行ずつ交互に混ざります。
 
 開発サーバーはポート **3000** を要求することに注意してください。これは `os start` と同じポートです。そのポートが使用中の場合は、次の空きポートにバインドし、そのことを表示します。`↪ server bound to port 3001 (requested 3000)`。
 
@@ -216,7 +224,7 @@ export default task;
 保存します。開発サーバーは再コンパイルし、`✚ new object(s): my_app_task — table & seeds sync on restart` を表示して、新しいビルドで自分自身を再起動します。書くべきマイグレーションも、実行すべき再起動もありません。`✗ compile failed` だけが表示された場合は、`npx objectstack build` を実行して原因を確認してください。これで次のものが手に入ります。
 
 - **`/api/v1/data/my_app_task`**：作成、読み取り、更新、削除を、フィルター、ソート、ページネーション付きで（[REST API](/docs/reference/rest-api)）。サインインした呼び出し元にのみ応答するので、まず開発用管理者としてサインインしてください（下記）。
-- **生成された一覧、フォーム、レコードページ**：スキャフォールドはまだアプリを宣言していないため、Console 内にそれらへのリンクはありません。`http://localhost:3000/_console/apps/setup/my_app_task` を開いてください。
+- **生成された一覧、フォーム、レコードページ**：`http://localhost:3000/_console/apps/com.example.my-app/my_app_task` を開きます。Tasks をアプリのメニューに入れるには、`src/apps/main.app.ts` にエントリを追加します（下記）。
 - **権限セットエディターの Task 行**：Setup → Access & Sharing → Positions and Permissions で、Studio でセットを開きます。そのセットに対する作成、読み取り、編集、削除です。
 - **監査ログのエントリ**：作成、更新、削除のそれぞれが、Setup → Audit & Data → Audit Log に一覧表示されます。
 
@@ -230,20 +238,28 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 curl -b cookies.txt http://localhost:3000/api/v1/data/my_app_task
 ```
 
+スキャフォールドのアプリのメニューには、サンプルオブジェクトだけが並びます。Tasks を追加するには、`src/apps/main.app.ts` を開いて次のようにします。
+
+1. オブジェクトをインポートします：`import task from '../objects/task.object';`
+2. `navigation` に次のエントリを追加します：`{ id: 'task_nav', type: 'object', label: 'Tasks', objectName: task.name },`
+
 ### プロジェクトの構成 [#project-layout]
 
 ```text
 my-app/
+├── app.test.ts              # a first test: every object reaches the app
 ├── objectstack.config.ts    # defineStack(): manifest + one key per barrel
 ├── src/                     # one index.ts barrel per directory
 │   ├── actions/
-│   ├── apps/
+│   ├── apps/                # main.app.ts, the app and its menu
 │   ├── dashboards/
+│   ├── datasets/
 │   ├── flows/
 │   ├── objects/             # index.ts + my_app_item.object.ts, the sample object
 │   ├── picklists/
+│   ├── security/            # permission sets
 │   ├── skills/
-│   └── views/
+│   └── views/               # my_app_item.view.ts, the sample list
 ├── dist/
 │   └── objectstack.json     # Compiled artifact (regenerated on save)
 ├── .objectstack/            # Local SQLite databases (the dev server creates them)
@@ -277,11 +293,11 @@ pnpm dev    # http://localhost:4006
 
 どちらのパスでも、次のプラグインが自動的に読み込まれます。
 
-> HTTP サーバー、REST API、Dispatcher、MCP サーバー、Auth、Security（RBAC + RLS + FLS）、Audit、Sharing、プラットフォームオブジェクト、Metadata、ObjectQL、デフォルトのデータソースと外部データソースおよびデータソース管理のサービス、Queue、Jobs、Cache、Settings、Email、SMS、Messaging、Storage、Analytics、外部検証、Marketplace、パッケージ管理、マイグレーションの復旧、Setup と Account のアプリ、そして Console UI。
+> HTTP サーバー、REST API、Dispatcher、MCP サーバー、Auth、Security（RBAC + RLS + FLS）、Audit、Sharing、プラットフォームオブジェクト、Metadata、ObjectQL、デフォルトのデータソースと外部データソースおよびデータソース管理のサービス、Queue、Jobs、Cache、Settings、Email、SMS、Messaging、Storage、Analytics、外部検証、Marketplace、パッケージ管理、マイグレーションの復旧、Setup、Account、Workbench のアプリ、そして Console UI。
 
-パス B では、スキャフォールドの `objectstack.config.ts` が`requires: ['automation', 'triggers']` を宣言しているため、自動化サービスに加えて、レコード変更、スケジュール、相対時間、受信 HTTP/Webhook のフロートリガーも読み込まれます。また、`npx objectstack dev` が開発モードで実行されるため、専用のテレメトリデータソース（データベースの隣にある 2 つ目の SQLite ファイル）も開きます。
+パス B では、スキャフォールドの `objectstack.config.ts` が `requires: ['automation', 'triggers', 'approvals']` を宣言しているため、自動化サービスと承認に加えて、レコード変更、スケジュール、相対時間、受信 HTTP/Webhook のフロートリガーも読み込まれます。
 
-どれもインポートしたり配線したりする必要はありません。上の一覧は何も宣言していなくても読み込まれ、自動化サービスとフロートリガーは何かがそれを必要と宣言すると有効になり、開発モードはテレメトリデータソースを追加します。
+どれもインポートしたり配線したりする必要はありません。上の一覧は何も宣言していなくても読み込まれ、自動化、承認、フロートリガーは、何かがそれを必要と宣言すると有効になります。
 
 ## 次のステップ [#next-steps]
 

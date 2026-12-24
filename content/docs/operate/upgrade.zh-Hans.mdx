@@ -3,7 +3,7 @@ title: 升级与回滚
 description: 在备份数据库之后，通过更换固定的确切镜像来升级或回滚自管理的 ObjectOS 部署 —— 以及每个 ObjectStack 版本要求运维人员执行的步骤。
 editions: [community, enterprise]
 translation:
-  source_sha: 84053d7a6d6aeb5583bd30d31a1c8016563c090e2597bb15ff04ebac45aa292e
+  source_sha: 0fb6da372d565253c470c0b0742da7d34bc7c8bdc941cca0f4298cb54137a6be
   guide_rev: 1
   mode: auto
 ---
@@ -17,20 +17,22 @@ translation:
 记录了操作流程以及每一步的原因；本页把它重述为一份检查清单，并加上特定版本所要求的
 步骤。
 
+> **有两个主版本需要先做数据库迁移。** ObjectStack 18.0 和 19.0 都会拒绝在由更早版本创建的数据库上启动，直到你对它运行过一条命令：[18.0](#objectstack-180) 是 `os migrate organization-ownership`，[19.0](#objectstack-190) 是 `os migrate protocol --to 19`。只更换镜像会让部署停在无法启动的状态，日志中会写明该命令。由 19.0 从空库创建的数据库两者都不需要。
+
 ## 升级 [#upgrade]
 
 1. 阅读你正在运行的版本与目标版本之间每个 ObjectStack 版本的说明，并逐一完成下文
    中它的[特定版本步骤](#version-specific-steps)。主版本的变化意味着底层有破坏性
    变更。
-2. **备份数据库。**模式迁移是*单向向前*的：回滚镜像并不会回滚模式。
+2. **备份数据库。** 模式迁移是*单向向前*的：回滚镜像并不会回滚模式。
 3. 把镜像改为新的确切版本，如果你固定了摘要，就改为它的摘要，然后重启。模式会在
-   运行时报告就绪之前更新到最新；破坏性的变更会拒绝启动并点名自身，直到你用 `os migrate apply --allow-destructive` 应用它。
+   运行时报告就绪之前更新到最新；破坏性的变更会拒绝启动并点名自身，直到你用 `os migrate apply --allow-destructive` 应用它。升到 18.0 或 19.0 时，也在这一步运行该版本的数据库迁移。
 4. 确认就绪端点（`/api/v1/ready`）返回 200。
 
 ## 回滚 [#roll-back]
 
 保留**上一个**版本，如果你固定了摘要，还要保留它的摘要：那就是回滚。要回滚，就恢复它并重复第 3 步 —— 只要你要离开的
-版本没有做不兼容的模式变更，这就是有效的（发布说明会说明何时做了这样的变更）。密钥
+版本没有做不兼容的模式变更，这就是有效的（发布说明会说明何时做了这样的变更）。跨入 18.0 或 19.0 就是这样的变更：一旦应用了其中任一数据库迁移，要退回就必须恢复迁移之前所做的备份，并同时换回上一个镜像。密钥
 也有同样的单向边界：在 ObjectStack 17.7 或更高版本上设置或轮换的密钥，17.7 之前
 的版本无法读取（参见下文的 [17.7](#objectstack-177)）。
 
@@ -55,11 +57,30 @@ translation:
 [更新日志](/docs/resources/changelog)中。`os migrate` 命令是新镜像内嵌版本的
 ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部署启动时的同一套环境
 运行它们 —— 同一个数据库和同一个应用 —— 参见
-[CLI → 数据库迁移](/docs/reference/cli#database-migrations--os-migrate)。
+[CLI → 数据库迁移](/docs/reference/cli#database-migrations--os-migrate)。[用镜像运行这些命令](#running-the-commands-with-the-image)说明了在 Community 上的做法。
 
-> **先在副本上演练。**发布说明把大多数检查清单条目标记为 *not exercised*：它们
+**从 17.x 升级时，请按顺序逐个版本进行：** 17.7，然后是 18.0 及其数据库迁移，然后是直到 18.6 的各个 18.x 步骤，最后是 19.0 及其自己的迁移。途中请固定确切版本：在 v18 线上，每个次版本都会破坏某些东西，补丁版本也可能如此。
+
+> **先在副本上演练。** 发布说明把大多数检查清单条目标记为 *not exercised*：它们
 > 源自变更本身，而不是来自一次实际走过的升级。先针对数据库的副本运行每一步，并在
 > 对真实数据库操作之前做好备份。
+
+### 用镜像运行这些命令 [#running-the-commands-with-the-image]
+
+Community 镜像带有与它自身版本一致的 `os` CLI，因此运行这些命令的合适位置，是**新**镜像的一次性容器，并带上部署自己的变量和应用：
+
+```bash
+mkdir -p upgrade && chmod 777 upgrade     # the container writes the plan here
+docker run --rm -it --env-file .env \
+  -v "$PWD/dist/objectstack.json:/srv/app/objectstack.json:ro" \
+  -v "$PWD/upgrade:/upgrade" \
+  ghcr.io/objectstack-ai/objectstack:18.0.0 \
+  os migrate organization-ownership --out /upgrade/plan.json
+```
+
+- **给它部署的 `OS_DATABASE_URL`、`OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。** 没有认证密钥时，这些命令会漏掉部署的安全和审计部分。
+- **挂载应用，即使部署是用 `OS_ARTIFACT_URL` 指定它的。** 服务器会读取该变量，而 `os migrate` 命令不会。没有挂载文件时，它们会在没有你的应用的情况下运行，只检查少数几张平台表，并且仍以 `0` 退出。
+- **在 SQLite 上，先停止服务器**，再运行任何会写入的命令。
 
 ### ObjectStack 17.0 [#objectstack-170]
 
@@ -68,7 +89,7 @@ ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部�
   运行一次。在各自记录下标志之前，17.0 之前创建的数据库会继续接受格式错误的文件和
   引用值，并给出警告；之后则会拒绝它们。对于来不及修复的集成，参见
   [应急开关](/docs/reference/environment-variables#data-contract-escape-hatches)。
-- **应用所绑定的每个数据源都必须能连接。**无法连接的数据源会让启动失败，并且只要
+- **应用所绑定的每个数据源都必须能连接。** 无法连接的数据源会让启动失败，并且只要
   有一个停止响应，`/api/v1/ready` 就返回 `503`。
 
 完整清单：[17.0.0](https://objectstack.ai/docs/releases/v17/17-0#upgrade-checklist)。
@@ -77,16 +98,16 @@ ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部�
 
 - **在升级之前，列出已关闭的权限集和岗位**（`active: false`）。从 17.1 起它们不再
   授权，点名了已停用岗位的共享规则会被撤销其共享。重新启用那些仍应授权的。
-- **在 `isolated` 下重新签发 API 密钥。**17.1 之前签发的密钥不带组织，在
+- **在 `isolated` 下重新签发 API 密钥。** 17.1 之前签发的密钥不带组织，在
   `OS_TENANCY_POSTURE=isolated` 下会被拒绝。
-- **导出按对象授予。**出厂的管理员权限集不再导出每个对象；在需要导出的地方，在
+- **导出按对象授予。** 出厂的管理员权限集不再导出每个对象；在需要导出的地方，在
   应用自己的权限集中授予 `allowExport`。
 
 完整清单：[17.1.0](https://objectstack.ai/docs/releases/v17/17-1#upgrade-checklist)。
 
 ### ObjectStack 17.2 [#objectstack-172]
 
-- **把基于 `http_request_errors_total` 的监控重新指向别处。**这个序列已经退役，
+- **把基于 `http_request_errors_total` 的监控重新指向别处。** 这个序列已经退役，
   读数恒为零，看起来就像一个健康的服务器。使用 `http_requests_total{status=~"5.."}`。
 - **授予 `manage_platform_settings` 或 `manage_metadata`** 给任何调用外部数据源
   路由的凭据；这些路由现在会以 `403` 拒绝其他调用者。
@@ -98,15 +119,15 @@ ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部�
 - **隔离墙式姿态：在新镜像启动之前设置 `OS_PLATFORM_OWNER_EMAIL`**，否则它会
   拒绝启动。参见
   [环境变量](/docs/reference/environment-variables#multi-organization-deployments)。
-- **在新的唯一索引能够建立之前，对自动编号去重。**运行 `os migrate duplicates`，
+- **在新的唯一索引能够建立之前，对自动编号去重。** 运行 `os migrate duplicates`，
   修复它报告的重复项，然后重新运行 `os migrate plan`。在你完成之前，索引不会建立，
   唯一性也不会强制执行；启动只会记录这一点，所以干净的启动并不能证明索引存在。
-- **回填 `sys_record_share`。**17.3 之前写入的共享授权不带组织，按租户范围的读取
+- **回填 `sys_record_share`。** 17.3 之前写入的共享授权不带组织，按租户范围的读取
   会找不到它们。ObjectStack 以 `@objectstack/plugin-sharing` 的两个函数提供这项
   回填 —— `planSysRecordShareOrganizationBackfill`（试运行）和
   `runSysRecordShareOrganizationBackfill` —— 而不是一个 `os` 命令，启动时也不会
   有任何东西运行它。
-- **开放注册现在必须声明。**没有声明受众姿态的应用只接受邀请：除非该地址持有一份
+- **开放注册现在必须声明。** 没有声明受众姿态的应用只接受邀请：除非该地址持有一份
   待处理的邀请，否则自行注册会以 `403 SELF_REGISTRATION_CLOSED` 被拒绝（全新安装
   上的第一个账户不受此限）。
 
@@ -114,7 +135,7 @@ ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部�
 
 ### ObjectStack 17.4 [#objectstack-174]
 
-- **在 `isolated` 下，重新签发不带组织的 API 密钥。**它们会从 `200` 变为 `401`。
+- **在 `isolated` 下，重新签发不带组织的 API 密钥。** 它们会从 `200` 变为 `401`。
   在 `group` 下，这样的密钥仍然可用。
 - **在授权存储不可达时，预期存储下载和设置路由返回 `503`**，而它们过去会悄悄
   降级。
@@ -128,11 +149,11 @@ ObjectStack CLI。它们会启动应用来读取其元数据，所以要用部�
 - **隔离墙式姿态：在 `OS_PLATFORM_OWNER_EMAIL` 中列出每一位平台管理员**（逗号
   分隔，已验证的地址）。`admin_full_access` 授权不再赋予这一身份，没有声明的部署
   启动后会没有任何平台管理员。
-- **对定时任务做出决定。**除非部署设置了 `OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true`，
+- **对定时任务做出决定。** 除非部署设置了 `OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true`，
   否则时间触发的流程和打包的 cron 作业会停止运行。在 `isolated` 下，先给每个定时
   流程的开始节点指定它以哪个 `organization` 身份运行，并排空它被挂起的运行。参见
   [流程](/docs/build/automation/flows#scheduled-run-on-a-clock)。
-- **预检账户身份变更。**运行 `os migrate account-issuer`（只读；只要有两个账户会
+- **预检账户身份变更。** 运行 `os migrate account-issuer`（只读；只要有两个账户会
   冲突，它就以非零状态退出），并解决它报告的每一个冲突：冲突的行永远不会替你合并。
 
 进入这个版本：
@@ -177,11 +198,11 @@ os migrate account-issuer                     # again: expect zero collisions
 
 升级之前：
 
-- **在已退役字段仍被声明时，运行任何需要读取其残留列的转换。**升级之后，没有任何
+- **在已退役字段仍被声明时，运行任何需要读取其残留列的转换。** 升级之后，没有任何
   运行时入口会返回该列；只有 `os migrate unmapped-columns --object NAME` 能读取它。
 - **给每个必须保持公开的公开表单加上 `sharing.enabled: true`**，在应用中和存储的
   覆盖层中都要加。没有它，表单会返回 `404 FORM_NOT_FOUND`。
-- **如果你可能需要回滚到 17.7 之前，请保留重新设置每个密钥的途径。**在 17.7 上
+- **如果你可能需要回滚到 17.7 之前，请保留重新设置每个密钥的途径。** 在 17.7 上
   设置、轮换或重新封装的密钥会以更早的版本无法打开的格式写入。
 - **替换内存中的启动存储**（`OS_DATABASE_DRIVER=memory`，或 `memory://` URL）：
   它会被拒绝。
@@ -195,10 +216,10 @@ os migrate account-issuer                     # again: expect zero collisions
 - **轮换每个流程密钥** —— 入站钩子的 `secret` 和 `http` 节点的 `signingSecret` ——
   在启动日志报告它已迁移到 `sys_flow_credential` 之后进行，并把新值交给负责签名或
   校验的一方。
-- **轮换 JWT 签名密钥，并撤销和重新签发必须保持私密的分享链接。**它们之前的值可能
+- **轮换 JWT 签名密钥，并撤销和重新签发必须保持私密的分享链接。** 它们之前的值可能
   在审计轨迹中留有副本，而升级不会改写审计轨迹。如何轮换签名密钥取决于你的部署
   如何提供这些密钥，因此请按照你的部署自己的流程进行。
-- **恢复、取消或清除升级前暂停的流程运行。**它们存储的变量中仍以明文保存着凭据。
+- **恢复、取消或清除升级前暂停的流程运行。** 它们存储的变量中仍以明文保存着凭据。
 - **可选，并且只在你不会回滚到 17.7 之前时执行：**`os secret rewrap`，然后加
   `--apply` 再运行一次，以新格式重新封装较旧的密钥。升级路径上没有任何东西会运行它。
 - **从任何写入 `/api/settings/localization` 的客户端中删除已退役的本地化键：**
@@ -209,6 +230,178 @@ os migrate account-issuer                     # again: expect zero collisions
 
 完整清单：[17.7.0](https://objectstack.ai/docs/releases/v17/17-7#upgrade-checklist)。
 
+### ObjectStack 18.0 [#objectstack-180]
+
+18.0 让每一行都属于一个组织。17.x 的数据库中有不属于任何组织的行，因此在归属迁移为它们指定所有者之前，服务器会拒绝它（`ORGANIZATION_OWNERSHIP_MIGRATION_REQUIRED`）。
+
+升级之前：
+
+- **为协议 18 重新构建应用。** 声明 `engines.protocol: '^17'` 的应用会被拒绝。把它改为 `'^18'`，用 18.0 CLI 重新构建，并与新镜像一起部署。
+- **设置 `OS_AUTH_SECRET`**，如果部署从未设置过：应用使用登录时，生产环境的 `os serve` 没有它就不再启动。
+- **在 `OS_CORS_ORIGIN` 中列出每个跨源前端。** 现在未设置时不允许任何源，而以前是允许全部；并且在启用凭据时，`*` 会使启动被拒绝。
+
+用 18.0 CLI 迁移数据库：
+
+1. 清除名称现在已被某个包占用的已存储权限集和岗位。只要还列出一个，命令就以 `1` 退出；`--apply` 会删除它们。
+
+   ```bash
+   os migrate security-catalog-overlays
+   ```
+
+2. 针对该数据库启动一次 18.0。**它会拒绝并退出，这在预料之中。** 这次尝试会创建迁移要把数据行移入的表。
+3. 现在做备份，此时不要有服务器在运行。
+4. 写出计划。这不会更改任何行。
+
+   ```bash
+   os migrate organization-ownership --out plan.json
+   ```
+
+5. 阅读它。所有者无法推断的行会阻塞迁移，直到你给它指定一个组织或删除它。
+6. 严格按该计划应用：
+
+   ```bash
+   os migrate organization-ownership --apply --plan-file plan.json --backup-taken
+   ```
+
+   如果中途停止，再次运行即可：它会从停止的地方继续。
+7. 正式启动 18.0。
+8. 移除遗留内容。先转换已存储的表情回应，再阅读计划，只有当其中的破坏性条目就是遗留的 `sys_comment.reactions`、`sys_sso_provider.created_by` 和 `sys_sso_provider.updated_by` 时才应用它。任何其他条目都是你的应用自己的数据。
+
+   ```bash
+   os migrate comment-reactions --apply --yes
+   os migrate plan
+   os migrate apply --allow-destructive
+   ```
+
+升级之后：
+
+- **立即标记较早的动态和评论。** 在第一条命令运行之前，动态流只显示升级之后写入的内容。在第二条运行之前，较长的评论列表可能会漏掉一些评论。第三条会遮盖审计轨迹中以明文保留的邮件正文。每条都先不带 `--apply` 运行，以查看它的计数。
+
+  ```bash
+  os migrate activity-changed-fields --apply
+  os migrate comment-parent-pair --apply
+  os migrate audit-mail-bodies --apply
+  ```
+
+- **API Key 现在会过期。** 没有到期日期的密钥从升级起获得一年有效期，新密钥默认有效 90 天，连续 90 天未使用的密钥会被拒绝。参见 [API 访问](/docs/configure/api-access#keys-expire)。
+- **入站流程 hook 只接受带时间戳的签名。** 请更新调用它们的系统。
+
+完整清单：[18.0.0](https://objectstack.ai/docs/releases/v18/18-0#upgrade-checklist)。
+
+### ObjectStack 18.1 [#objectstack-181]
+
+- **生产环境的 `os serve` 需要登录功能可用。** 当应用关闭登录或认证插件加载失败时，它会拒绝启动，`--no-server` 也不再能绕过这一点。
+- **保持同一个 `OS_AUTH_SECRET`。** 换成新值会结束所有会话。升级前开始的登录必须重新开始。
+- **检查每个 OIDC 提供商的 issuer 与其发现文档完全一致。**
+- **无法读取的 SQLite 文件会使启动停止**，并指出该文件。
+- 如果启动时报告通知偏好冲突，运行 `os migrate duplicates`，解决冲突后重启。
+
+完整清单：[18.1.0](https://objectstack.ai/docs/releases/v18/18-1#upgrade-checklist)。
+
+### ObjectStack 18.2 [#objectstack-182]
+
+- **如果应用有 `kind: 'react'` 页面，设置 `OS_PAGE_REACT_ENABLED=true`。** 它们默认关闭，只显示一条提示。
+- **在 `OS_CONSOLE_CSP_CONNECT_SRC` 中列出你的地图所加载的主机。** 控制台现在会发送内容安全策略，拦截其他主机。
+- **写明岗位应授予的每个权限集。** 权限集不再因为与岗位同名就被授予；日志会以 `position_name_fold_grant` 指出每一处。
+- **把对岗位、授权、邀请和成员资格的写入移出提权的 hook 和动作。** 在那里它们会被拒绝。
+- **先安装包的依赖，再安装该包**，否则安装会被拒绝，返回 `422 DEPENDENCY_MISSING`。
+
+完整清单：[18.2.0](https://objectstack.ai/docs/releases/v18/18-2#upgrade-checklist)。
+
+### ObjectStack 18.3 [#objectstack-183]
+
+- **把连接器凭据移出应用。** 写在连接器或其 URL 中的凭据会被拒绝；改由管理员在环境中输入。
+- 如果某个邮件或通知模板会打印金额，**请给每个组织设置默认货币**。没有默认货币时，消息不会被渲染。
+- **启动之后，逐条运行以下命令**，先按原样运行，再加上 `--apply`：
+
+  ```bash
+  os migrate packageless-overlays     # customizations saved in Setup move into the app's .custom package
+  os migrate audit-key-material       # removes encrypted key columns from audit copies
+  os migrate blank-single-values      # empty strings become null
+  os migrate option-codes             # option values stored as numbers or booleans
+  os migrate text-scalars             # numbers and booleans stored in text fields
+  ```
+
+  在 `packageless-overlays` 运行之前，对这些定制之一的编辑可能会被拒绝。
+
+完整清单：[18.3.0](https://objectstack.ai/docs/releases/v18/18-3#upgrade-checklist)。
+
+### ObjectStack 18.4 [#objectstack-184]
+
+首次启动之前：
+
+- **在每个接受附件的对象上声明 `enable: { files: true }`。** 其他对象会以 `403 FILES_DISABLED` 拒绝新附件；已存储的附件会保留。
+- **在 Community 镜像上显式设置 `OS_DATABASE_URL`、`OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。** 缺少任何一个时它都会拒绝启动，因为容器会丢失它自行生成的内容。如果你的容器一直使用生成的值运行，**请在替换它之前先把这些值复制出来**。它们是容器主目录下 `.objectstack` 文件夹中的 `auth-secret` 和 `dev-crypto-key` 文件。换成新值后，所有人都会退出登录，每个已存储的凭据都无法读取。
+- **多个副本：数据库和文件存储必须共享。** 启动时会拒绝本地数据库，也会拒绝本地上传文件夹，除非 `OS_STORAGE_LOCAL_ROOT_SHARED=true` 声明它是同一个共享卷。
+
+升级之后：
+
+- **运行 `os migrate plan`，然后运行 `os migrate apply`**，以扩宽首次启动时仍保持旧形式的一个索引。
+- **运行 `os migrate stored-references`。** 它会列出现在匹配多个包的已存储分配；用 `os migrate stored-references bind` 逐个确定。
+- 运行 `os migrate stored-expressions` 和 `os migrate blank-multi-values`，然后各自加上 `--apply` 再运行一次。
+- **检查谁仍能登录。** 仅凭一次性验证码或链接，不再能登录设有第二因素的账户。
+
+完整清单：[18.4.0](https://objectstack.ai/docs/releases/v18/18-4#upgrade-checklist)。
+
+### ObjectStack 18.5 [#objectstack-185]
+
+- **如果客户端会发送超过 10 MiB 的请求体，请调高 `OS_HTTP_MAX_BODY_BYTES`。** 否则会应答 `413 PAYLOAD_TOO_LARGE`；文件上传保留自己的上限。
+- **开启了 SSO 域名验证时，请列出并验证你的人员使用的每个域名和子域名**，以裸主机名书写，并在他们下次登录之前完成。否则登录不会关联到他们现有的账户。
+- 启动之后，运行 `os migrate audit-side-copies`，然后加上 `--apply` 再运行一次。
+
+完整清单：[18.5.0](https://objectstack.ai/docs/releases/v18/18-5#upgrade-checklist)。
+
+### ObjectStack 18.6 [#objectstack-186]
+
+- **首次启动之前，在 `OS_EGRESS_ALLOWED_TARGETS` 中列出你的 webhook 和流程 HTTP 步骤所调用的内部地址。** 否则对私有或环回地址的调用会被拒绝。参见 [Webhooks](/docs/configure/webhooks#private-addresses-are-refused)。
+- **检查受邀的人能够验证自己的邮箱地址。** 现在他们必须先验证才能接受邀请；邀请邮件中的链接会同时完成两者。
+- **告诉 AI 客户端的用户**：标记为需要确认的动作由人来确认，在应用中或在他们的客户端中。发送 `confirm` 的客户端会被拒绝。
+- 如果你依赖于没有存储上传上限，**请设置这个上限**：未设置上限的服务器现在止于 100 MB。
+
+完整清单：[18.6.0](https://objectstack.ai/docs/releases/v18/18-6#upgrade-checklist)。
+
+### ObjectStack 19.0 [#objectstack-190]
+
+19.0 让表单成为一种独立的元数据类型。由更早版本创建的数据库必须切换到协议 19，只需一次，否则服务器会以 `FORM_TYPE_SWITCH_REQUIRED` 拒绝启动。没有任何已存储表单的数据库也包括在内。
+
+升级之前，在 18.6 上：
+
+- **为协议 19 重新构建应用。** 用 19.0 CLI 在应用源码中运行 `os migrate meta --from 18 --write`，它会把 `engines.protocol` 改为 `'^19'`，并把表单移出视图。然后 `os validate` 和 `os build` 会指出剩下的问题。`'^18'` 的应用会被拒绝。
+- 如果某些对象的 New 和 Edit 对话框过去由表单编排，**请在这些对象上声明 `fieldGroups`**。这些对话框现在遵循对象。
+- **发布含有表单的视图的草稿。** 之后就无法再发布它们。
+- **更换开发账户。** 生产服务器会拒绝开发种子密码；用 `os user set-password EMAIL` 设置新密码。
+
+用 19.0 CLI 切换数据库：
+
+1. 预览。这不写入任何内容；如果有已存储的表单阻塞切换，它会以 `1` 退出，并逐个指出这些表单以及处理办法。请在仍处于 18.6 时修复它们。
+
+   ```bash
+   os migrate protocol --to 19
+   ```
+
+2. 停止服务器并做备份。
+3. 切换。它要么移动所有已存储的表单，要么一个都不移动：
+
+   ```bash
+   os migrate protocol --to 19 --apply --yes
+   ```
+
+4. 启动 19.0，并确认 `/api/v1/ready` 应答 200。
+5. 运行 `os migrate plan`，然后运行 `os migrate apply`，以处理 19.0 更改的索引和默认值。启动日志会把它们列为 `[schema-drift]`。
+
+> **远程 Turso 数据库**（`libsql://…`）无法撤销进行到一半的运行，因此只要还有需要移动的已存储表单，切换在那里就会被拒绝。请停留在 18.6，直到这些表单都已清除或数据库已迁走。没有已存储表单时，切换可以正常进行。
+
+升级之后：
+
+- **改写 Studio 保存的内容。** 运行 `os migrate meta --stored`，然后加上 `--apply` 再运行一次。只要还有已存储的条目不会被提供，它就以 `1` 退出。
+- 运行 `os migrate list-preferences`，然后加上 `--apply` 和 `--export FILE` 再运行一次。控制台不再使用 18.x 的个人列表设置。
+- 运行 `os migrate comment-participants`，然后加上 `--apply` 再运行一次。在此之前，筛选你参与的讨论串时会漏掉较早的讨论串。
+- **在 SQLite 和 Turso 上，审计清理命令需要先停止服务器。** 审计日志现在是封存的，因此带 `--apply` 的 `os migrate audit-*` 在那里会要求 `--sealer-stopped`。
+- **更新你自己的手册。** Setup 的菜单有了新的分组，18.x 的菜单路径不再对应。
+- **拒绝审批时必须提供理由**，任何地方都是如此，包括集成。
+
+完整清单：[从 18.x 升级](https://objectstack.ai/docs/releases/v19#coming-from-18x)；已存储表单的详细说明：[检查已存储的表单](https://objectstack.ai/docs/deployment/stored-forms-upgrade)。
+
 ## 企业版额外提供 [#enterprise-adds]
 
 企业版镜像按**摘要**固定，从不按标签，所以升级就是更换摘要，回滚就是换回上一个。
@@ -216,8 +409,7 @@ os migrate account-issuer                     # again: expect zero collisions
 1. 从发布说明中取得**新的摘要**，并在上线之前阅读镜像的
    [发布清单](/docs/deploy/docker#the-image-can-tell-you-what-it-is)：确认产品
    主版本线是你所在的那一条，并检查内嵌运行时的兼容范围是否移动了。
-2. 备份数据库，然后修改镜像摘要并重启技术栈。迁移会在新副本接收流量之前运行到
-   完成。
+2. 备份数据库，然后修改镜像摘要并重启技术栈。迁移会在新副本接收流量之前运行到完成。跨入 ObjectStack 18.0 或 19.0 时，请在新副本启动之前运行该版本的数据库迁移（[18.0](#objectstack-180)、[19.0](#objectstack-190)），除非你的发布说明写明部署包会代劳。
 3. 确认就绪端点返回 200，且副本报告为健康。保留上一个摘要以便回滚。
 
 - **Kubernetes** —— 升级同样是更换镜像摘要，并让迁移 Job 在新副本提供服务之前

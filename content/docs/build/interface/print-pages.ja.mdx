@@ -1,0 +1,146 @@
+---
+title: 印刷ページと PDF
+seoTitle: "印刷ページ：レコードを印刷し PDF としてダウンロードする"
+description: レコードの印刷用ページを設計し、ブラウザから印刷して、ユーザーが PDF としてダウンロードできるようにします。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: bd7176753b7629256d49d082686f80c22d9cdf7dfc9443eea55b208256b90aa3
+  guide_rev: 1
+  mode: auto
+---
+
+**印刷ページ**は、請求書、見積書、納品書など、紙のために設計したレコードページです。使い方は 2 つあります。
+
+| | ブラウザから印刷 | PDF をダウンロード |
+|---|---|---|
+| 設定 | ページ以外は不要 | サーバー上の印刷サービス |
+| ユーザーの操作 | **Print**、続いてブラウザの印刷ダイアログ | ファイルをダウンロードするボタン 1 つ |
+
+## ページを設計する [#design-the-page]
+
+完全なレコードページに `print` を追加します。
+
+```ts
+import { definePage } from '@objectstack/spec/ui';
+
+export const InvoiceDocument = definePage({
+  name: 'invoice_document',
+  label: 'Invoice',
+  type: 'record',
+  object: 'invoice',
+  kind: 'full',
+  print: {
+    paperSize: 'A4',
+    orientation: 'portrait',
+    repeatHeader: true,
+    pageNumbers: true,
+  },
+  regions: [
+    {
+      name: 'header',
+      components: [{ type: 'element:text', properties: { content: 'ACME Ltd' } }],
+    },
+    { name: 'main', components: [{ type: 'record:details' }] },
+  ],
+});
+```
+
+このページは `isDefault` を設定していないので、請求書の通常のレコードページはそのままです。1 つのオブジェクトに複数の印刷ページを持たせられます。
+
+| キー | 効果 |
+|---|---|
+| `paperSize` | `A4`（デフォルト）、`A5`、`Letter`、`Legal` |
+| `orientation` | `portrait`（デフォルト）または `landscape` |
+| `margins` | 各辺の余白（ミリメートル単位） |
+| `pageNumbers` | 右下に表示するページ番号と総ページ数 |
+| `repeatHeader`、`repeatFooter` | そのリージョンをすべての用紙で繰り返す |
+| `repeatTableHeaders` | 列見出しをすべての用紙で繰り返す。デフォルトでオン |
+| `avoidBreakInside` | 収まる場合は、各ブロックを 1 枚の用紙にまとめる |
+
+使えるのは、印刷に適したブロックだけです。適さないものは `os validate` が示します。
+
+> **ページに長い表がある場合は、`avoidBreakInside` をオフのままにしてください。** 表は 1 つのブロックなので、この設定では表全体が次の用紙に移り、最初の用紙に空白が残ります。
+
+## ブラウザから印刷する [#print-from-the-browser]
+
+レコードの印刷ページを開きます。
+
+```text
+/apps/APP/OBJECT/record/RECORD_ID/page/PAGE
+```
+
+**Print** をクリックします。周囲のメニューを除き、ページ自身の内容だけが印刷されます。ファイルにするには、ブラウザのダイアログで「PDF に保存」を選びます。
+
+## PDF をダウンロードする [#download-a-pdf]
+
+PDF は、サーバー上の印刷サービスが作成します。このサービスには Chromium ブラウザが必要です。サービスは自分でスタックに追加します。
+
+> **19.0 での変更：** PDF はダウンロードされるだけで、何も保存されません。以前のリリースではレコードに添付されていました。
+
+### 1. サービスを追加する [#1-add-the-service]
+
+```bash
+pnpm add @objectstack/service-print
+```
+
+`objectstack.config.ts` の `plugins` のリストに次を追加します。
+
+```ts
+import { PrintServicePlugin } from '@objectstack/service-print';
+
+export const printService = new PrintServicePlugin();
+```
+
+### 2. ブラウザを接続する [#2-connect-a-browser]
+
+コンソールのアドレスと、2 つのブラウザ設定のうち **1 つ**を設定します。
+
+| 変数 | 値 |
+|---|---|
+| `OS_PRINT_CONSOLE_URL` | そのブラウザから到達できるコンソール。例：`http://127.0.0.1:3000/_console` |
+| `OS_PRINT_CHROMIUM_PATH` | このサーバー上の Chromium のパス |
+| `OS_PRINT_BROWSER_ENDPOINT` | リモートのブラウザのアドレス。別のホストにある場合は `wss://` を使ってください。ユーザーのセッションがそこを通るためです |
+
+サーバーは起動時にブラウザを確認し、使えない場合は直すべき点をログに記録します。
+
+中国語、日本語、韓国語のテキストには、ブラウザが動く環境に `fonts-noto-cjk` のような対応するフォントをインストールします。ないと、それらの文字は空の四角として印刷されます。
+
+### 3. ボタンを追加する [#3-add-a-button]
+
+```ts
+import { defineAction } from '@objectstack/spec/ui';
+
+export const DownloadInvoicePdf = defineAction({
+  name: 'invoice_download_pdf',
+  label: 'Download PDF',
+  icon: 'file-text',
+  objectName: 'invoice',
+  type: 'api',
+  target: '/api/v1/print/records',
+  method: 'POST',
+  execution: 'perRecord',
+  recordIdParam: 'recordId',
+  bodyExtra: { app: 'sales', object: 'invoice', page: 'invoice_document' },
+  locations: ['record'],
+});
+```
+
+`app` には、レコードのアドレスにあるアプリの名前（`/apps/` の後の部分）を設定します。ファイル名はレコードの名前になります。
+
+ページはクリックした本人としてレンダリングされるので、その人が見られるものだけが含まれます。ほかの人としてサインインしている管理者は印刷できません。
+
+### ダウンロードに失敗した場合 [#if-the-download-fails]
+
+| 応答 | 原因 |
+|---|---|
+| `501` | このデプロイメントに印刷サービスがない |
+| `503` | サービスに動作するブラウザがない。起動ログを確認する |
+| `400` | ページがこのオブジェクトのレコードページではない、または `print` がない |
+| `404` | ページまたはレコードが存在しない、またはユーザーがレコードを読めない |
+| `504` | ページのレンダリングに 30 秒を超える時間がかかった |
+
+## 次のステップ [#where-to-go-next]
+
+- [ページ](/docs/build/interface/pages)：ページのリージョンとブロック
+- [アクション](/docs/build/interface/actions)：ボタンとその表示場所
+- [印刷ページ](https://objectstack.ai/docs/ui/print-pages)：フレームワークの完全なリファレンス

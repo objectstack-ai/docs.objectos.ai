@@ -1,0 +1,125 @@
+---
+title: モバイルプッシュ
+seoTitle: "モバイルプッシュ：iOS と Android に通知を送る"
+description: 自社のモバイルアプリまたはホスト型のリレーを使い、Apple と Google を通じて ObjectOS の通知をスマートフォンに送ります。
+editions: [community, enterprise]
+translation:
+  source_sha: 28de1c72641114b15788e37c81e64b4c7230c147ee4e8c2c5c7e61e18759a7c9
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS は、アプリ内の受信トレイやメールに加えて、プッシュメッセージとしてスマートフォンに通知を送れます。オンにするまで、プッシュはオフです。
+
+> **ObjectOS のモバイルアプリはまだ公開されていません。** ObjectStack 19.0 の時点で、プッシュが届くのは、自社でビルドして署名し、直接方式で接続した**自社の**アプリを実行しているスマートフォンです。ホスト型のリレーは、公開される ObjectOS アプリのためのものです。
+
+## 送信方式を選ぶ [#choose-a-transport]
+
+| | 直接 | リレー |
+|---|---|---|
+| 対象 | 自社で署名したアプリ | ObjectOS アプリ |
+| 資格情報 | 自社の Apple のキーと Firebase プロジェクト | 不要。[クラウド接続](/docs/cloud/cloud-connection)を使う |
+| メッセージの本文 | プッシュとともに Apple または Google に送られる | 自社のサーバーに残る。スマートフォンには新しい通知があることだけが表示される |
+| ObjectOS Cloud へのインターネットアクセスがない場合 | サーバーが Apple と Google に到達できれば機能する | 利用できない |
+
+送信方式を設定しない場合は、リレーがデフォルトです。
+
+## 直接のプッシュを有効にする [#turn-on-direct-push]
+
+iOS には Apple Developer の署名キー（`.p8`）、Android には Firebase のサービスアカウント、またはその両方が必要です。
+
+**1. スタックを設定します。** 使わないプラットフォームのブロックは省きます。
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+  push: {
+    transport: 'direct',
+    apns: {
+      teamId: 'ABCDE12345',
+      keyId: 'KEY1234567',
+      topic: 'com.example.app', // your app's bundle ID
+      environment: 'production', // 'sandbox' for development builds
+      credentialRef: 'APNS_SIGNING_KEY',
+    },
+    fcm: {
+      projectId: 'example-app',
+      credentialRef: 'FCM_SERVICE_ACCOUNT',
+    },
+  },
+});
+```
+
+両方の部分が必要です。`requires: ['push']` のない `push` ブロックは無視され、サーバーは警告をログに記録します。
+
+**2. シークレットを渡します。** 各 `credentialRef` は環境変数の**名前**であり、シークレットそのものではありません。`APNS_SIGNING_KEY` には `.p8` ファイルの内容を、`FCM_SERVICE_ACCOUNT` にはサービスアカウントの JSON を設定します。設定に貼り付けたキーは拒否されます。
+
+**3. デバイスを登録します。** サインインの後、アプリがプッシュトークンをサーバーに送ります。
+
+```bash
+curl -X POST https://your-host/api/v1/notifications/devices \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "token": "DEVICE_PUSH_TOKEN", "platform": "ios", "vendor": "apns" }'
+```
+
+サインアウト時など、デバイスへのプッシュを止めるには、`DELETE /api/v1/notifications/devices/{deviceId}` を呼び出します。
+
+## リレーを使う [#use-the-relay]
+
+push を要求し、`push` ブロックは省きます。
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+});
+```
+
+次に、[クラウド接続](/docs/cloud/cloud-connection)の説明に従って、サーバーを ObjectOS Cloud に接続します。プッシュは再起動なしで機能し始めます。それまでも、通知はアプリ内の受信トレイに届きます。
+
+`OS_CLOUD_URL=off` のサーバーはリレーを使えず、この設定では起動しません。直接方式を使うか、`push` を取り除いてください。
+
+## プッシュを送る [#send-a-push]
+
+[フロー](/docs/build/automation/flows)の `notify` ステップのチャネルに `push` を追加します。
+
+```ts
+// One flow node
+{
+  id: 'tell_owner',
+  type: 'notify',
+  label: 'Tell the owner',
+  config: {
+    topic: 'crm_case.assigned',
+    recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+    channels: ['inbox', 'push'],
+    title: 'New case: {{ record.subject }}',
+    message: 'A case was assigned to you.',
+    actionUrl: '/crm_case/{{ record.id }}',
+  },
+}
+```
+
+リストには `inbox` を残してください。登録したデバイスのない人にもメッセージが届きます。
+
+## プッシュが届かない場合 [#if-a-push-does-not-arrive]
+
+**Setup → Notifications → Delivery Log** で配信を探します。
+
+| 表示される内容 | 考えられる原因 |
+|---|---|
+| `transport_not_configured` | プッシュが設定されていない、またはリレーがクラウド接続を待っている |
+| `invalid_recipient` | その人に有効なデバイスがない。トークンが期限切れになったデバイスは自動的にオフになる |
+| `credential_unresolved` | `credentialRef` で指定した環境変数が設定されていない |
+
+その人のデバイスの少なくとも 1 台に届いたプッシュは、配信済みとして扱われます。
+
+## 次のステップ [#where-to-go-next]
+
+- [通知](/docs/configure/notifications)：通知のルーティングの仕組み
+- [フロー](/docs/build/automation/flows)：自動化から通知を送る
+- [プッシュサービス](https://objectstack.ai/docs/kernel/runtime-services/push-service)：フレームワークの完全なリファレンス

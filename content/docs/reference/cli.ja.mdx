@@ -4,7 +4,7 @@ seoTitle: "CLI リファレンス：すべての os コマンドとそのフラ�
 description: すべての `os` コマンド、その動作、最も役立つフラグ。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 3a77aa68e28e880be0de253974a5977e4412d168b16c73e544224ce1bdd82412
+  source_sha: a1eb30a6c65a132e4d45de02f82dc103663e74e9f8a625d0f260f078a2a84e27
   guide_rev: 1
   mode: auto
 ---
@@ -46,7 +46,7 @@ HOME ディレクトリのデフォルト：
 
 ### `os serve`：本番サーバー [#os-serve--production-server]
 
-`objectstack.config.ts` があればそれを読み、なければ `dist/objectstack.json` にフォールバックします。厳格な動作が必要な本番のコンテナで使います。
+`objectstack.config.ts` があればそれを読み、なければ `dist/objectstack.json` にフォールバックします。厳格な動作が必要な本番のコンテナで使います。`OS_AUTH_SECRET` がない場合、`os start` はシークレットを生成してホームディレクトリに保持しますが、このコマンドは起動を拒否します。
 
 代わりに**公開済み**のアーティファクトで起動するには、`OS_ARTIFACT_URL` で指定します。絶対的な `https://`、`http://`、`file://` の URL で、フラグメントに `#sha256=` による完全性の固定を任意で付けられます。設定が読み込まれる前に解決されます。古い綴りの `OS_ARTIFACT_PATH` は廃止されています。ObjectOS のランタイムイメージでは、デフォルト以外の値は代替の変数を示して**起動を拒否**します。[環境変数](/docs/reference/environment-variables#retired-names)を参照してください。
 
@@ -99,6 +99,7 @@ os create plugin my-plugin
 |---|---|
 | `os compile`（`os build`） | `objectstack.config.ts` を `dist/objectstack.json` にコンパイルする |
 | `os validate` | プロトコルのスキーマに照らして設定を検証する |
+| `os verify` | `os validate` のルールを実行してから、アプリを起動し、アプリ自身の API を通じてテストする |
 | `os lint` | スタイルと規約のチェック（CI で推奨） |
 | `os diff <old> <new>` | 2 つの設定を比較し、破壊的変更を検出する |
 | `os info` | 設定またはアーティファクトのメタデータの概要を表示する |
@@ -106,6 +107,7 @@ os create plugin my-plugin
 | `os doctor` | ヘルスチェック：循環依存、壊れた参照、環境の問題を検出する |
 | `os generate`（`os g`） | TypeScript の型 / メタデータファイルを生成する |
 | `os db clean` | 1 回限りの SQLite の `VACUUM` と、増分の自動バキュームの有効化。回収したバイト数を報告します（14.5 以降） |
+| `os db orphans` | （18.1）マスターレコードがもう存在しない明細行を一覧表示する。削除は `--delete` を付けた場合だけで、エクスポートを書き出した後に行う |
 
 `os doctor` は、**何かおかしいと感じたときに最初に実行するもの**です。ランタイムでは実行時の警告としてしか表れない設定の誤りを捉えます。
 
@@ -154,6 +156,17 @@ os migrate apply --allow-destructive --yes         # also drop and tighten (CI /
 os migrate unmapped-columns --object contact --json > contact-unmapped.json
 ```
 
+### 新しいメジャーバージョンへの移行 [#moving-to-a-new-major]
+
+ObjectStack 18.0 と 19.0 は、それぞれのコマンドを実行するまで、古いデータベースでの起動を拒否します。全体の順序は[アップグレードのページ](/docs/operate/upgrade#version-specific-steps)にあります。
+
+| コマンド | 動作 |
+|---|---|
+| `os migrate security-catalog-overlays` | （18.0）最初の 18.0 の起動前に実行する。パッケージが名前を持つようになった保存済みの権限セットとポジションを一覧表示する。`--apply` で削除する |
+| `os migrate organization-ownership` | （18.0）すべての行に組織を与える。`--out FILE` は計画を書き出し、行は変更しない。`--apply --plan-file FILE --backup-taken` はその計画を適用する |
+| `os migrate stored-forms` | （19.0）19 への移行で、保存された各フォームがどう扱われるかを一覧表示する。読み取り専用 |
+| `os migrate protocol --to 19` | （19.0）データベースをプロトコル 19 に切り替える。`--apply` を付けるまではプレビュー |
+
 ### データマイグレーション [#data-migrations]
 
 これらはいずれもスキーマではなく行を書き換えるもので、インストールしたバージョンではなく、データベースについての事実に関わります。ランタイムがこれらを代わりに実行することはありません。行に別の記載がない限り、`--apply` を渡すまではドライランです。
@@ -162,10 +175,26 @@ os migrate unmapped-columns --object contact --json > contact-unmapped.json
 |---|---|
 | `os migrate files-to-references` | （17.0）インラインで保存されたファイルフィールドの値を `sys_file` の参照に変換します。`--apply` は、このデプロイメントでメディアの値の厳格なチェックを有効にするフラグを記録します |
 | `os migrate value-shapes` | （17.0）参照と構造化 JSON の値を、その契約に照らしてスキャンします。スキャンで何も見つからなくなると、`--apply` がフラグを記録します |
-| `os migrate meta --from 17` | アプリの**ソース**に対してメタデータの変換チェーンを再実行し、行う編集を一覧表示します。`--out FILE` は変換後のスタックを書き出します。作成時の手順であり、データベースには触れません |
+| `os migrate meta --from 18` | アプリの**ソース**に対してメタデータの変換チェーンを再実行し、行う編集を一覧表示します。`--out FILE` は変換後のスタックを書き出します。作成時の手順であり、データベースには触れません |
 | `os migrate meta --stored` | 同じ変換を、このデプロイメントに**保存された**メタデータに対して行います。`--apply` で行を書き換えます |
 | `os migrate account-issuer` | （17.5）`sys_account.issuer` 列を削除できるかを確認します。読み取り専用です。2 つのアカウントが衝突する間はゼロ以外で終了します |
 | `os migrate audit-metadata-bodies` | （17.6）監査証跡とアクティビティストリームが保持するメタデータ本体のコピーを書き換え、認証情報と保存されたコンテンツハッシュを削除します |
+| `os migrate activity-changed-fields` | （18.0）18.0 より前に書かれたアクティビティを再び表示されるようにする。アップグレードの直後に実行する |
+| `os migrate comment-parent-pair` | （18.0）長いコメントの一覧に、18.0 より前に書かれたコメントが含まれるようにする。アップグレードの直後に実行する |
+| `os migrate comment-reactions` | （18.0）絵文字リアクションを独自のレコードに移し、古い列を削除できるようにする |
+| `os migrate audit-mail-bodies` | （18.0）監査証跡とアクティビティストリームに残っているメール本文をマスクする |
+| `os migrate packageless-overlays` | （18.3）インストール済みアプリのカスタマイズを、その `.custom` パッケージに移す |
+| `os migrate audit-key-material` | （18.3）監査のコピーから、暗号化されたキーの列を取り除く |
+| `os migrate blank-single-values`、`os migrate blank-multi-values` | （18.3、18.4）保存された空文字列と空のリストを `null` に書き換える |
+| `os migrate option-codes`、`os migrate text-scalars` | （18.3）数値や真偽値として保存された選択肢とテキストの値を、テキストに書き換える |
+| `os migrate record-currency-codes` | （18.3）金額はあるが通貨のない行に、指定した通貨を書き込む |
+| `os migrate recompute-home-amounts` | （18.4）為替レートを訂正した後に、基準通貨の金額を再計算する |
+| `os migrate stored-expressions` | （18.4）フィールドの追加後にまだ保存されていない行で、保存型の計算フィールドを埋める |
+| `os migrate stored-references` | （18.4）複数のパッケージが持つ名前を指す、保存済みの参照を一覧表示する。読み取り専用。`os migrate stored-references bind` で 1 つずつ確定する |
+| `os migrate audit-side-copies` | （18.5）監査のコピーから、ほかのレコードのフィールド値を取り除く |
+| `os migrate comment-participants` | （19.0）以前の各コメントスレッドに誰が参加したかを記録する |
+| `os migrate unit-codes` | （19.0）自分で書いたマッピングファイルをもとに、自由入力の単位を単位コードに変換する |
+| `os migrate list-preferences` | （19.0）コンソールが読まなくなった個人用のリスト設定を削除する。`--apply` には `--export FILE` が必要 |
 | `os migrate summary-nulls` | 古い親の行で、まだ `NULL` として保存されているロールアップの `count` / `sum` の列を埋めます |
 | `os migrate recorded-by` | メタデータの履歴にあるレガシーな `'system'` マーカーを `NULL` に書き換えます |
 | `os migrate resume` | 中断されたマイグレーションの実行を一覧表示します。`--run ID` を付けるまでは読み取り専用で、付けるとその実行を再開または巻き戻します |
@@ -203,15 +232,67 @@ os register                   # create an account
 os cloud login | logout | whoami
 ```
 
+## デプロイのコマンド [#deploy-commands]
+
+`os deploy` はアプリをビルドしてインストールし、稼働するまで待ちます。デプロイ先は ObjectOS Cloud の環境、または `os environments use-runtime` で指定した自分で運用するサーバーです。どちらも 18.4 で導入されました。
+
+```bash
+os cloud login
+os deploy                     # to your ObjectOS Cloud environment
+os deploy --dry-run           # show what would change; install nothing
+
+os environments use-runtime https://app.example.com --token osk_…
+os deploy                     # now to that server
+```
+
+トークンは、そのサーバーが発行した [API キー](/docs/configure/api-access#api-keys)です。
+
 ## 公開 / パッケージのコマンド [#publish--package-commands]
 
 ```bash
 os package publish            # publish artifact as a versioned package
 os package install <id|file>  # install into a RUNNING runtime: catalog id
                               # (com.acme.crm) or a compiled artifact JSON
-                              # (air-gapped, inline). --runtime / --email /
-                              # --password identify the runtime to install into
+                              # (air-gapped, inline). --url names the runtime,
+                              # --token (or --email / --password) signs in
+os package export             # (18.3) export a running deployment as packages,
+                              # one directory each, in install order
 ```
+
+## プラグインのコマンド [#plugin-commands]
+
+コードを含むプラグイン用のコマンドです。プラグインは署名付きの `.osplugin` ファイルとして提供されます。サーバーは、インストール済みのプラグインを次回の起動時に読み込みます。
+
+| コマンド | 動作 |
+|---|---|
+| `os plugin build` | プラグインを `.osplugin` ファイルにコンパイルする |
+| `os plugin keygen` | （18.3）発行元の鍵ペアを作成する |
+| `os plugin sign` | 発行元の秘密鍵でファイルに署名する |
+| `os plugin publish` | 署名済みのファイルを ObjectOS Cloud に公開する |
+| `os plugin trust add \| list \| revoke` | （18.3）このサーバーが信頼する発行元の鍵を管理する |
+| `os plugin install` | （18.3）署名とすべてのファイルを確認してからインストールする |
+| `os plugin enable \| disable \| uninstall` | （18.3）インストール済みのプラグインを有効または無効にする、または削除する |
+
+## AI のコマンド [#ai-commands]
+
+```bash
+os skills install             # (18.6) install the ObjectStack skills for your coding agent
+os skills update              # move them to the version you run now
+os skills status --check      # exit 1 when they do not match, for CI
+os mcp connect                # (18.4) connect Claude Code to your environment
+os mcp connect --url http://localhost:3000   # or to a server you run
+os knowledge status           # (19.0) state of each knowledge source's index
+os knowledge rebuild <source> # (19.0) rebuild one on the server
+```
+
+`os skills` は `.claude/skills/` に書き込みます。`--dir` で別のエージェントのディレクトリを指定します。[IDE スキル](/docs/build/ai-skills)と [AI ツールの接続](/docs/configure/mcp)を参照してください。
+
+## ユーザーと監査 [#users-and-audit]
+
+| コマンド | 動作 |
+|---|---|
+| `os user set-password EMAIL` | （19.0）データベースで直接パスワードを設定する。パスワードを尋ねるか、`--password-stdin` で読み取る。そのアカウントのセッションを終了し、API キーも取り消す |
+| `os audit verify` | （18.4）封印された監査ログを確認し、変更または削除された行を報告する。検証できないものがあれば `1` で終了する。`--out FILE` は証明ファイルも書き出すが、これには個人データが含まれる |
 
 ## 環境のコマンド [#environment-commands]
 
@@ -220,9 +301,10 @@ os package install <id|file>  # install into a RUNNING runtime: catalog id
 ```bash
 os environments list
 os environments show <id>
-os environments create <name>
+os environments create --org <org-id> --name <name>
 os environments switch <id>
-os environments bind          # bind local artifact to an environment
+os environments bind <id>     # bind local artifact to an environment
+os environments use-runtime <url> --token <key>   # deploy to a server you run
 ```
 
 ## テストのコマンド [#test-command]

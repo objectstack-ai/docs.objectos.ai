@@ -1,0 +1,114 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 外部使用者
+seoTitle: "外部使用者：為客戶和供應商提供門戶訪問"
+description: 讓客戶、供應商和合作夥伴登入，只看到你授予他們的記錄，而不獲得員工擁有的訪問權。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 82640b9aa5efbdeda184bb094cb3cedfb90b378770cab3e8b523fd99a5ac71ec
+  guide_rev: 1
+  mode: auto
+---
+
+**外部使用者**是登入到你的組織的外部人員，例如客戶、供應商或合作伙伴。外部使用者一開始**沒有任何業務資料的訪問權**。他們只能看到你授予的內容。
+
+| | 成員 | 外部 |
+|---|---|---|
+| 成員的預設許可權集 | 有 | 無 |
+| 成員目錄 | 可見 | 只能看到自己的條目 |
+| 與所有人共享的物件（`public_read`、`public_read_write`） | 開放，需有物件許可權 | 關閉 |
+| 業務單元 | 可以放入其中一個 | 從不 |
+| 業務記錄 | 通過許可權和共享 | 只有自己擁有的或被明確授予的 |
+
+“外部”是組織的成員級別之一，與 Owner、Admin、Delegated Admin 和 Member 並列。一個人只能單獨持有它：不能與其他級別組合。
+
+## 邀請外部使用者 [#invite-an-external-user]
+
+用角色 `external` 邀請他們。可以在同一步中給他們一個崗位：
+
+```bash
+curl -X POST https://your-host/api/v1/auth/organization/invite-member \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "buyer@customer.example",
+    "role": "external",
+    "positions": ["customer_portal"]
+  }'
+```
+
+不要傳送業務單元。帶有業務單元的邀請會被拒絕。
+
+要把現有成員改為外部使用者，請先把他們從所屬的業務單元中移除。
+
+## 給他們訪問權 [#give-them-access]
+
+一個人要看到某條記錄，需要兩樣東西：對**物件**的許可權，以及看到那一**行**的理由。
+
+1. **物件許可權。** 建立一個只包含外部使用者所需內容的[許可權集](/docs/configure/permissions/permission-sets)，直接分配它，或通過組織範圍的[崗位](/docs/configure/permissions/positions)分配。
+2. **行。** 選擇如何找到每個人的記錄：
+
+| 方法 | 適用於 |
+|---|---|
+| 他們擁有的記錄 | 他們自己提交的請求 |
+| 對單條記錄的共享 | 例外情況 |
+| [共享規則](/docs/configure/permissions/record-access) | 符合某個條件的記錄 |
+| 許可權集上的行策略 | “他們公司的所有內容” |
+
+### 示例：客戶檢視本公司的訂單 [#example-customers-see-their-companys-orders]
+
+維護一份哪個使用者屬於哪個客戶的列表，並讓策略讀取它。`membershipKeys` 把該列表變成策略可以使用的值：
+
+```ts
+import { ObjectSchema } from '@objectstack/spec/data';
+import { definePermissionSet } from '@objectstack/spec';
+
+// One row per external user and the account they belong to
+export const AccountContact = ObjectSchema.create({
+  name: 'account_contact',
+  label: 'Account Contact',
+  sharingModel: 'private',
+  fields: {
+    user: { type: 'user', required: true },
+    account: { type: 'lookup', reference: 'account', required: true },
+    active: { type: 'boolean', defaultValue: true },
+  },
+  membershipKeys: {
+    portal_account_ids: {
+      userField: 'user',
+      valueField: 'account',
+      filter: 'active == true',
+    },
+  },
+});
+
+export const CustomerPortal = definePermissionSet({
+  name: 'customer_portal',
+  label: 'Customer Portal',
+  objects: { order: { allowRead: true } },
+  rowLevelSecurity: [
+    {
+      name: 'portal_orders',
+      object: 'order',
+      operation: 'select',
+      using: 'account in current_user.portal_account_ids',
+    },
+  ],
+});
+```
+
+清除某個聯絡人那一行的 `active`，他們就不再能看到該客戶的訂單。
+
+> **保護好這份列表。** 任何能向 `account_contact` 新增行的人，都可以讓某人訪問某個客戶。只讓管理員寫入它。
+
+用這種方式，每個人最多可以屬於 1,000 個客戶。超過這個數量，策略不會匹配任何內容。
+
+## 檢查結果 [#check-the-result]
+
+傳送邀請之前，請以測試外部使用者的身份登入，或在 Studio 中開啟一個許可權集並選擇 **Explain access**，檢視該使用者為什麼能或不能看到某條記錄。參見[診斷與審計](/docs/configure/permissions#diagnose--audit)。
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [記錄訪問](/docs/configure/permissions/record-access) —— 共享規則和記錄共享
+- [使用者與組織](/docs/configure/users) —— 邀請和成員級別
+- [行級安全](https://objectstack.ai/docs/permissions/rls) —— 完整的策略參考

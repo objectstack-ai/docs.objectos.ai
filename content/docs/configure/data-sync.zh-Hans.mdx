@@ -1,0 +1,172 @@
+---
+title: 数据同步
+seoTitle: "数据同步：按计划把外部数据复制到 ObjectOS"
+description: 按计划把外部数据库中的行单向复制到 ObjectOS，并记录每次运行。
+editions: [community, enterprise]
+translation:
+  source_sha: b150eadda2909d210671bc217d0bad44da56a79c838ad2cd648d02096295aadf
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS 可以按计划把外部数据库中的行**复制**到自己的数据库。同步是单向的：以源端为准，成员可以读取副本，但不能编辑它们。
+
+## 同步还是连接？ [#sync-or-connect]
+
+[数据源](/docs/configure/data-sources)介绍另一种选择，即实时读取外部数据库。
+
+| | 实时连接 | 同步副本 |
+|---|---|---|
+| 数据 | 始终是最新的 | 与上次运行时一致 |
+| 源端的负载 | 每次查询 | 仅在运行期间 |
+| 如果源端停机 | 它的对象停止应答 | 副本仍可读取 |
+| 能否写回 | 能，如果你允许 | 不能 |
+
+当源端较慢、经常不可用，或不应承担你的用户的查询时，请选择同步。
+
+## 设置同步 [#set-up-a-sync]
+
+一个同步有四个部分：源对象、目标对象、两者之间的映射，以及设定计划的作业。示例从一个 ERP 数据库复制订单，该数据库已声明为名为 `erp` 的数据源。
+
+### 1. 描述源表 [#1-describe-the-source-table]
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const ErpOrder = ObjectSchema.create({
+  name: 'erp_order',
+  label: 'ERP Order',
+  sharingModel: 'private',
+  datasource: 'erp',
+  external: {
+    remoteName: 'ERP_ORDERS',
+    // remote column → field; map the source key onto `id`
+    columnMap: { ORDER_NO: 'id', UPDATED_AT: 'changed_at', AMOUNT: 'amount' },
+  },
+  fields: {
+    changed_at: Field.datetime({ label: 'Changed At' }),
+    amount: Field.number({ label: 'Amount' }),
+  },
+});
+```
+
+### 2. 声明目标对象 [#2-declare-the-target-object]
+
+`managedBy: 'synced'` 使该对象对成员只读。所有写入都来自同步。
+
+```ts
+export const OrderCopy = ObjectSchema.create({
+  name: 'order_copy',
+  label: 'Order',
+  sharingModel: 'public_read',
+  managedBy: 'synced',
+  fields: {
+    order_no: Field.text({ label: 'Order No.', required: true }),
+    amount: Field.number({ label: 'Amount' }),
+    source_changed_at: Field.datetime({ label: 'Changed in ERP' }),
+  },
+});
+```
+
+`public_read` 是通常的选择，因为复制来的行没有所有者。
+
+### 3. 映射字段并设置计划 [#3-map-the-fields-and-set-the-schedule]
+
+```ts
+import { defineStack, defineJob } from '@objectstack/spec';
+import { defineDatasource } from '@objectstack/spec/data';
+
+const Erp = defineDatasource({
+  name: 'erp',
+  label: 'ERP',
+  driver: 'postgres',
+  schemaMode: 'external',
+  config: { host: 'erp.internal.example.com', port: 5432, database: 'erp', username: 'objectos_readonly' },
+  external: { credentialsRef: 'secret:erp/password' },
+});
+
+export default defineStack({
+  requires: ['automation'], // runs the sync
+  datasources: [Erp],
+  objects: [ErpOrder, OrderCopy],
+  mappings: [
+    {
+      name: 'erp_orders_pull',
+      targetObject: 'order_copy',
+      mode: 'upsert',
+      upsertKey: ['order_no'],
+      fieldMapping: [
+        { source: 'id', target: 'order_no' },
+        { source: 'amount', target: 'amount' },
+        { source: 'changed_at', target: 'source_changed_at' },
+      ],
+      datasourceSource: {
+        object: 'erp_order',
+        watermark: { field: 'changed_at', start: '2026-01-01' },
+        deletePolicy: 'ignore',
+      },
+    },
+  ],
+  jobs: [
+    defineJob({
+      name: 'erp_orders_hourly',
+      schedule: { type: 'cron', expression: '0 * * * *', timezone: 'UTC' },
+      pull: { mapping: 'erp_orders_pull' },
+      retryPolicy: { maxRetries: 2, backoffMs: 60000 },
+    }),
+  ],
+});
+```
+
+- **`upsertKey`** 把源行与它的副本匹配起来，这样第二次运行会更新行而不是重复创建。
+- **`watermark`** 是告诉 ObjectOS 哪些内容是新的字段。它的值必须只增不减，例如最后更改时间，并且映射必须把它复制到目标。该字段为空的行不会被复制。
+
+### 4. 开启计划作业 [#4-turn-on-scheduled-work]
+
+来自包的计划作业在每个部署上都**默认关闭**。开启它们：
+
+```bash
+OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true
+```
+
+如果部署服务于多个组织，还要在作业上设置 `organization`，说明它写入谁的数据。为每个组织创建一个作业。
+
+## 每次运行读取什么 [#what-each-run-reads]
+
+第一次运行从 `watermark.start` 开始。之后的每次运行从上一次停止的地方继续。如果某次运行中途失败，下一次会从最后完成的部分继续。
+
+在 `datasourceSource` 中添加 `full: true`，可以每次都从 `start` 开始读取全部内容。完整运行开销更大，但能发现已删除的行。
+
+## 在源端删除的行 [#rows-deleted-at-the-source]
+
+同步从不删除副本。它可以**标记**副本，方法是填写隐藏字段 `_sync_deleted_at`。副本仍然可见，因此在不应出现已删除行的地方，请按该字段过滤。
+
+| 你的源端 | 设置什么 |
+|---|---|
+| 有删除标志或删除日期 | `deletedField: 'that_field'` |
+| 彻底移除行 | `full: true`，这样缺失的行会被标记 |
+| 删除无关紧要 | `deletePolicy: 'ignore'`，如示例所示 |
+
+非完整的同步必须设置 `deletedField` 或 `deletePolicy: 'ignore'`。否则 `os validate` 会拒绝它。
+
+## 查看运行情况 [#check-the-runs]
+
+每次运行都会在 `sys_sync_run` 中留下一行，记录读取、创建、更新和拒绝了多少行，以及失败时的原因。这些行保留 30 天。
+
+| 结果 | 含义 |
+|---|---|
+| `completed` | 运行已完成，即使没有新内容 |
+| `degraded` | 有些行被拒绝，例如被验证规则拒绝 |
+| `failed` | 运行被拒绝或中止。适用作业的 `retryPolicy` |
+
+每个副本还会在 `_sync_source` 和 `_sync_pulled_at` 等隐藏字段中记录自己的来源。只有同步可以写入它们。
+
+## 从 API 同步 [#sync-from-an-api]
+
+映射可以从 REST 或 OpenAPI 连接器读取，而不是从数据库读取。把 `datasourceSource` 替换为 `connectorSource`。它的选项和限制，参见框架文档中的[作业：拉取映射](https://objectstack.ai/docs/automation/jobs#pulling-a-mapping)。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [数据源](/docs/configure/data-sources) —— 连接外部数据库
+- [外部数据源](https://objectstack.ai/docs/data-modeling/external-datasources) —— 源表的框架参考
+- [环境变量](/docs/reference/environment-variables) —— 部署设置

@@ -5,7 +5,7 @@ seoTitle: "用 os start 或 os init 在本地執行 ObjectOS Community"
 description: "在開源執行時 ObjectOS Community 上從零到一個執行中的應用：一個 CLI、一條命令，無需賬戶，也無需 Docker。"
 editions: [community]
 translation:
-  source_sha: c0a7957d92a1b9ee0fa9efa07d8cc3c748a53f93baa27f02e93835fb84ac7f75
+  source_sha: 892aee9094c749e92bd54e307ad64010112916fec7adabfaf01876a4595ad19e
   guide_rev: 1
   mode: auto
 ---
@@ -58,6 +58,14 @@ os start
 🗄️ Database: file:~/.objectstack/data/objectstack.db
 🎯 Environment: env_local
   → Starting server...
+  ⚠ Production mode, and this server keeps these on its own disk:
+      · Database: a SQLite file, ~/.objectstack/data/objectstack.db (OS_DATABASE_URL is not set)
+      · Sign-in secret: generated and kept in ~/.objectstack/auth-secret (OS_AUTH_SECRET is not set)
+      · Data key, which encrypts saved passwords and API keys: kept in ~/.objectstack/dev-crypto-key (OS_SECRET_KEY is not set)
+    If this disk is not kept (a container replaced, a machine rebuilt), they are lost: the data, every
+    sign-in and every saved credential.
+    To move them off this disk, set OS_DATABASE_URL, OS_AUTH_SECRET and OS_SECRET_KEY, carrying the current values over from the files above.
+    Administrators see this notice in the Console too.
 
   ✓ Server is ready
 
@@ -69,18 +77,18 @@ os start
   Mode:    production
   Driver:  SqlDriver(better-sqlite3)  → ~/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 32 loaded
+  Plugins: 38 loaded
 
   Press Ctrl+C to stop
 ```
 
-就這樣。你已經在執行開源執行時 ObjectOS Community 了。ObjectOS Cloud 和
+就這樣。你已經在執行開源執行時 ObjectOS Community 了。那條警告說的是如何保住你的資料：在你自己的機器上可以忽略它。ObjectOS Cloud 和
 ObjectOS Enterprise 在此之上增加了什麼，參見[版本對比](/docs/editions/compare)。
 
-上面這段輸出抄錄自 `@objectstack/cli` 17.7.0 啟動一個空核心。Home 路徑
+上面這段輸出抄錄自 `@objectstack/cli` 19.0.0 啟動一個空核心。Home 路徑
 顯示為 `~/…` —— CLI 列印的是你展開後的路徑。你自己啟動時，在伺服器啟動
 之前還會列印一行 `No objectstack.config.ts or artifact found`，另外還有
-啟動提示（本地儲存驅動、開發用加密金鑰、啟動診斷）和已載入外掛名稱的
+啟動提示（本地儲存驅動、新的資料金鑰）和已載入外掛名稱的
 完整列表，這兩者都取決於你的環境。
 
 ### 運行了什麼 [#whats-running]
@@ -138,7 +146,7 @@ AI 會提出一個計劃，你批准，後設資料就上線了 —— REST 端�
 ```bash
 os start --port 3200                       # different port
 os start --database postgres://...         # external database
-os start --auth-secret "$(openssl rand -hex 32)"  # enable auth in /api/v1/auth/*
+os start --auth-secret "$(openssl rand -hex 32)"  # your own sign-in secret
 os start --home /var/lib/objectos          # persistent home (production)
 ```
 
@@ -170,15 +178,15 @@ CLI，所以除了 Node.js 之外不需要任何東西。
 
 ◆ Compile
 ────────────────────────────────────────
-  ✓ Build complete (312ms)
+  ✓ Build complete (154ms)
 
   Data: 1 Objects  3 Fields
-  UI: 0 Apps
+  UI: 1 Apps  1 Views
   Logic: 0 Flows
   Security: 0 Positions  0 Permissions
   Runtime: 0 plugins
 
-  Artifact: my-app/dist/objectstack.json (2.2 KB)
+  Artifact: my-app/dist/objectstack.json (3.0 KB)
 
   → Starting dev server (local mode)...
 🎯 Environment ID: env_local
@@ -203,12 +211,12 @@ CLI，所以除了 Node.js 之外不需要任何東西。
   Mode:    development
   Driver:  SqlDriver(better-sqlite3)  → my-app/.objectstack/data/objectstack.db
   Tenancy: single
-  Plugins: 38 loaded
+  Plugins: 44 loaded
 
   Press Ctrl+C to stop
 ```
 
-上面這段輸出抄錄自 `@objectstack/cli` 17.7.0 建立的腳手架上的開發伺服器。
+上面這段輸出抄錄自 `@objectstack/cli` 19.0.0 建立的腳手架上的開發伺服器。
 專案路徑顯示為 `my-app/…` —— CLI 列印的是你展開後的路徑；
 `Build complete` 的耗時是抄錄機器測得的值，所以你的會不同。你自己執行時
 還會列印：逐步的編譯進度、啟動提示（配置載入、
@@ -268,9 +276,7 @@ export default task;
 - **`/api/v1/data/my_app_task`** —— 建立、讀取、更新和刪除，支援過濾、
   排序和分頁（[REST API](/docs/reference/rest-api)）。它只響應已登入的
   呼叫方，所以先以開發管理員身份登入（見下文）。
-- **生成的列表、表單和記錄頁** —— 腳手架還沒有宣告任何應用，所以 Console
-  中沒有指向它們的連結；直接開啟
-  `http://localhost:3000/_console/apps/setup/my_app_task`。
+- **生成的列表、表單和記錄頁** —— 開啟 `http://localhost:3000/_console/apps/com.example.my-app/my_app_task`。要把 Tasks 放進應用的選單，請在 `src/apps/main.app.ts` 中新增一個條目（見下文）。
 - **許可權集編輯器中的 Task 一行** —— Setup → Access & Sharing → Positions and Permissions，在 Studio 中開啟一個許可權集：為該許可權集設定建立、讀取、編輯和刪除。
 - **審計日誌記錄** —— 每一次建立、更新和刪除，列在
   Setup → Audit & Data → Audit Log 下。
@@ -285,20 +291,28 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 curl -b cookies.txt http://localhost:3000/api/v1/data/my_app_task
 ```
 
+腳手架的應用菜單隻列出它的示例物件。要新增 Tasks，請開啟 `src/apps/main.app.ts` 並：
+
+1. 匯入該物件：`import task from '../objects/task.object';`
+2. 在 `navigation` 中新增這個條目：`{ id: 'task_nav', type: 'object', label: 'Tasks', objectName: task.name },`
+
 ### 專案結構 [#project-layout]
 
 ```text
 my-app/
+├── app.test.ts              # a first test: every object reaches the app
 ├── objectstack.config.ts    # defineStack(): manifest + one key per barrel
 ├── src/                     # one index.ts barrel per directory
 │   ├── actions/
-│   ├── apps/
+│   ├── apps/                # main.app.ts, the app and its menu
 │   ├── dashboards/
+│   ├── datasets/
 │   ├── flows/
 │   ├── objects/             # index.ts + my_app_item.object.ts, the sample object
 │   ├── picklists/
+│   ├── security/            # permission sets
 │   ├── skills/
-│   └── views/
+│   └── views/               # my_app_item.view.ts, the sample list
 ├── dist/
 │   └── objectstack.json     # Compiled artifact (regenerated on save)
 ├── .objectstack/            # Local SQLite databases (the dev server creates them)
@@ -340,16 +354,11 @@ pnpm dev    # http://localhost:4006
 > RLS + FLS）、Audit、Sharing、平臺物件、Metadata、ObjectQL、預設資料來源
 > 以及外部資料來源和資料來源管理服務、Queue、Jobs、Cache、Settings、Email、
 > SMS、Messaging、Storage、Analytics、外部校驗、Marketplace、包管理、
-> 遷移恢復、Setup 和 Account 應用，以及 Console UI。
+> 遷移恢復、Setup、Account 和 Workbench 應用，以及 Console UI。
 
-路徑 B 還會載入自動化服務，以及記錄變更、計劃、相對時間和入站
-HTTP/Webhook 流程觸發器，因為腳手架的 `objectstack.config.ts` 聲明瞭
-`requires: ['automation', 'triggers']`。由於 `npx objectstack dev` 以開發模式執行，
-它還會開啟一個專用的遙測資料來源 —— 資料庫旁邊的第二個 SQLite 檔案。
+路徑 B 還會載入自動化服務、審批，以及記錄變更、計劃、相對時間和入站 HTTP/Webhook 流程觸發器，因為腳手架的 `objectstack.config.ts` 聲明瞭 `requires: ['automation', 'triggers', 'approvals']`。
 
-你不需要匯入或連線其中任何一個 —— 上面的列表即使沒有任何東西宣告也會
-載入；自動化服務和流程觸發器在有東西宣告需要它們時啟用；開發模式會加上
-遙測資料來源。
+你不需要匯入或連線其中任何一個 —— 上面的列表即使沒有任何東西宣告也會載入，而自動化、審批和流程觸發器在有東西宣告需要它們時啟用。
 
 ## 下一步 [#next-steps]
 

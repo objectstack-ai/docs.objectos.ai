@@ -4,7 +4,7 @@ seoTitle: "Docker：运行 ObjectOS Community 和 Enterprise"
 description: 用 Docker 运行 ObjectOS —— 固定镜像、设置三个必需的变量、用 Compose 加上 PostgreSQL、接好探针和代理、升级与回滚。企业版镜像还增加了私有镜像仓库、校验和许可证。
 editions: [community, enterprise]
 translation:
-  source_sha: e52a6ad6a286f8bdb30541e251677901f65ae854c0aa427e123e36b56be75e00
+  source_sha: 9e4287788c1577211bf981731512d29ed57b29a0c13e537d72d643cf41ce043b
   guide_rev: 1
   mode: auto
 ---
@@ -50,13 +50,13 @@ ghcr.io/objectstack-ai/objectstack@sha256:<64 hex characters>
 
 ## 你要设置的三个值 [#the-three-values-you-set]
 
-其他一切都有可用的默认值。这三个没有：
+其他一切都有可用的默认值。这三个没有。自 ObjectStack 18.4 起，缺少其中任何一个时镜像都会拒绝启动，并指出缺的是哪个：
 
-| 变量 | 缺少它会怎样 |
+| 变量 | 它存放什么 |
 |---|---|
-| `OS_DATABASE_URL` | 数据会落到运行时主目录下的一个 SQLite 文件中 —— 在一台持久的主机上没问题，但会随容器的文件系统一起丢失。生产环境使用 `postgres://…`。 |
-| `OS_AUTH_SECRET` | `/api/v1/auth/*` 下的登录端点会被**跳过**，服务器在没有认证的情况下运行。 |
-| `OS_SECRET_KEY` | 运行时会为存储的密钥自行生成一个加密密钥，并把它保存在自己的文件系统上。在容器中，这个密钥会随容器一起消失，用它加密的每个密钥都会变得无法读取。 |
+| `OS_DATABASE_URL` | 你的数据库。在生产环境中使用 `postgres://…`；要继续使用 SQLite，则用已挂载卷上的 `file:` 路径。 |
+| `OS_AUTH_SECRET` | 用于签名会话的密钥。每次重启都要保持同一个值：换成新值会让所有人退出登录。 |
+| `OS_SECRET_KEY` | 用于加密已存储密钥的密钥。每次重启都要保持同一个值：换成新值后，每个已存储的密钥都无法读取。 |
 
 两个密钥只生成一次，并保存在你的密钥管理器中：
 
@@ -243,10 +243,10 @@ ObjectOS Community 运行**一个副本**。协调 —— 锁、队列、调度 
    [特定版本步骤](/docs/operate/upgrade#version-specific-steps)。
 2. **备份数据库**。模式迁移只能向前：回滚镜像并不会回滚模式。
 3. 把镜像改为新的确切版本，如果你固定了摘要，就改为它的摘要，然后重启。模式会在
-   启动时、运行时报告就绪之前更新到最新。
+   启动时、运行时报告就绪之前更新到最新。如果要升到 ObjectStack 18.0 或 19.0，请先运行该版本的数据库迁移（[18.0](/docs/operate/upgrade#objectstack-180)、[19.0](/docs/operate/upgrade#objectstack-190)），否则新镜像会拒绝启动。
 4. 确认 `/api/v1/ready` 返回 200。
 5. 要回滚，就恢复上一个标签或摘要并重复第 3 步 —— 只要你要离开的版本没有做不兼容的
-   模式变更，这就是有效的。
+   模式变更，这就是有效的。要退回到 18.0 或 19.0 之前，还必须恢复备份。
 
 应用单独进行版本管理：修改 `OS_ARTIFACT_URL` 或你挂载的产物，就能在不动镜像的
 情况下升级它。

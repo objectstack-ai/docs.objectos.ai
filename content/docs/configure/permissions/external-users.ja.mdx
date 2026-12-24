@@ -1,0 +1,113 @@
+---
+title: 外部ユーザー
+seoTitle: "外部ユーザー：顧客や仕入先にポータルアクセスを提供する"
+description: 顧客、仕入先、パートナーがサインインして、付与したレコードだけを見られるようにします。社員と同じアクセス権は与えられません。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 82640b9aa5efbdeda184bb094cb3cedfb90b378770cab3e8b523fd99a5ac71ec
+  guide_rev: 1
+  mode: auto
+---
+
+**外部ユーザー**は、顧客、仕入先、パートナーなど、組織にサインインする外部の人です。外部ユーザーは、最初は**業務データに一切アクセスできません**。見えるのは、付与したものだけです。
+
+| | メンバー | 外部 |
+|---|---|---|
+| メンバー向けのデフォルトの権限セット | あり | なし |
+| メンバーのディレクトリ | 表示される | 自分の項目だけ |
+| 全員と共有されるオブジェクト（`public_read`、`public_read_write`） | オブジェクトの権限があれば開いている | 閉じている |
+| 事業単位 | 所属させられる | 所属できない |
+| 業務レコード | 権限と共有による | 自分が所有するもの、または明示的に付与されたものだけ |
+
+「外部」は、Owner、Admin、Delegated Admin、Member と並ぶ、組織のメンバーシップの階層の 1 つです。単独で保持するもので、ほかの階層と組み合わせることはできません。
+
+## 外部ユーザーを招待する [#invite-an-external-user]
+
+ロール `external` で招待します。同じ手順でポジションも与えられます。
+
+```bash
+curl -X POST https://your-host/api/v1/auth/organization/invite-member \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "buyer@customer.example",
+    "role": "external",
+    "positions": ["customer_portal"]
+  }'
+```
+
+事業単位は送らないでください。含まれていると招待は拒否されます。
+
+現在のメンバーを外部に変更するには、先にその人を事業単位から外します。
+
+## アクセスを与える [#give-them-access]
+
+レコードを見るには 2 つのものが必要です。**オブジェクト**に対する権限と、その**行**が見える理由です。
+
+1. **オブジェクトの権限。** 外部ユーザーに必要なものだけを含む[権限セット](/docs/configure/permissions/permission-sets)を作成し、直接、または組織全体の[ポジション](/docs/configure/permissions/positions)を通じて割り当てます。
+2. **行。** 各人のレコードをどう見つけるかを選びます。
+
+| 方法 | 向いている用途 |
+|---|---|
+| 本人が所有するレコード | 本人が提出する依頼 |
+| 1 件のレコードの共有 | 例外的な場合 |
+| [共有ルール](/docs/configure/permissions/record-access) | 条件に一致するレコード |
+| 権限セットの行ポリシー | 「自社のものすべて」 |
+
+### 例：顧客が自社の注文を見る [#example-customers-see-their-companys-orders]
+
+どのユーザーがどの取引先に属するかのリストを用意し、ポリシーに読ませます。`membershipKeys` は、そのリストをポリシーが使える値に変えます。
+
+```ts
+import { ObjectSchema } from '@objectstack/spec/data';
+import { definePermissionSet } from '@objectstack/spec';
+
+// One row per external user and the account they belong to
+export const AccountContact = ObjectSchema.create({
+  name: 'account_contact',
+  label: 'Account Contact',
+  sharingModel: 'private',
+  fields: {
+    user: { type: 'user', required: true },
+    account: { type: 'lookup', reference: 'account', required: true },
+    active: { type: 'boolean', defaultValue: true },
+  },
+  membershipKeys: {
+    portal_account_ids: {
+      userField: 'user',
+      valueField: 'account',
+      filter: 'active == true',
+    },
+  },
+});
+
+export const CustomerPortal = definePermissionSet({
+  name: 'customer_portal',
+  label: 'Customer Portal',
+  objects: { order: { allowRead: true } },
+  rowLevelSecurity: [
+    {
+      name: 'portal_orders',
+      object: 'order',
+      operation: 'select',
+      using: 'account in current_user.portal_account_ids',
+    },
+  ],
+});
+```
+
+連絡先の行の `active` をオフにすると、その人には取引先の注文が見えなくなります。
+
+> **リストを保護してください。** `account_contact` に行を追加できる人は誰でも、ある人に取引先へのアクセスを与えられます。書き込めるのは管理者だけにしてください。
+
+この方法では、1 人が属せる取引先は最大 1,000 件です。それを超えると、ポリシーは何にも一致しません。
+
+## 結果を確認する [#check-the-result]
+
+招待を送る前に、テスト用の外部ユーザーとしてサインインするか、Studio で権限セットを開いて **Explain access** を選び、そのユーザーがレコードを見られる、または見られない理由を確認します。[診断と監査](/docs/configure/permissions#diagnose--audit)を参照してください。
+
+## 次のステップ [#where-to-go-next]
+
+- [レコードへのアクセス](/docs/configure/permissions/record-access)：共有ルールとレコードの共有
+- [ユーザーと組織](/docs/configure/users)：招待とメンバーシップの階層
+- [行レベルセキュリティ](https://objectstack.ai/docs/permissions/rls)：ポリシーの完全なリファレンス

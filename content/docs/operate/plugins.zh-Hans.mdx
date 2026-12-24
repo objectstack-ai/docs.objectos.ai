@@ -1,0 +1,111 @@
+---
+title: 安装插件
+seoTitle: "安装插件：签名的制品与受信任的密钥"
+description: 在自管理服务器上安装签名的插件文件，并控制服务器信任哪些发布者。
+editions: [community, enterprise]
+translation:
+  source_sha: 8e4d870501aa75d25acb6087bad19bacb84d32d8bbdb9c41f65f20c021cff353
+  guide_rev: 1
+  mode: auto
+---
+
+**插件**为服务器添加代码，例如新的服务或集成。它是一个 `.osplugin` 文件，附带单独的签名文件。只有当你信任为它签名的发布者时，服务器才会安装它。
+
+本页介绍包含代码的插件。要安装由元数据构成的应用，参见[包](/docs/build/packages)和[市场](/docs/build/marketplace)。
+
+> **插件在服务器进程内运行，没有隔离。** 签名证明文件由谁构建，而不证明代码是安全的。只有在你愿意让某个发布者的代码在你的服务器上运行时，才信任它。
+
+## 安装插件 [#install-a-plugin]
+
+在服务器上的项目目录中运行这些命令。
+
+**1. 信任发布者。** 通过你信任的渠道获取其公钥（`.pub.pem`）和密钥 ID，然后添加该密钥：
+
+```bash
+os plugin trust add ./acme.pub.pem --key-id acme-2026
+```
+
+**2. 安装文件。** 把签名放在它旁边，文件名相同并加上 `.sig`：
+
+```bash
+os plugin install ./com.acme.stripe-1.0.0.osplugin
+```
+
+该命令会检查签名和其中的每个文件。如果有任何问题，它不会安装任何内容，并说明原因。
+
+**3. 重启服务器。** 插件在启动时加载。
+
+受信任的密钥存储在环境的数据库中。这些命令使用 `OS_DATABASE_URL` 或项目的数据库。传入 `--database-url` 可指定另一个数据库。
+
+## 每次启动时检查 [#checked-at-every-start]
+
+服务器在加载每个插件之前都会再次检查它。如果插件的文件在安装后发生了变化，或其密钥已被吊销，服务器会拒绝它。被拒绝的插件会在启动日志中指出，它的代码完全不会运行。
+
+## 管理插件 [#manage-plugins]
+
+| 任务 | 命令 |
+|---|---|
+| 停止加载插件，但保留安装 | `os plugin disable com.acme.stripe` |
+| 重新加载它 | `os plugin enable com.acme.stripe` |
+| 移除它 | `os plugin uninstall com.acme.stripe` |
+
+每项都在下次启动时生效。要升级，请安装新版本的文件并重启。
+
+## 管理受信任的密钥 [#manage-trusted-keys]
+
+| 任务 | 命令 |
+|---|---|
+| 列出受信任和已吊销的密钥 | `os plugin trust list` |
+| 停止信任某个密钥 | `os plugin trust revoke acme-2026` |
+
+吊销密钥会立即阻止新的安装。已在使用该密钥运行的插件会继续运行到下次启动，因此如果密钥被盗，请重启服务器。
+
+添加和吊销密钥都会记录在[审计日志](/docs/operate/audit-logs)中。
+
+## 发布自己的插件 [#publish-your-own-plugin]
+
+**1. 创建密钥对。** 只需做一次。保密 `.key.pem` 文件，并把 `.pub.pem` 文件交给安装你的插件的人。
+
+```bash
+os plugin keygen --out ./keys/acme --key-id acme-2026
+```
+
+**2. 构建并签名。**
+
+```bash
+os plugin build
+os plugin sign ./com.acme.stripe-1.0.0.osplugin \
+  --key ./keys/acme.key.pem --key-id acme-2026
+```
+
+**3. 交付** `.osplugin` 文件，连同它的 `.osplugin.sig` 文件。
+
+插件的清单必须声明 `runtime: 'node'`。其他值 `sandbox` 和 `worker` 可以声明，但服务器尚不加载它们。
+
+## 不签名进行测试 [#test-without-a-signature]
+
+开发期间，你可以安装未签名的文件：
+
+```bash
+os plugin install ./my-plugin-0.1.0.osplugin --trust-unsigned
+```
+
+服务器每次启动都会在日志中记录警告。不要在生产环境中使用它。该选项从不跳过存在但错误的签名。
+
+## 如果安装被拒绝 [#if-an-install-is-refused]
+
+| 错误 | 解决办法 |
+|---|---|
+| `signature_missing` | 把 `.sig` 文件放在插件旁边，或用 `--sig` 传入它的路径 |
+| `signature_key_untrusted` | 用 `os plugin trust add` 添加发布者的密钥 |
+| `signature_key_revoked` | 向发布者索取用新密钥签名的文件 |
+| `signature_invalid` | 文件已损坏或被更改。请重新下载 |
+| `manifest_invalid` | 文件是为另一个版本构建的。请发布者重新构建 |
+
+加上 `--json`，可在脚本中获取这些代码。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [包](/docs/build/packages) —— 由元数据构成的应用
+- [生产就绪](/docs/operate/production) —— 加固服务器
+- [CLI 参考](/docs/reference/cli) —— 所有 `os` 命令

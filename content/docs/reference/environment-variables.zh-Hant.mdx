@@ -5,7 +5,7 @@ seoTitle: "自託管部署的環境變數"
 description: 自管理 ObjectOS 部署（Community 或 Enterprise）的環境契約 —— 每個變數決定什麼、哪個版本讀取它、哪些組合會在啟動時失敗，以及哪些名稱已經退役。
 editions: [community, enterprise]
 translation:
-  source_sha: 1d823e19399e7581d3be578d85e33c895efd2aa02d7300d41d76bccfa438e53e
+  source_sha: db9ac6f037ab7a9990ee3432d672a9938270ad673b6b6bb030f99216f20b8a34
   guide_rev: 1
   mode: auto
 ---
@@ -35,9 +35,9 @@ translation:
 | 變數 | 版本 | 決定 |
 |---|---|---|
 | `OS_EE_IMAGE` | 企業版 | 執行哪個映象。由捆綁的 Compose 技術棧讀取，而不是由執行時讀取。固定**摘要**，絕不用標籤 —— 參見 [Docker](/docs/deploy/docker)。 |
-| `OS_AUTH_SECRET` | 兩者 | 用於簽名會話的基礎金鑰。未設定時，登入端點會被跳過，伺服器在沒有認證的情況下執行。必須在**每個副本上完全相同**。輪換它會使所有現有會話失效。 |
-| `OS_DATABASE_URL` | 兩者 | 部署所執行的資料庫。未設定時，執行時會在其主目錄下寫一個 SQLite 檔案，容器會隨檔案系統一起丟失它。在生產環境中，把它指向你託管的 PostgreSQL —— 在 Enterprise 上，還要移除捆綁的資料庫服務。 |
-| `OS_SECRET_KEY` | 兩者 | 每個儲存的金鑰都用它加密：加密的設定、`secret` 欄位、資料來源憑據。未設定時，執行時會自行生成一個並儲存在自己的檔案系統上，容器重啟就會丟失它。把它設為一個 32 位元組的值（`openssl rand -hex 32`），儲存在你的金鑰管理器中，並與資料庫一起備份。在多個副本上它是**必需的**，並且在每個副本上都必須是*同一個*值 —— 參見[多節點](#multi-node)。 |
+| `OS_AUTH_SECRET` | 兩者 | 用於簽名會話的基礎金鑰。未設定時，Community 映象會拒絕啟動；在映象之外，`os start` 會生成一個金鑰並儲存在其主目錄中，而生產環境的 `os serve` 會拒絕啟動。必須在**每個副本上完全相同**。輪換它會使所有現有會話失效。 |
+| `OS_DATABASE_URL` | 兩者 | 部署所執行的資料庫。未設定時，Community 映象會拒絕啟動；在映象之外，執行時會在其主目錄下寫一個 SQLite 檔案。在生產環境中，把它指向你託管的 PostgreSQL —— 在 Enterprise 上，還要移除捆綁的資料庫服務。 |
+| `OS_SECRET_KEY` | 兩者 | 每個儲存的金鑰都用它加密：加密的設定、`secret` 欄位、資料來源憑據。未設定時，Community 映象會拒絕啟動；在映象之外，執行時會自行生成一個並儲存在自己的磁碟上。把它設為一個 32 位元組的值（`openssl rand -hex 32`），儲存在你的金鑰管理器中，並與資料庫一起備份。在多個副本上它是**必需的**，並且在每個副本上都必須是*同一個*值 —— 參見[多節點](#multi-node)。 |
 | `OS_DB_USER`、`OS_DB_PASSWORD`、`OS_DB_NAME` | 企業版 | 為出廠 Compose 技術棧中**捆綁的**資料庫服務進行配置。`OS_DATABASE_URL` 中的憑據必須與它們一致。一旦使用託管資料庫，它們就無關緊要了。 |
 | `AI_GATEWAY_API_KEY` | 企業版 | "問你的資料" Agent 背後的 AI 提供商憑據。 |
 
@@ -77,6 +77,7 @@ Enterprise 上，這兩個變數是一對，並帶來兩個後果 —— 兩者�
 | `OS_AUTH_MEMBERSHIP_POLICY` | 兩者 | 新註冊的使用者加入什麼。`auto` 會把每個新使用者繫結到部署的預設組織 —— 適合單組織的部署，但在成員資格*就是*租戶邊界的地方就是錯的。`invite-only` 只通過顯式的行為授予成員資格：建立工作區、接受邀請、管理員或 SSO 開通。也可以在 **Setup → Login & Security → Sign-in Methods → Membership** 中設定；在這裡設定會固定它，並使 Setup 中的欄位變為只讀。 |
 | `OS_AI_STUDIO_AGENTS` | Enterprise | 掛載哪些產品內 AI Agent。`ask`（助手）是唯一的 Agent：單獨的後設資料編寫 `build` Agent 已被移除，`build` 條目會在啟動時給出警告並被忽略。未設定時掛載 `ask`。在設牆的姿態下仍必須宣告它，值為 `ask`。在助手中構建是另一個開關，`OS_AI_ADMIN_SKILL`（[執行時服務](#runtime-services)）。 |
 | `OS_PLATFORM_OWNER_EMAIL` | 兩者 | 部署的平臺管理員是誰：一個郵箱地址，或一個逗號分隔的列表。在隔離牆式姿態下，它是平臺管理員身份的**唯一**來源 —— 從 ObjectStack 17.5 起，`admin_full_access` 授權在那裡不再賦予這一身份 —— 未設定或為空時，執行時會拒絕啟動。列出的賬戶只有在其地址**已驗證**後才擁有該身份，所以部署需要一種驗證方式：郵件通道，或受信任的聯合登入。只要有一個條目無法解析，整個列表就會失效。修改在重啟後生效。 |
+| `OS_PLATFORM_OWNER_ORGANIZATION` | 兩者 | 在設牆的姿態下，運維人員自己的組織的 id 或 slug。設定後，關於整個部署的發現也會在那裡顯示為通知，而不只是寫入日誌。請使用只包含運維人員的組織：它的管理員可以在其中讀到其他組織的名稱。 |
 
 單組織部署不會看到這些檢查。它可以不設定後三項：第一個註冊的賬戶會成為平臺管理員，
 除非 `OS_PLATFORM_OWNER_EMAIL` 指定了某個賬戶，這時由那個已驗證的賬戶擔任。
@@ -93,6 +94,8 @@ Enterprise 上，這兩個變數是一對，並帶來兩個後果 —— 兩者�
 | `OS_CLUSTER_DRIVER` | 企業版 | 開啟共享協調器。未設定表示一個副本，使用內建的記憶體協調器。 |
 | `OS_REDIS_URL` | 企業版 | 協調器位於哪裡。 |
 | `OS_CLUSTER_REPLICAS` | 企業版 | 捆綁的技術棧啟動多少個應用副本。執行時也會讀取它，作為你所宣告的拓撲：在沒有多節點許可證的情況下大於 1，啟動會被拒絕。 |
+| `OS_EXPECT_MULTI_NODE` | Enterprise | 設為 `true`，在 `OS_CLUSTER_REPLICAS` 沒有說明時宣告有多個副本。此後，跨副本會出問題的設定會使啟動被拒絕。 |
+| `OS_STORAGE_LOCAL_ROOT_SHARED` | Enterprise | 設為 `true`，宣告本地上傳資料夾是每個副本都掛載的同一個卷。沒有它，使用本地檔案儲存的多個副本會拒絕啟動。沒有任何機制會檢查該卷是否真的共享。 |
 
 一旦設定了叢集驅動，`OS_SECRET_KEY` 就**成為必需**。沒有叢集驅動時，每個副本會自行
 生成並持久儲存它自己的金鑰；跨副本時這些金鑰會悄悄地互不相同，所以執行時會拒絕
@@ -137,6 +140,52 @@ URL —— 真正可行。
 | `OS_MCP_STDIO_API_KEY` | 兩者 | stdio 傳輸所繫結的主體的 API 金鑰，通過與 HTTP MCP 相同的授權鏈解析，所以記錄級和欄位級安全仍然適用。失敗即關閉：啟用 stdio 卻沒有可解析的金鑰時，傳輸不會啟動。 |
 | `OS_AI_ADMIN_SKILL` | Enterprise | 管理員能否在應用內助手中構建（[AI Builder](/docs/build/ai-builder)），預覽功能。只有 `on`、`true`、`1` 或 `yes` 會開啟它；**未設定即為關閉**。開啟時，持有 `manage_metadata` 的人可以讓助手構建或更改應用；助手只儲存草稿，由人在 Studio 中釋出。後設資料的作用範圍是部署，而不是某個組織，因此在多個組織共享的資料庫上請保持關閉。更改在重啟後生效。 |
 
+## 限制與出站請求 [#limits-and-outbound-requests]
+
+| 變數 | 版本 | 預設值 | 決定什麼 |
+|---|---|---:|---|
+| `OS_EGRESS_ALLOWED_TARGETS` | 兩者 | — | webhook 和流程 HTTP 步驟可以呼叫的內部地址。自 18.6 起，除非在此列出，它們只能到達公網地址。以逗號分隔的主機名、IP 地址或不寬於 `/8` 的 CIDR 塊，不帶協議、埠或萬用字元。錯誤的條目會使啟動失敗。鏈路本地地址和雲後設資料地址永遠不能允許。參見 [Webhooks](/docs/configure/webhooks)。 |
+| `OS_HTTP_MAX_BODY_BYTES` | 兩者 | 10 MiB | 伺服器接受的最大請求體，以位元組為單位（18.5）。更大的請求體會應答 `413 PAYLOAD_TOO_LARGE`。檔案上傳在儲存設定中有自己的上限。 |
+| `OS_RECYCLE_BIN_RETENTION_DAYS` | 兩者 | `30` | 已刪除的記錄可以恢復多少天（18.4）。必須是正整數；其他任何值都會被拒絕。更改只適用於之後的刪除。 |
+| `OS_ORG_INVITATION_LIMIT` | 兩者 | `100` | 一個組織可以持有多少個待處理的邀請（18.5）。`off` 取消該上限。 |
+| `OS_EMAIL_APP_SEND_HOURLY_LIMIT` | 兩者 | `200` | 一個組織的應用程式碼每小時可以傳送多少封郵件（18.4）。 |
+| `OS_KNOWLEDGE_POOL_MAX` | 兩者 | `20` | 每個副本在常規連線池之外，為 pgvector 知識儲存開啟的資料庫連線數。 |
+| `OS_KNOWLEDGE_STATEMENT_TIMEOUT_MS` | 兩者 | `10000` | 一次知識搜尋最長可以執行多久，以毫秒為單位。 |
+
+## 登入選項 [#sign-in-options]
+
+| 變數 | 版本 | 決定什麼 |
+|---|---|---|
+| `OS_AUTH_DIRECT_SIGN_IN_ENABLED` | 兩者 | 設為 `true`，直接把人們送到你的身份提供商，而不顯示登入頁面（18.5）。 |
+| `OS_AUTH_DIRECT_SIGN_IN_PROVIDER` | 兩者 | 使用哪個提供商。僅在配置了多個時需要。 |
+| `OS_AUTH_DIRECT_SIGN_IN_LOCAL_PATH` | 兩者 | `hidden`（預設）把密碼錶單保留在 `/login?local=1`；`off` 則移除它。 |
+| `OS_AUTH_DIRECT_SIGN_IN_AFTER_SIGN_OUT` | 兩者 | 退出登入後，顯示登入頁面（`hold`，預設）或提供商自己的頁面（`identity-provider`）。 |
+| `OS_TURNSTILE_SITE_KEY`、`OS_TURNSTILE_SECRET_KEY` | 兩者 | 兩者都設定時，郵箱註冊需要通過 Cloudflare Turnstile 檢查（18.3）。 |
+| `OS_TRUSTED_APP_SCHEMES` | 兩者 | 可以接收登入結果的移動應用的 URL scheme，以逗號分隔，例如 `ai.objectos.mobile`（18.4）。未設定時，任何應用都不可以。 |
+| `OS_CORS_CREDENTIALS` | 兩者 | 設為 `false` 以允許 `OS_CORS_ORIGIN=*`。此後其他源的呼叫不帶 cookie。 |
+
+## 控制台與品牌 [#console-and-branding]
+
+| 變數 | 版本 | 決定什麼 |
+|---|---|---|
+| `OS_PAGE_REACT_ENABLED` | 兩者 | 設為 `true` 以執行 `kind: 'react'` 頁面。自 18.2 起預設關閉：這樣的頁面只顯示一條提示。 |
+| `OS_CONSOLE_CSP_CONNECT_SRC` | 兩者 | 控制台可以載入資料的其他主機，以空格分隔，例如你的地圖的瓦片伺服器（18.2）。 |
+| `OS_CONSOLE_MAP_STYLE_URL` | 兩者 | 地圖檢視的預設地圖樣式。一個 `https:` 地址，任何能訪問該伺服器的人都能看到它（18.2）。 |
+| `OS_PRODUCT_NAME` | 兩者 | 瀏覽器標籤頁、頁頭和登入頁面中的產品名稱。預設為 `ObjectOS`。 |
+| `OS_APP_NAME` | 兩者 | 郵件和驗證器應用中的名稱。預設為 `ObjectStack`。 |
+| `OS_LOGO_URL`、`OS_FAVICON_URL`、`OS_BRAND_COLOR` | 兩者 | Logo、瀏覽器標籤頁圖示和品牌顏色（十六進位制）。在單組織部署上，以 Setup 中設定的 Logo 或顏色為準。 |
+| `OS_PRODUCT_STAGE` | 兩者 | 頂欄中的徽標：`preview`（預設）、`beta`，或用 `ga` 表示不顯示。 |
+
+## 列印為 PDF [#printing-to-pdf]
+
+列印頁面需要 Chromium 瀏覽器。設定 `OS_PRINT_CONSOLE_URL` 以及另外兩個中的**一個**；同時設定後兩者會被拒絕。在 18.0 中加入。
+
+| 變數 | 版本 | 決定什麼 |
+|---|---|---|
+| `OS_PRINT_CONSOLE_URL` | 兩者 | 該瀏覽器訪問控制台所用的地址，包含 `/_console`。 |
+| `OS_PRINT_CHROMIUM_PATH` | 兩者 | 此伺服器上 Chromium 的路徑。 |
+| `OS_PRINT_BROWSER_ENDPOINT` | 兩者 | 位於別處的瀏覽器的 WebSocket 地址。不在此伺服器上時請使用 `wss://`，因為使用者的會話會經由它傳輸。 |
+
 ## 可觀測性 [#observability]
 
 匯出需要主動開啟。匯出器預設為 `noop`，所以在你選擇一個匯出器之前，部署不會發出
@@ -163,7 +212,7 @@ ObjectStack 17.0 讓平臺拒絕違反其宣告契約的值，而過去它會警
 | `OS_ALLOW_LAX_MEDIA_VALUES` | 兩者 | 格式錯誤的 `file` / `image` / `avatar` / `video` / `audio` 值，在這些值受嚴格檢查的地方。 |
 | `OS_ALLOW_LAX_VALUE_SHAPES` | 兩者 | 格式錯誤的引用值（`lookup`、`master_detail`、`user`、`tree`）或結構化 JSON 值（`location`、`address`……），在這些值受嚴格檢查的地方。 |
 
-在由 17.x 執行時建立的資料庫上，媒體值和值形態會受到嚴格檢查。從更早主版本升級上來
+在由 17.0 或更高版本建立的資料庫上，媒體值和值形態會受到嚴格檢查。從更早主版本升級上來
 的資料庫，只有在對應的遷移記錄了它的標誌之後才會受到嚴格檢查 —— 參見
 [CLI → 資料遷移](/docs/reference/cli#data-migrations)。不要為了更早達到這一點而使用
 `OS_DATA_VALUE_SHAPE_STRICT_ENABLED=1`：它會一次性對所有值類別開啟嚴格檢查，而不管
