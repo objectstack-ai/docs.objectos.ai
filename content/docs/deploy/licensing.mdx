@@ -79,6 +79,9 @@ What each row means, and where it stops:
   pastes in is not re-masked. The trail covers the product's built-in AI.
   An external agent calling data tools over `/mcp` writes no
   `sys_ai_audit_log` row; RLS / FLS and field masking still apply to it.
+  An administrator can also hold risky AI writes, in the product and over
+  `/mcp`, until a person approves them:
+  [Approve AI Writes](/docs/configure/ai-write-approvals).
 - **Several nodes.** The license does not limit the node count unless your
   contract sets one, but it is not a high-availability product: high
   availability across several replicas is in development and is not offered

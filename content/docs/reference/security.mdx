@@ -266,6 +266,9 @@ event writes one append-only row to `sys_ai_audit_log`:
   message allowance or the environment's token guardrail
 - `guardrail_refusal` — a turn or tool call refused by the agent's own
   guardrails (time limit, token budget, blocked tool)
+- `write_hold` — each step of an AI write held for a person's approval, in the
+  product or over `/mcp`: held, approved, made, rejected or expired, and who
+  decided. See [Approve AI Writes](/docs/configure/ai-write-approvals)
 
 The trail covers the product's built-in AI. An external agent calling
 data tools over `/mcp` writes no `sys_ai_audit_log` row; RLS / FLS and
