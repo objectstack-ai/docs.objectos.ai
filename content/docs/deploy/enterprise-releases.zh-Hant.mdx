@@ -1,0 +1,154 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: Enterprise 版本
+seoTitle: "Enterprise 版本：版本號、升級路徑與差異"
+description: 當前的 ObjectOS Enterprise 版本是哪一個、每個版本內嵌哪個 ObjectStack 版本、版本號如何編排、每次升級前要檢查什麼，以及當前版本與這份文件有哪些不同。
+editions: [enterprise]
+translation:
+  source_sha: cf62225bc36bc58628d9ba91066a5a237a45c1148508ad0c4cc5b800c03b8b5f
+  guide_rev: 1
+  mode: auto
+---
+
+當前的 ObjectOS Enterprise 版本是 **18.6.0**，它內嵌 **ObjectStack 18.6.0**。
+ObjectOS Community 已經是 ObjectStack 19.0，這份文件描述的也是 19.0。基於 19.0 的
+Enterprise 版本處於預覽階段：它尚未釋出，不能用於生產。在它釋出之前，有幾頁的內容
+會領先於 Enterprise 部署的實際行為。
+[18.6.0 與這份文件的不同之處](#where-1860-differs-from-these-docs)列出了它們。
+
+## 版本 [#releases]
+
+| Enterprise 版本 | 構建日期 | 內嵌的 ObjectStack | 說明 |
+|---|---|---|---|
+| **18.6.0**（當前） | 2026-11-19 | 18.6.0 | 第一個跟隨 ObjectStack 編號的版本 |
+| 4.5.1 | 2026-11-16 | 18.5.0 | 修復了已獲許可的 4.5.0 上的資料庫遷移命令 |
+| 4.5.0 | 2026-11-16 | 18.5.0 | 通過 MCP 構建。請跳過它，選用更高的版本。 |
+| 4.4.0 | 2026-11-11 | 18.3 系列 | 客戶自管金鑰、審計合規、訪問策略控制台、AI 治理頁面、多副本預覽 |
+| 4.3.1、4.3.0 | 2026-11-04 | 18 系列 | 最早基於 ObjectStack 18 的版本 |
+
+每個版本都是一個用於 `linux/amd64` 的映象，按其釋出說明點名的摘要固定。映象還帶有
+一份釋出清單 `/etc/objectstack/ee-release.json`，其中寫明它的版本、內嵌的
+ObjectStack 版本和確切的原始碼提交
+（[Docker](/docs/deploy/docker#the-image-can-tell-you-what-it-is)）。
+
+## 版本號如何編排 [#how-versions-are-numbered]
+
+**從 18.6.0 起，Enterprise 版本的編號就是它內嵌的 ObjectStack 版本的編號。** 18.6.x
+內嵌 ObjectStack 18.6，只有 Enterprise 需要的修復會以 18.6.1、18.6.2 等釋出。4.5.1
+及更早的版本用的是 ObjectOS 自己的產品編號（4.x）。4.5.1 之後的版本就是 18.6.0，沒有
+4.6.0。從 4.5.1 升到 18.6.0 雖然數字跨度很大，卻是一次常規升級。
+
+## 該走哪條升級路徑 [#which-way-to-upgrade]
+
+| 你執行的版本 | 升到 | 先閱讀 |
+|---|---|---|
+| 4.5.0 或 4.5.1 | 18.6.0 | [18.6.0 的檢查項](#before-1860) |
+| 4.4.0 | 直接升到 18.6.0 | [4.5.0 的檢查項](#before-450)和 [18.6.0 的檢查項](#before-1860) |
+| 4.3.x | 先到 4.4.0，再到 18.6.0 | 下面全部三份列表 |
+| 4.2.x | 直接升到 18.6.0。**不要停在 4.3.x**：已獲許可的部署或多組織部署在那裡無法完成遷移。 | 部署包中的 `UPGRADE.md`，關於 4.2.x 的一節，然後是下面全部三份列表。這次升級跨越執行時的一個主版本，所以退回的唯一辦法是備份。 |
+
+部署包中的 `./upgrade.sh preflight --to <digest>` 會把你的部署與目標版本進行比較，
+不做任何更改。每次升級前都請執行它。通用規則見
+[升級與回滾](/docs/operate/upgrade)，部署包中的 `UPGRADE.md` 有每一步的命令。
+
+### 升到 18.6.0 之前 [#before-1860]
+
+- **Webhook 和流程的 HTTP 步驟只能訪問公網地址。** 位於你自己網路中的目標會被拒絕，不會
+  傳送任何內容。切換之前，請在 `OS_EGRESS_ALLOWED_TARGETS` 中列出你使用的內部目標。
+- **SCIM 現在會設定每個人的上級。** 如果你的身份提供商以完整替換的方式同步，請先對映
+  它的 `manager` 屬性。否則第一次同步會清空你已有的上級，本人及下屬的範圍和上級審批
+  對這些人就不再起作用。
+- **接受邀請需要已驗證的地址。** 沒有郵件傳輸時，被邀請的人無法驗證地址。這時由平臺
+  管理員用 **Add Member** 新增他們。
+- **被鎖定的賬號在每一種登入方式上都會被拒絕**，而不只是在密碼錶單上。
+- **方法為 `GET` 的 webhook 會被擱置。** 請把它改為接收方以之接收請求體的方法，通常是
+  `POST`。
+- **MCP 客戶端必須停止向 `run_action` 和 `resume_run` 傳送 `confirm`。** 要求確認的
+  動作會等待由人在應用中批准。
+- **帶 `--apply` 的審計遷移**在 PostgreSQL 上會等待審計封存鎖。在 SQLite 上，如果執行
+  會改寫已封存的行，就需要停止應用並加上 `--sealer-stopped`。
+
+### 升到 4.5.0 之前 [#before-450]
+
+- **超過 10 MiB 的請求體會被拒絕**，返回 `413`。如果有客戶端傳送更大的請求體，請調高
+  `OS_HTTP_MAX_BODY_BYTES`。
+- **被封禁的賬號在每一種登入方式上都會被拒絕。** 請解封應當繼續可用的賬號，先處理平臺
+  管理員。
+- **SSO 域名驗證也覆蓋關聯賬號和更改地址。** 請驗證你現有賬號所使用的每一個子域名。
+- **如果會導致沒有任何平臺管理員，就不能關閉 `admin_full_access`。** 請先在
+  `OS_PLATFORM_OWNER_EMAIL` 中列出他們。
+- **物件只有在宣告之後才接受附件**（`enable: { files: true }`）。已儲存的附件會保留。
+- **等待批准的 AI 動作只能由已登入的人來決定。** API 金鑰或 OAuth 令牌會被拒絕。
+- **兩個包都持有的名稱，在讀取時不指明包，會返回 `409`。** 請在請求中加上
+  `?package=`。
+
+### 升到 4.4.0 之前 [#before-440]
+
+- **超過 90 天的審計行可以移到歸檔中。** 現有部署會把每一行都保留在主資料庫中，直到你
+  設定 `OS_AUDIT_ARCHIVE_URL`。
+- **SSO 域名驗證預設開啟。** 在它關閉期間註冊的提供商會拒絕每一次登入，直到管理員
+  驗證它的域名，或者你設定 `OS_SSO_DOMAIN_VERIFICATION=false`。
+- **SSO 提供商只有在開啟其 Allow Just-in-Time Provisioning 選項時才會建立賬號。** 在
+  每個現有的提供商上，這個選項都是關閉的。
+- **被邀請的人要通過邀請連結註冊。** 只有地址已經不夠了。
+- **副本數超過許可證所允許的數量會使啟動被拒絕。** 這隻適用於設定了 `maxNodes` 的
+  許可證。
+
+## 18.6.0 與這份文件的不同之處 [#where-1860-differs-from-these-docs]
+
+這份文件跟隨 ObjectStack 19.0。在 Enterprise 18.6.0 上，請以不同的方式理解以下主題：
+
+| 主題 | 在 Enterprise 18.6.0 上 |
+|---|---|
+| **在應用中構建** | 由一個單獨的 Agent **Builder** 構建。在單組織部署上，許可證預設會掛載它，`OS_AI_STUDIO_AGENTS=ask` 會去掉它。`OS_AI_ADMIN_SKILL` 不起任何作用。見[下文](#building-with-ai-on-1860)。 |
+| **通過 MCP 構建** | 同一個 `metadata:write` 範圍開放的是另一套工具。見[下文](#building-with-ai-on-1860)。 |
+| **Setup 的選單** | 十個新分組隨 19.0 到來。在 18.6.0 上，這份文件放在例如 Setup → Login & Security 下的頁面，可能位於另一個分組。請在 Setup 中按名稱搜尋該頁面。 |
+| **封存的審計日誌** | 18.6.0 不封存審計行。`os audit verify` 回答"Nothing is sealed"並以 `0` 退出，也不會寫入任何審計檢查點。與 19.0 一樣，這些行通過 API 和在 Setup 中都是隻讀的。 |
+| **表單** | 表單仍然是檢視的一部分。在 19.0 中它成為單獨的後設資料型別。 |
+| **拒絕審批** | 理由是可選的。19.0 要求填寫理由。 |
+| **為 ObjectStack 19 構建的應用** | 會被拒絕。請為 18.6 構建應用：`engines.protocol: '^18'`。 |
+
+[更新日誌](/docs/resources/changelog#190)列出了 19.0 中其他所有新內容。
+
+### 在 18.6.0 上用 AI 構建 [#building-with-ai-on-1860]
+
+用 AI 構建是**預覽**，不在合同範圍內，在 18.6.0 和 19.0 上都是如此。"問你的資料"也是
+預覽（[許可](/docs/deploy/licensing#what-an-enterprise-license-unlocks)）。
+
+**在應用中。** 會掛載兩個 Agent：回答關於你的資料的問題的助手（`ask`），以及更改應用
+的 **Builder**（`build`）。Builder 只回應持有 AI 席位**並且**持有 `manage_metadata`
+或 `studio.access` 的人。
+
+1. 對於任何超過單項更改的請求，Builder 會先提出一份方案。
+2. 在人批准方案或更改之前，它不做任何改動。
+3. 新應用在獲得批准並通過檢查後就會上線。對已經有記錄的應用所做的更改會儲存為草稿，
+   由人在 Studio 中釋出。
+
+`OS_AI_AUTOPUBLISH_DISABLED=true` 會讓 Builder 所做的一切都成為草稿。
+
+**`OS_AI_STUDIO_AGENTS` 決定掛載哪些 Agent：**
+
+| 值 | 結果 |
+|---|---|
+| 未設定 | 在單組織部署上兩者都掛載。多組織部署會**拒絕啟動**，直到你設定它。 |
+| `ask` | 只有助手。應用中和 MCP 上都沒有任何構建工具。 |
+| `ask,build` | 兩者都掛載。後設資料屬於部署，而不是某一個組織，所以在多組織部署上，在這裡做的更改會影響到每個組織。 |
+
+**通過 MCP。** 在掛載了 Builder 時，以 `metadata:write` 範圍通過瀏覽器登入的客戶端會
+獲得 Builder 的工具，例如 `create_object`、`add_field` 和 `apply_blueprint`。它們只
+儲存草稿，由人在 Studio 中釋出。
+[MCP](/docs/configure/mcp#build-with-an-agent) 所描述的五個工具隨 19.0 到來。在兩個
+版本上，API 金鑰都絕不會獲得構建工具。
+
+## 升到 19.0 [#moving-to-190]
+
+不要在生產環境中執行 19.0 的預覽映象，也不要把生產資料庫升級到預覽版本。基於 19.0 的
+Enterprise 釋出時，升到它需要一次資料庫遷移，退回的辦法是備份
+（[升級與回滾](/docs/operate/upgrade#objectstack-190)）。你現在就可以先清點你執行的
+應用：每個應用都需要一個面向 ObjectStack 19 的構建。
+
+## 下一步 [#next]
+
+- [許可](/docs/deploy/licensing) —— 許可證解鎖什麼，以及永久許可證覆蓋哪些版本。
+- [Docker](/docs/deploy/docker#enterprise-adds) —— 固定並校驗映象。
+- [升級與回滾](/docs/operate/upgrade) —— 每次升級都遵循的步驟。
