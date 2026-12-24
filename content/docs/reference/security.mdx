@@ -259,20 +259,27 @@ queue a bad change someone else must accept.
 With AI governance licensed (ObjectOS Enterprise), each governed AI
 event writes one append-only row to `sys_ai_audit_log`:
 
-- `tool_call` — every tool call the product's built-in AI makes: who
-  asked, which agent and tool, the object it touched, a redacted
-  argument summary, the decision (allowed or denied) and the result
+- `tool_call` — every tool call the product's built-in AI makes, and
+  every tool call an external agent makes over `/mcp`: who asked, which
+  agent and tool, the object it touched, an argument summary, the
+  decision (allowed or denied) and the result
 - `quota_refusal` — a chat turn refused by a quota: the per-user
   message allowance or the environment's token guardrail
 - `guardrail_refusal` — a turn or tool call refused by the agent's own
   guardrails (time limit, token budget, blocked tool)
 
-The trail covers the product's built-in AI. An external agent calling
-data tools over `/mcp` writes no `sys_ai_audit_log` row; RLS / FLS and
-field masking still apply to it.
+For the built-in AI, the argument summary is redacted. For an external
+agent it holds only the names of the arguments and of the fields written,
+never their values, and the agent is named by its OAuth client; a call
+made with an API key names the person and no client. RLS / FLS and field
+masking apply to external agents as they do to everyone else. Calls over
+`/mcp` are in the trail since Enterprise 4.4.0.
 
-Exporting the audit log is not an included feature yet. Token counts
-and cost per model are recorded on `ai_traces`, not on the audit rows.
+Exporting this log needs the **AI Audit Log Export** permission set, which
+ships since Enterprise 4.4.0. Nobody holds it by default, administrators
+included: an administrator assigns it to whoever hands the log to an
+auditor. Token counts and cost per model are recorded on `ai_traces`, not
+on the audit rows.
 
 ### Prompt-injection posture
 
