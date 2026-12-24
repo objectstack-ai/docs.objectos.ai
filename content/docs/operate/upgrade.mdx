@@ -66,9 +66,10 @@ ability to roll back cleanly even when the database backup is perfect
 The steps above are the same for every release. Some ObjectStack releases
 underneath ObjectOS also ask the operator to act: set a variable before the
 new image boots, run a data migration, rotate a credential. The Community
-image's version **is** the ObjectStack version; on Enterprise, the image's
-[release manifest](/docs/deploy/docker#the-image-can-tell-you-what-it-is)
-says which ObjectStack version it embeds. Work through the subsection of
+image's version **is** the ObjectStack version; so is the Enterprise image's
+since 18.6.0, and for the releases before it
+[Enterprise Releases](/docs/deploy/enterprise-releases#releases) says which
+ObjectStack version each one embeds. Work through the subsection of
 every version you cross, oldest first, beside the steps above.
 
 Each subsection is the operator's share of that release's upgrade
@@ -555,10 +556,11 @@ stored forms in detail:
 The Enterprise image is pinned by **digest**, never by a tag, so an upgrade
 is a change of digest and a rollback is the previous one.
 
-1. Take the **new digest** from the release notes and read the image's
-   [release manifest](/docs/deploy/docker#the-image-can-tell-you-what-it-is)
-   before rolling it out: confirm the product major line is the one you are
-   on, and check whether the embedded runtime's compatibility range moved.
+1. Take the **new digest** from the release notes, and read what to check
+   before that release on
+   [Enterprise Releases](/docs/deploy/enterprise-releases#which-way-to-upgrade).
+   `./upgrade.sh preflight --to <digest>` in the deploy bundle checks your
+   deployment against it and changes nothing.
 2. Back up the database, then change the image digest and restart the
    stack. The migration runs to completion before new replicas take traffic.
    Crossing into ObjectStack 18.0 or 19.0, run that version's database
@@ -568,7 +570,7 @@ is a change of digest and a rollback is the previous one.
    previous digest to roll back to.
 
 - **Kubernetes** — upgrading is the same change of image digest, with the
-  migration Job running to completion before the new replicas serve. See
+  migration running to completion before the new version serves. See
   [Kubernetes → Rolling upgrades change the digest](/docs/deploy/kubernetes#rolling-upgrades-change-the-digest).
 - **Air-gapped** — verify the new digest outside, transfer it in, change the
   pinned digest, restart. Keep the previous digest: inside an air-gapped

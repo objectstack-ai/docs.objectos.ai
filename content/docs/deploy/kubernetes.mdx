@@ -1,14 +1,15 @@
 ---
 title: Kubernetes
 seoTitle: "Kubernetes: Probes, Secrets, Pinning, Migrations"
-description: Run the ObjectOS image on Kubernetes — a reference Deployment, the right probe on the right endpoint, secrets from a Secret, and what must stay identical across replicas.
+description: Run the ObjectOS image on Kubernetes — the Enterprise Helm chart, a reference Deployment for Community, the right probe on the right endpoint, and what must stay identical across replicas.
 editions: [community, enterprise]
 ---
 
-**There is no Helm chart and no official manifest set.** The image works
-unchanged on Kubernetes, so this page gives a minimal reference and the
-properties your manifests must preserve — each one is something the runtime
-either depends on or enforces. Everything on [Docker](/docs/deploy/docker)
+**ObjectOS Enterprise ships a Helm chart** in its deploy bundle: see
+[The Helm chart](#the-helm-chart). ObjectOS Community has no chart and no
+official manifest set. Its image works unchanged on Kubernetes, so this page
+gives a minimal reference and the properties your manifests must preserve —
+each one is something the runtime either depends on or enforces. Everything on [Docker](/docs/deploy/docker)
 applies: the same image, the same variables, the same upgrade rules.
 
 ## A reference Deployment
@@ -96,8 +97,8 @@ cluster are not the intended home for business data.
 
 Coordination on Community is in-process, so keep `replicas: 1`. Declaring
 more (`OS_CLUSTER_REPLICAS` above 1) refuses the boot without a license.
-Multi-node is an Enterprise license capability, and the Enterprise kit
-runs a single replica today — below.
+Several replicas need an Enterprise license, and are a preview there —
+[below](#several-replicas-preview).
 
 ### Ingress
 
@@ -110,34 +111,82 @@ trails depend on the caller identity being trustworthy.
 
 ## Enterprise adds
 
-**We ship a Compose stack, not a Helm chart or Kubernetes manifests.** The
-deploy bundle in your release is the supported, tested configuration. On
-Kubernetes you are assembling the manifests yourself, so reproduce these
-properties of that stack too. Nothing about the orchestrator changes what the
-deployment is entitled to.
+### The Helm chart
+
+The deploy bundle of your release contains a Helm chart, `helm/objectos-ee`,
+and its install guide. It needs Kubernetes 1.25 or newer, Helm 3, a storage
+class that provides ReadWriteOnce volumes, and a way to route your URL to the
+Service. By default it runs what the Compose stack runs:
+
+- one application pod, replaced and never doubled during an upgrade;
+- a migration step that finishes before the application serves;
+- a volume for `/data`, which holds uploads and runtime state;
+- a bundled PostgreSQL, your own PostgreSQL, or SQLite for a trial.
+
+```bash
+helm install objectos-ee ./helm/objectos-ee -n objectos \
+  --set image.digest=sha256:<digest from your release notes> \
+  --set publicUrl=https://os.example.com \
+  --set 'imagePullSecrets[0].name=ghcr-pull' \
+  --set-file license.value=./license.txt
+```
+
+`ghcr-pull` is a pull secret you create from your licensed registry
+credentials. Without `image.digest` or `publicUrl` the chart refuses to
+render. These are the values most deployments decide:
+
+| Value | Decides |
+|---|---|
+| `postgresql.enabled=false` with `database.external.existingSecret` | Use your own PostgreSQL. The Secret holds the full URL. In production, prefer this to the bundled database. |
+| `keys.existingSecret` | Use your own Secret for `OS_AUTH_SECRET` and `OS_SECRET_KEY`. Left empty, the chart creates one and keeps it across upgrades; back it up with the database. **Set it with Argo CD or Flux**, which would otherwise generate new keys on every sync. |
+| `license.existingSecret` | Read the license from a Secret you manage, instead of `license.value`. |
+| `env`, `secretEnv` | Any other [environment variable](/docs/reference/environment-variables), in plain text or from a Secret. |
+| `ingress.enabled` and `ingress.*` | Let the chart create the Ingress. |
+| `maintenanceMode=true` | Idle the application pod with its volumes mounted, for a backup, a restore or a reviewed migration. |
+
+If you write your own manifests instead, the rest of this section is what they
+must reproduce.
 
 ### The image is pinned by digest
 
 Reference the Enterprise image by `@sha256:` digest in the pod spec. Pulling
 needs a pull secret holding your licensed registry credentials.
 
-### Migrations run once, to completion, before replicas serve
+### Migrations finish before the application serves
 
 The Compose stack runs a one-shot migration container that must finish before
-any application replica starts. On Kubernetes that is a Job (or an equivalent
-pre-serve hook), not an init container on every replica — the point is that
-schema changes run **once**, not once per replica in parallel. The image
-supports a migrate-and-exit mode for exactly this; the bundle names the
-variable.
+the application starts. The chart does the same with an init container in the
+application pod. When several pods start together, their migrations queue on
+one database lock, so two of them never change the schema at the same time. In
+your own manifests, use an init container or a Job, and never let a pod serve
+before the migration has succeeded. The image has a migrate-and-exit mode for
+this; the bundle names the variable.
+
+### Several replicas (preview)
+
+**One replica is the default, and the topology we support.** Several replicas
+are a **preview** since Enterprise 4.4.0: you can use them, they are not part
+of the contract, and they are not a high-availability promise. They cover the
+loss of one replica. An upgrade still stops every pod first, and the chart's
+multi-replica shape has not been tested on a live cluster yet.
+
+Setting `replicas` above 1 makes the chart refuse to render until each of these
+is set:
+
+| Needed | Why |
+|---|---|
+| Redis (`cluster.redis.existingSecret`) | Locks, caches and scheduled work are shared through it |
+| Uploads in S3 (`storage.type=s3`) | A volume belongs to one pod. Move existing uploads **before** you raise the count; changing the setting moves no file. |
+| Your own keys (`keys.existingSecret`) | Every replica must hold the same two keys |
+| PostgreSQL (`database.type=postgres`) | A file database would be one database per pod |
+| A license | Several replicas are a licensed capability. If your license sets `maxNodes`, asking for more refuses the boot. |
+
+What works differently with several replicas is on
+[Docker → Several replicas](/docs/deploy/docker#several-replicas-preview).
 
 ### Every replica gets identical secrets
 
-**Keep the Enterprise kit at one replica today.** It wires no cluster driver,
-and declaring more than one (`OS_CLUSTER_REPLICAS` above 1) refuses the boot
-by design: the in-process coordinator would not share locks, counters or
-pub/sub between replicas. Multi-node is activated by license contract
-(`maxNodes`) and is not a high-availability promise; contact sales if you need
-it. Whatever the replica count:
+Whatever the replica count:
 
 - Use **one shared secret key** (`OS_SECRET_KEY`). Without it each replica would
   mint its own, and those would diverge.
@@ -153,9 +202,13 @@ combinations.
 
 ### Rolling upgrades change the digest
 
-Upgrading is a change of image digest, with the migration Job running to
-completion before the new replicas serve. Schema migrations are forward-only:
+Upgrading is a change of image digest, with the migration running to
+completion before the new version serves. Stop the old pods first: two
+versions running side by side are not supported, which is why the chart
+replaces pods instead of rolling them. Schema migrations are forward-only:
 rolling the image back does not roll the schema back, so take a backup first
-and keep the previous digest to roll back to. The app itself, when it is
+and keep the previous digest to roll back to. Read
+[Enterprise Releases](/docs/deploy/enterprise-releases#which-way-to-upgrade)
+for what to check before each version. The app itself, when it is
 delivered as a published artifact, versions independently of the image — see
 the run shapes on [Deployment](/docs/deploy#three-run-shapes).

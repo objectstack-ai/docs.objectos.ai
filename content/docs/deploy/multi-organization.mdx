@@ -100,8 +100,10 @@ deployment, with a license and our support behind it, is Enterprise.
 Why building with AI matters here: metadata is scoped to the deployment, not
 to an organization. On a shared database, a change one organization's
 administrator publishes rewrites the schema every other organization runs on.
-Building in the assistant ([AI Builder](/docs/build/ai-builder)) is off unless
-`OS_AI_ADMIN_SKILL` turns it on; leave it off on a shared database.
+On a shared database, leave building off. On Enterprise 18.6.0 that means
+`OS_AI_STUDIO_AGENTS=ask`, which mounts no building tool. From 19.0, building
+in the assistant ([AI Builder](/docs/build/ai-builder)) stays off unless
+`OS_AI_ADMIN_SKILL` turns it on.
 
 ## Decisions a walled deployment must declare
 
@@ -111,7 +113,7 @@ more things. Declaring any available value is accepted; not deciding is not.
 | Variable | Decides |
 |---|---|
 | `OS_AUTH_MEMBERSHIP_POLICY` | What a new sign-up joins. Where a membership *is* the tenant boundary, `invite-only` is the usual answer. |
-| `OS_AI_STUDIO_AGENTS` | Which AI agents are mounted. `ask` is the only agent and the value to declare; a `build` entry is ignored with a warning. |
+| `OS_AI_STUDIO_AGENTS` | Which AI agents are mounted. `ask` is the value to declare. On Enterprise 18.6.0, `ask,build` is also accepted and lets people who may design the app change it for every organization. From 19.0 `ask` is the only agent, and a `build` entry is ignored with a warning. |
 | `OS_PLATFORM_OWNER_EMAIL` | Who the platform administrators are. Under a walled posture it is the only source of that standing. |
 
 [Environment Variables](/docs/reference/environment-variables#multi-organization-deployments)
@@ -134,7 +136,7 @@ Two Enterprise protections apply per organization on a walled deployment:
   create accounts for any email address it asserts, another organization's
   domain included. `OS_SSO_DOMAIN_VERIFICATION=false` turns it off. The
   default applies on the config-authored and composed shapes, not on the
-  artifact-pinned one, and ships in Enterprise releases newer than 4.3.1.
+  artifact-pinned one, and is on by default since Enterprise 4.4.0.
 - **Customer-managed keys** work on the config-authored and composed shapes,
   so a walled deployment can seal its secrets under your own KMS key
   ([Licensing](/docs/deploy/licensing#what-an-enterprise-license-unlocks)).

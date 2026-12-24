@@ -1,0 +1,176 @@
+---
+title: Enterprise Releases
+seoTitle: "Enterprise Releases: Versions, Upgrade Paths, Differences"
+description: Which ObjectOS Enterprise release is current, which ObjectStack version each release embeds, how the versions are numbered, what to check before each upgrade, and where the current release differs from these docs.
+editions: [enterprise]
+---
+
+The current ObjectOS Enterprise release is **18.6.0**, which embeds
+**ObjectStack 18.6.0**. ObjectOS Community is already on ObjectStack 19.0, and
+these docs describe 19.0. An Enterprise release on 19.0 is in preview: it is
+not released, and it is not for production. Until it ships, a few pages run
+ahead of what an Enterprise deployment does.
+[Where 18.6.0 differs from these docs](#where-1860-differs-from-these-docs)
+lists them.
+
+## Releases
+
+| Enterprise release | Built | Embedded ObjectStack | What it is |
+|---|---|---|---|
+| **18.6.0** (current) | 2026-11-19 | 18.6.0 | First release numbered after ObjectStack |
+| 4.5.1 | 2026-11-16 | 18.5.0 | Fixes the database migration commands on a licensed 4.5.0 |
+| 4.5.0 | 2026-11-16 | 18.5.0 | Building over MCP. Skip it and take a later release. |
+| 4.4.0 | 2026-11-11 | 18.3 line | Customer-managed keys, audit compliance, the access policy console, AI governance pages, multi-replica preview |
+| 4.3.1, 4.3.0 | 2026-11-04 | 18 line | First releases on ObjectStack 18 |
+
+Every release is one image for `linux/amd64`, pinned by the digest its release
+notes name. The image also carries a release manifest,
+`/etc/objectstack/ee-release.json`, which names its version, the embedded
+ObjectStack version and the exact source commits
+([Docker](/docs/deploy/docker#the-image-can-tell-you-what-it-is)).
+
+## How versions are numbered
+
+**From 18.6.0, an Enterprise release has the number of the ObjectStack version
+it embeds.** 18.6.x embeds ObjectStack 18.6, and a fix that only Enterprise
+needs ships as 18.6.1, 18.6.2 and so on. Releases up to 4.5.1 had an ObjectOS
+product number of their own (4.x). The release after 4.5.1 is 18.6.0; there is
+no 4.6.0. Moving from 4.5.1 to 18.6.0 is a regular upgrade in spite of the
+size of the jump.
+
+## Which way to upgrade
+
+| You run | Go to | Read first |
+|---|---|---|
+| 4.5.0 or 4.5.1 | 18.6.0 | [The 18.6.0 checks](#before-1860) |
+| 4.4.0 | 18.6.0 directly | [The 4.5.0 checks](#before-450) and [the 18.6.0 checks](#before-1860) |
+| 4.3.x | 4.4.0, then 18.6.0 | All three lists below |
+| 4.2.x | 18.6.0 directly. **Do not stop at 4.3.x**: a licensed or multi-organization deployment cannot complete the migration there. | `UPGRADE.md` in the deploy bundle, the section for 4.2.x, then all three lists below. This crosses a major version of the runtime, so the only way back is the backup. |
+
+`./upgrade.sh preflight --to <digest>` in the deploy bundle compares your
+deployment with the target release and changes nothing. Run it before every
+upgrade. The general rules are on
+[Upgrade and Rollback](/docs/operate/upgrade), and `UPGRADE.md` in the bundle
+has the commands for each step.
+
+### Before 18.6.0
+
+- **Webhooks and flow HTTP steps reach only public addresses.** A target on
+  your own network is refused and nothing is sent. List the internal targets
+  you use in `OS_EGRESS_ALLOWED_TARGETS` before the switch.
+- **SCIM now sets each person's manager.** If your identity provider syncs by
+  full replace, map its `manager` attribute first. Otherwise the first sync
+  clears the managers you have, and the own-and-reports scope and manager
+  approvals stop working for those people.
+- **Accepting an invitation needs a verified address.** Without an email
+  transport, an invited person cannot verify one. A platform administrator
+  then adds them with **Add Member**.
+- **A locked account is refused at every way of signing in**, not only at the
+  password form.
+- **A webhook with method `GET` is parked.** Change it to the method its
+  receiver takes a body on, usually `POST`.
+- **MCP clients must stop sending `confirm` to `run_action` and
+  `resume_run`.** An action that asks for confirmation is held for the person
+  to approve in the app.
+- **Audit migrations with `--apply`** wait for the audit seal lock on
+  PostgreSQL. On SQLite, a run that rewrites sealed rows needs the app stopped
+  and `--sealer-stopped`.
+
+### Before 4.5.0
+
+- **Request bodies over 10 MiB are refused** with `413`. Raise
+  `OS_HTTP_MAX_BODY_BYTES` if a client sends larger ones.
+- **A banned account is refused at every way of signing in.** Unban the
+  accounts that should keep working, platform administrators first.
+- **SSO domain verification also covers linking accounts and changing
+  addresses.** Verify every subdomain your existing accounts use.
+- **`admin_full_access` cannot be switched off** when no platform
+  administrator would remain. Name them in `OS_PLATFORM_OWNER_EMAIL` first.
+- **An object takes attachments only when it declares them**
+  (`enable: { files: true }`). Stored attachments stay.
+- **AI actions waiting for approval are decided only by a signed-in person.**
+  An API key or an OAuth token is refused.
+- **A name that two packages both hold is answered `409`** when it is read
+  without naming the package. Add `?package=` to the request.
+
+### Before 4.4.0
+
+- **Audit rows older than 90 days can move to an archive.** An existing
+  deployment keeps every row in the main database until you set
+  `OS_AUDIT_ARCHIVE_URL`.
+- **SSO domain verification is on by default.** A provider registered while it
+  was off refuses every sign-in until an administrator verifies its domain, or
+  you set `OS_SSO_DOMAIN_VERIFICATION=false`.
+- **An SSO provider creates accounts only with its Allow Just-in-Time
+  Provisioning option on.** The option is off on every existing provider.
+- **An invited person signs up from the invitation link.** The address alone is
+  no longer enough.
+- **More replicas than the license allows refuse the boot.** This applies only
+  to a license that sets `maxNodes`.
+
+## Where 18.6.0 differs from these docs
+
+These docs follow ObjectStack 19.0. On Enterprise 18.6.0, read these topics
+differently:
+
+| Topic | On Enterprise 18.6.0 |
+|---|---|
+| **Building in the app** | A separate agent, the **Builder**, builds. A license mounts it by default on a single-organization deployment, and `OS_AI_STUDIO_AGENTS=ask` removes it. `OS_AI_ADMIN_SKILL` does nothing. See [below](#building-with-ai-on-1860). |
+| **Building over MCP** | The same `metadata:write` scope opens a different set of tools. See [below](#building-with-ai-on-1860). |
+| **Setup's menu** | The ten new groups arrive with 19.0. On 18.6.0, a page these docs place under, for example, Setup → Login & Security can be under another group. Search Setup for the page by name. |
+| **The sealed audit log** | Audit rows are not sealed on 18.6.0. `os audit verify` answers "Nothing is sealed" and exits `0`, and no audit checkpoint is written. The rows are read-only through the API and in Setup, as on 19.0. |
+| **Forms** | A form is still part of a view. It becomes a metadata type of its own in 19.0. |
+| **Rejecting an approval** | A reason is optional. 19.0 requires one. |
+| **Apps built for ObjectStack 19** | Refused. Build the app for 18.6: `engines.protocol: '^18'`. |
+
+The [Changelog](/docs/resources/changelog#190) lists everything else that is
+new in 19.0.
+
+### Building with AI on 18.6.0
+
+Building with AI is a **preview** and is not part of the contract, on 18.6.0
+as on 19.0. "Ask your data" is a preview too
+([Licensing](/docs/deploy/licensing#what-an-enterprise-license-unlocks)).
+
+**In the app.** Two agents are mounted: the assistant (`ask`), which answers
+questions about your data, and the **Builder** (`build`), which changes the
+app. The Builder answers only a person who holds an AI seat **and** either
+`manage_metadata` or `studio.access`.
+
+1. For anything larger than one change, the Builder proposes a plan first.
+2. It changes nothing until the person approves the plan or the change.
+3. A new app goes live once it is approved and passes its checks. A change to
+   an app that already holds records is saved as a draft, and a person
+   publishes it in Studio.
+
+`OS_AI_AUTOPUBLISH_DISABLED=true` makes everything the Builder does a draft.
+
+**`OS_AI_STUDIO_AGENTS` decides which agents are mounted:**
+
+| Value | Result |
+|---|---|
+| Unset | Both, on a single-organization deployment. A multi-organization deployment **refuses to start** until you set it. |
+| `ask` | The assistant only. No building tool exists, in the app or over MCP. |
+| `ask,build` | Both. Metadata belongs to the deployment, not to one organization, so on a multi-organization deployment a change made here reaches every organization. |
+
+**Over MCP.** A client that signs in through the browser with the
+`metadata:write` scope gets the Builder's tools, such as `create_object`,
+`add_field` and `apply_blueprint`, when the Builder is mounted. They save
+drafts only, and a person publishes in Studio. The five tools that
+[MCP](/docs/configure/mcp#build-with-an-agent) describes arrive with 19.0. An
+API key never gets building tools, on either version.
+
+## Moving to 19.0
+
+Do not run a 19.0 preview image in production, and do not upgrade a production
+database to one. When Enterprise on 19.0 is released, moving to it needs a
+database migration, and the way back is the backup
+([Upgrade and Rollback](/docs/operate/upgrade#objectstack-190)). You can
+prepare now by taking stock of the apps you run: each one needs a build for
+ObjectStack 19.
+
+## Next
+
+- [Licensing](/docs/deploy/licensing) — what a license unlocks, and the versions a perpetual license covers.
+- [Docker](/docs/deploy/docker#enterprise-adds) — pin and verify the image.
+- [Upgrade and Rollback](/docs/operate/upgrade) — the procedure every upgrade follows.

@@ -46,13 +46,14 @@ Enterprise is priced **per AI user**, by annual contract.
 | Edition | ObjectOS Community | ObjectOS Cloud | ObjectOS Cloud | ObjectOS Enterprise |
 | Delivery | **self-managed** | cloud | cloud | **self-managed** (private deployment); on cloud by invitation only |
 | Price | **Free** (Apache-2.0) | **Free**, up to 3 users | **$24** / user / mo, or $20 / user / mo billed annually, from 3 users | Per AI user, billed annually, 25 minimum: [contact sales](mailto:sales@objectos.ai) |
-| In-UI AI: "ask your data" | MCP only (bring your own model) | taste | ✓ | ✓ |
-| Building apps in the in-app assistant ([AI Builder](/docs/build/ai-builder), preview) | — (build over MCP) | — | administrators, as drafts a person publishes | administrators, once the operator turns it on |
+| In-UI AI: "ask your data" | MCP only (bring your own model) | taste | ✓ | ✓, as a preview |
+| Building apps in the in-app assistant ([AI Builder](/docs/build/ai-builder), preview) | — (build over MCP) | — | administrators, as drafts a person publishes | people who may design the app |
 | AI governance (action audit, guardrails, permission scoping) | — | — | — | ✓ |
 | Single sign-on with your identity provider | ✓ | — | — | ✓ |
 | Several organizations on one deployment | open source, not in the Community image | — | — | ✓ |
-| Air-gap, SCIM on by default, hierarchy security | — | — | — | ✓ |
-| High availability (several replicas) | — | — | — | in development, not offered yet |
+| Audit log export and streaming, access policy console | — | — | — | ✓ |
+| Customer-managed keys, hierarchy security, SCIM on by default, air-gap | — | — | — | ✓ |
+| Several replicas | — | — | — | preview, without a high-availability promise |
 | Support | community | community | standard | standard; priority and SLA by contract |
 
 ObjectOS Cloud is **Free** (up to 3 users) and **Team** (from 3 seats, with as
@@ -96,14 +97,17 @@ Enterprise is sold as a private deployment, and on Cloud only by invitation.
 - **Enterprise** — licensed ObjectOS on your own infrastructure: one
   edition, a private deployment, sold by contract.
   - **Every feature is included**, whatever the size of the deployment: the
-    in-UI AI, AI governance, hierarchy security, SCIM on by default,
-    customer-managed keys, air-gapped licensing and data residency. You
+    in-UI AI, AI governance, audit log export and streaming, the access
+    policy console, hierarchy security, SCIM on by default,
+    customer-managed keys, air-gapped licensing and data residency. The
+    in-UI AI is a **preview**: you can use it, but it is not part of the
+    contract. You
     **bring your own model / key**: you pay your own LLM cost, with no
     platform AI bill or metering.
   - **Priced per AI user**, billed annually, with a minimum of 25 AI users.
-    The license does not limit the number of nodes. A deployment runs on one
-    node today, with backup and restore; high availability across several
-    replicas is in development and is not offered until it ships.
+    The license does not limit the number of nodes unless your contract does.
+    A deployment runs on one node by default, with backup and restore.
+    Several replicas are a preview, and no high-availability promise.
   - **Bought by contract only**, with invoice payment; there is no card
     checkout. What changes the price is agreed in the contract: priority and
     SLA support, air-gapped deployment, a multi-year price lock, and a

@@ -258,9 +258,8 @@ ObjectOS Community runs **one replica**. Coordination — locks, queues,
 schedules — is in-process, so a second replica would not share it.
 Declaring several replicas (`OS_CLUSTER_REPLICAS` above 1) without a
 license **refuses the boot** rather than run them on per-process locks.
-Multi-node operation is an Enterprise license capability, and today the
-Enterprise kit runs on a single node too — see
-[Multi-node](#multi-node-on-enterprise) below.
+Several replicas need an Enterprise license, where they are a preview — see
+[Several replicas](#several-replicas-preview) below.
 
 ## Upgrade and rollback
 
@@ -287,7 +286,7 @@ mount, upgrades it without touching the image.
 ## Enterprise adds
 
 The licensed Enterprise image runs the same way, and adds a private
-registry, supply-chain verification, a license, and multi-node; its release
+registry, supply-chain verification and a license; its release
 notes name the digest to pin. Your release ships a **deploy bundle** containing a Compose
 stack, an environment template per deployment shape, and a README with the
 commands for your exact version. This section is the decision map for what
@@ -322,12 +321,14 @@ digest; paste it verbatim. Keep the **previous** digest too.
 
 ### The image can tell you what it is
 
-Two different version numbers travel with the image and should not be
-conflated: the **product version** of ObjectOS, and the **compatibility range
-of the ObjectStack runtime** embedded in it, which moves on its own schedule.
-Both — along with the source revisions the image was built from — are
-recorded inside the image itself, as OCI labels and as a machine-readable
-release manifest. You never have to ask us which build you have.
+Since 18.6.0 the Enterprise version **follows the ObjectStack version** it
+embeds: Enterprise 18.6.x runs ObjectStack 18.6. Releases up to 4.5.1 had a
+product number of their own ([Enterprise Releases](/docs/deploy/enterprise-releases)).
+The release, the exact ObjectStack version, the range of ObjectStack versions
+it is compatible with and the source revisions it was built from are recorded
+inside the image itself, as OCI labels and as a machine-readable release
+manifest, `/etc/objectstack/ee-release.json`. You never have to ask us which
+build you have.
 
 That manifest is also the single most useful thing to attach to a support
 request: it is enough to reproduce your exact image.
@@ -356,7 +357,7 @@ without one depends on what you asked it to be:
 - **Single-organization, no license** — the deployment runs as ObjectOS
   Community: the open MCP server, bring your own AI. Nothing bricks.
 - **Single-organization, licensed** — the in-product AI is unlocked on your
-  own infrastructure: the AI Builder and "ask your data".
+  own infrastructure: the AI Builder and "ask your data", both previews.
 - **Multi-organization (a walled tenancy posture), no license** — the runtime
   **exits at startup**, naming the license. Isolation between organizations
   is a licensed capability, and a deployment that asked for isolation must
@@ -381,7 +382,7 @@ available value is accepted; not deciding is not:
 | Decision | Why it cannot default |
 |---|---|
 | **What a new sign-up joins** | Where a membership *is* the tenant boundary, it may only be granted by an explicit act — an invitation, an admin, SSO provisioning. Automatic joining would put a stranger inside an existing organization. |
-| **Which AI agents are mounted** | The "ask" agent reads; the "build" agent **authors metadata** — and metadata is scoped to the deployment, not to an organization. On a shared database, one customer's build turn rewrites the schema every other customer runs on. |
+| **Which AI agents are mounted** | On Enterprise 18.6.0, the "ask" agent answers questions and the "build" agent **authors metadata** — and metadata is scoped to the deployment, not to an organization. On a shared database, one customer's build turn rewrites the schema every other customer runs on, so declare `OS_AI_STUDIO_AGENTS=ask`. |
 
 A single-organization deployment sees neither check.
 
@@ -399,30 +400,52 @@ has to reproduce it:
 4. The reverse proxy begins forwarding only once a replica is genuinely
    answering — not merely spawned.
 
-In production, point the deployment at your **managed** PostgreSQL (and Redis,
-if you cluster) and remove the bundled database services. Give the proxy your
+In production, point the deployment at your **managed** PostgreSQL and leave
+the bundled database out; the bundle has a Compose file for that. One node
+needs no Redis. Give the proxy your
 domain to get automatic HTTPS. The runtime container runs as a non-root user
 and keeps its runtime state on a declared volume.
 
-### Multi-node on Enterprise
+### Several replicas (preview)
 
-**Run the Enterprise kit on a single node today.** The deploy bundle wires
-no cluster driver, so keep `OS_CLUSTER_REPLICAS` at `1` and do not scale the
-app service with `docker compose up --scale`.
+**One node is the default and the topology we support.** It needs no Redis.
+Running several replicas is a **preview** since Enterprise 4.4.0: you can use
+it, it is not part of the contract, and it is not a high-availability promise.
+What it covers is the loss of one replica: the others keep serving. It does not
+cover an upgrade without downtime, a second data center or disaster recovery.
 
-Setting `OS_CLUSTER_REPLICAS` above 1 **refuses the boot**, by design. The
-built-in in-process coordinator keeps locks, counters and pub/sub inside each
-process, so a second replica would silently diverge from the first. Do not
-silence the refusal with `OS_ALLOW_MEMORY_CLUSTER_MULTINODE`, and do not
-bypass it with `--scale`: the compose template ties the replica count and the
-`OS_CLUSTER_REPLICAS` the runtime reads to one variable so they cannot
-disagree.
+Start from `.env.multi-replica.example` in the bundle, which sets all of this
+on top of your `.env`. Every line of the table is required, and a boot without
+one of them is refused:
 
-Multi-node topology is unlocked by the Enterprise license (the node cap is the
-license's `maxNodes`). It is activated by contract, and a cluster driver is
-connected to the bundle when a contract calls for it; no date is committed
-here. High availability is not part of what the kit includes today. If you
-need more than one node, [contact sales](mailto:sales@objectos.ai).
+| Needed | Setting |
+|---|---|
+| Redis, shared by all replicas | `OS_CLUSTER_DRIVER=redis` and `OS_REDIS_URL` |
+| The number of replicas | `OS_CLUSTER_REPLICAS`. Never use `docker compose up --scale`: the runtime would not know about the extra replicas. |
+| The same two keys in every replica | `OS_AUTH_SECRET` and `OS_SECRET_KEY` |
+| One PostgreSQL | `OS_DATABASE_URL`. SQLite is one file per replica and is refused. |
+| Uploads every replica can read | One shared volume on one host, declared with `OS_STORAGE_LOCAL_ROOT_SHARED=true`, or S3 |
+| A license | Several replicas are a licensed capability. If your license sets `maxNodes`, declaring more refuses the boot. |
+
+Know these before you turn it on:
+
+- **An upgrade stops every replica.** Two versions side by side are not
+  supported.
+- **Installing, enabling or removing an app package is refused** while several
+  replicas run (`409 MULTI_REPLICA_PACKAGE_CHANGE_REFUSED`). Go down to one
+  replica, make the change, and go back up.
+- **When Redis is down, the replicas keep serving.** `/api/v1/ready` answers
+  `200` with `degraded` in its body. Alert on that word, not on the status
+  code.
+- **Keep the clocks in step** with NTP when the replicas are on several hosts.
+- Our own test runs used the same runtime built from source, not the released
+  image. Try it on a copy of your deployment first, or
+  [contact sales](mailto:sales@objectos.ai).
+
+Without a cluster driver, `OS_CLUSTER_REPLICAS` above 1 **refuses the boot**, by
+design: locks, counters and messages would stay inside each process and the
+replicas would drift apart. Do not silence that refusal with
+`OS_ALLOW_MEMORY_CLUSTER_MULTINODE`.
 
 Whatever the node count, two rules hold:
 
@@ -437,11 +460,11 @@ Whatever the node count, two rules hold:
 
 The upgrade steps above hold, with the digest in place of the tag:
 
-1. Take the **new digest** from the release notes and read the image's
-   release manifest before rolling it out: confirm the product major line is
-   the one you are on, and check whether the embedded runtime's compatibility
-   range moved. A runtime major-version move means breaking changes
-   underneath — read that release's notes first.
+1. Take the **new digest** from the release notes, and read what to check
+   before that release on
+   [Enterprise Releases](/docs/deploy/enterprise-releases#which-way-to-upgrade).
+   A move to a new ObjectStack major version needs a database migration, and
+   the way back from it is the backup.
 2. Back up the database.
 3. Change the image digest and restart the stack. The migration runs to
    completion before new replicas take traffic.
