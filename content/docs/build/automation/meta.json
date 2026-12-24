@@ -1,4 +1,4 @@
 {
   "title": "Automation",
-  "pages": ["index", "flows", "workflows", "approvals"]
+  "pages": ["index", "flows", "workflows", "approvals", "queues"]
 }

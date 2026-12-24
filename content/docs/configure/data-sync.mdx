@@ -1,0 +1,192 @@
+---
+title: Data Sync
+seoTitle: "Data Sync: Copy External Data into ObjectOS on a Schedule"
+description: Copy rows from an external database into ObjectOS on a schedule, one way, with a record of every run.
+editions: [community, enterprise]
+---
+
+ObjectOS can **copy** rows from an external database into its own database on a
+schedule. The sync is one-way: the source stays in charge, and members can read
+the copies but not edit them.
+
+## Sync or connect?
+
+[Data Sources](/docs/configure/data-sources) covers the other option, reading
+the external database live.
+
+| | Connect live | Sync a copy |
+|---|---|---|
+| Data is | Always current | As fresh as the last run |
+| Load on the source | Every query | Only during a run |
+| If the source is down | Its objects stop answering | The copies stay readable |
+| Can write back | Yes, if you allow it | No |
+
+Choose a sync when the source is slow, often unavailable or must not carry
+your users' queries.
+
+## Set up a sync
+
+A sync has four parts: the source object, the target object, a mapping between
+them, and a job that sets the schedule. The example copies orders from an ERP
+database that is already declared as a datasource named `erp`.
+
+### 1. Describe the source table
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const ErpOrder = ObjectSchema.create({
+  name: 'erp_order',
+  label: 'ERP Order',
+  sharingModel: 'private',
+  datasource: 'erp',
+  external: {
+    remoteName: 'ERP_ORDERS',
+    // remote column → field; map the source key onto `id`
+    columnMap: { ORDER_NO: 'id', UPDATED_AT: 'changed_at', AMOUNT: 'amount' },
+  },
+  fields: {
+    changed_at: Field.datetime({ label: 'Changed At' }),
+    amount: Field.number({ label: 'Amount' }),
+  },
+});
+```
+
+### 2. Declare the target object
+
+`managedBy: 'synced'` makes the object read-only for members. Every write comes
+from the sync.
+
+```ts
+export const OrderCopy = ObjectSchema.create({
+  name: 'order_copy',
+  label: 'Order',
+  sharingModel: 'public_read',
+  managedBy: 'synced',
+  fields: {
+    order_no: Field.text({ label: 'Order No.', required: true }),
+    amount: Field.number({ label: 'Amount' }),
+    source_changed_at: Field.datetime({ label: 'Changed in ERP' }),
+  },
+});
+```
+
+`public_read` is the usual choice, because a copied row has no owner.
+
+### 3. Map the fields and set the schedule
+
+```ts
+import { defineStack, defineJob } from '@objectstack/spec';
+import { defineDatasource } from '@objectstack/spec/data';
+
+const Erp = defineDatasource({
+  name: 'erp',
+  label: 'ERP',
+  driver: 'postgres',
+  schemaMode: 'external',
+  config: { host: 'erp.internal.example.com', port: 5432, database: 'erp', username: 'objectos_readonly' },
+  external: { credentialsRef: 'secret:erp/password' },
+});
+
+export default defineStack({
+  requires: ['automation'], // runs the sync
+  datasources: [Erp],
+  objects: [ErpOrder, OrderCopy],
+  mappings: [
+    {
+      name: 'erp_orders_pull',
+      targetObject: 'order_copy',
+      mode: 'upsert',
+      upsertKey: ['order_no'],
+      fieldMapping: [
+        { source: 'id', target: 'order_no' },
+        { source: 'amount', target: 'amount' },
+        { source: 'changed_at', target: 'source_changed_at' },
+      ],
+      datasourceSource: {
+        object: 'erp_order',
+        watermark: { field: 'changed_at', start: '2026-01-01' },
+        deletePolicy: 'ignore',
+      },
+    },
+  ],
+  jobs: [
+    defineJob({
+      name: 'erp_orders_hourly',
+      schedule: { type: 'cron', expression: '0 * * * *', timezone: 'UTC' },
+      pull: { mapping: 'erp_orders_pull' },
+      retryPolicy: { maxRetries: 2, backoffMs: 60000 },
+    }),
+  ],
+});
+```
+
+- **`upsertKey`** matches a source row to its copy, so a second run updates
+  rows instead of duplicating them.
+- **`watermark`** is the field that tells ObjectOS what is new. Its value must
+  only ever grow, like a last-changed time, and the mapping must copy it to the
+  target. Rows where it is empty are not copied.
+
+### 4. Turn on scheduled work
+
+Scheduled jobs from packages are **off by default** on every deployment. Turn
+them on:
+
+```bash
+OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true
+```
+
+If the deployment serves several organizations, set `organization` on the job
+as well, to say whose data it writes. Create one job per organization.
+
+## What each run reads
+
+The first run starts at `watermark.start`. Each later run continues where the
+last one stopped. If a run fails part-way, the next one continues from the last
+part that finished.
+
+Add `full: true` to `datasourceSource` to read everything from `start` each
+time. Full runs cost more, but they can notice deleted rows.
+
+## Rows deleted at the source
+
+A sync never deletes a copy. It can **mark** it, by filling the hidden field
+`_sync_deleted_at`. The copy stays visible, so filter on that field wherever
+deleted rows should not appear.
+
+| Your source | What to set |
+|---|---|
+| Has a deleted flag or deleted date | `deletedField: 'that_field'` |
+| Removes rows completely | `full: true`, so missing rows are marked |
+| Deletes don't matter | `deletePolicy: 'ignore'`, as in the example |
+
+A sync that is not full must set `deletedField` or `deletePolicy: 'ignore'`.
+`os validate` refuses it otherwise.
+
+## Check the runs
+
+Every run leaves one row in `sys_sync_run`, with how many rows were read,
+created, updated and refused, and the reason if it failed. Rows are kept for 30
+days.
+
+| Result | Meaning |
+|---|---|
+| `completed` | The run finished, even if nothing was new |
+| `degraded` | Some rows were refused, for example by a validation rule |
+| `failed` | The run was refused or stopped. The job's `retryPolicy` applies |
+
+Each copy also records where it came from in hidden fields such as
+`_sync_source` and `_sync_pulled_at`. Only the sync can write them.
+
+## Sync from an API
+
+A mapping can read from a REST or OpenAPI connector instead of a database.
+Replace `datasourceSource` with `connectorSource`. See
+[Jobs: pulling a mapping](https://objectstack.ai/docs/automation/jobs#pulling-a-mapping)
+in the framework docs for its options and limits.
+
+## Where to go next
+
+- [Data Sources](/docs/configure/data-sources) — connect the external database
+- [External Datasources](https://objectstack.ai/docs/data-modeling/external-datasources) — the framework reference for source tables
+- [Environment variables](/docs/reference/environment-variables) — deployment settings
