@@ -4,12 +4,12 @@ seoTitle: "公式字段、动态默认值和 CEL 逻辑"
 description: 计算字段、动态默认值与条件逻辑 —— 元数据需要"思考"的地方，都用同一门 CEL 表达式语言。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 4c94691d64eaae42bb49bfe69035aae77414eb5038b32c992efce1b2768c0aa1
+  source_sha: e58c7fb84654bf6eb26f623bb1e560a2612934aee1ba38f28e909d675d6b08f1
   guide_rev: 1
   mode: auto
 ---
 
-**一门表达式语言，覆盖所有场景。**只要有一段元数据需要计算值或求值条件，ObjectOS 就使用 [CEL](/docs/reference/cel)（谷歌的 Common Expression Language）—— 公式字段、动态默认值、条件可见性、验证条件、流程决策。语法学一次，处处能用。
+**一门表达式语言，覆盖所有场景。** 只要有一段元数据需要计算值或求值条件，ObjectOS 就使用 [CEL](/docs/reference/cel)（谷歌的 Common Expression Language）—— 公式字段、动态默认值、条件可见性、验证条件、流程决策。语法学一次，处处能用。
 
 | 场景 | CEL 在那里做什么 |
 |---|---|
@@ -17,7 +17,7 @@ translation:
 | **动态默认值**（``defaultValue: cel`...` ``） | 在插入时求值，而不是编译时 |
 | **字段谓词**（`visibleWhen`、`readonlyWhen`、`requiredWhen`） | 按条件显示 / 锁定 / 必填某个字段 |
 | **[验证规则](/docs/build/data/validation-rules)**（`condition`） | 标记无效记录 |
-| **[视图](/docs/build/interface/views)**（`visibleOn`、`conditionalFormatting`） | 条件区块与行样式 |
+| **[视图](/docs/build/interface/views)**（`visibleWhen`、`conditionalFormatting`） | 条件区块与行样式 |
 | **[流程](/docs/build/automation/flows)**（决策、Hook 条件） | 按记录状态分支 |
 
 本页讲构建者如何*使用*公式。完整的语言 —— 运算符、标准库、`Expression` 信封 —— 见 [CEL 参考](/docs/reference/cel)。
@@ -52,7 +52,7 @@ export const Invoice = ObjectSchema.create({
 | `expression` | CEL 源码 —— 运行时**唯一**求值的键 |
 | `returnType` | 公式返回什么：`'number'`、`'text'`、`'boolean'`、`'date'` —— 供仪表盘与格式化读取 |
 
-> **警告：**公式字段的 `type` 永远是 `formula`。**不要**给 `Field.formula` 传 `type: 'currency'` 或 `type: 'number'` —— 那会覆盖 `type: 'formula'`，字段就静默地永远不再计算。值的类型请用 `returnType` 声明。
+> **警告：** 公式字段的 `type` 永远是 `formula`。**不要**给 `Field.formula` 传 `type: 'currency'` 或 `type: 'number'` —— 那会覆盖 `type: 'formula'`，字段就静默地永远不再计算。值的类型请用 `returnType` 声明。
 
 ### 日常模式 [#everyday-patterns]
 
@@ -91,14 +91,14 @@ Field.formula({
 })
 ```
 
-> **提示：**CEL 遇到 `null + string` 会抛错，所以拼接时把可能为空的操作数包进 `coalesce(record.x, '')` —— 或者直接用 `joinNonEmpty`，省掉这套仪式。
+> **提示：** CEL 遇到 `null + string` 会抛错，所以拼接时把可能为空的操作数包进 `coalesce(record.x, '')` —— 或者直接用 `joinNonEmpty`，省掉这套仪式。
 
 ### 16.0 新增 [#new-in-160]
 
-- **日期与数字做算术现在是构建期错误。**像 `record.end_date - record.start_date + 1` 或 `today() + 30` 这样的表达式过去总在运行时出错（静默求值为 null）；现在构建会直接拒绝，并在报错中指向 `daysBetween(a, b)`（求跨度）以及 `daysFromNow(n)` / `addDays(d, n)` / `addMonths(d, n)`（移动日期）。
+- **日期与数字做算术现在是构建期错误。** 像 `record.end_date - record.start_date + 1` 或 `today() + 30` 这样的表达式过去总在运行时出错（静默求值为 null）；现在构建会直接拒绝，并在报错中指向 `daysBetween(a, b)`（求跨度）以及 `daysFromNow(n)` / `addDays(d, n)` / `addMonths(d, n)`（移动日期）。
 - **空值守卫三元表达式可以编译了。**`cond ? value : null` —— 例如 `record.end_date != null ? daysBetween(record.start_date, record.end_date) + 1 : null` —— 是让公式在输入就绪前保持空白的推荐写法。
-- **注册了 `floor(x)` / `ceil(x)`。**它们分别向 −∞ / +∞ 取整（所以 `floor(-1.2) == -2`）—— 不像整数除法那样向零取整。
-- **日期与 `today()` 的相等比较现在能匹配了。**时间值会在比较前先做类型归一，因此 `record.due_date == today()` 和 `daysBetween(today(), record.due_date) == 0` 都能按预期工作。
+- **注册了 `floor(x)` / `ceil(x)`。** 它们分别向 −∞ / +∞ 取整（所以 `floor(-1.2) == -2`）—— 不像整数除法那样向零取整。
+- **日期与 `today()` 的相等比较现在能匹配了。** 时间值会在比较前先做类型归一，因此 `record.due_date == today()` 和 `daysBetween(today(), record.due_date) == 0` 都能按预期工作。
 
 ### 公式作为记录标题 [#formula-as-record-title]
 
@@ -175,7 +175,7 @@ notes: Field.textarea({
 
 完整的运算符表与标准库：[CEL 参考](/docs/reference/cel)。
 
-> **警告：**谓词是裸 CEL —— 千万别把字段引用包进花括号。`{record.rating} >= 4` 是一个 **map 字面量**，会导致解析错误；应写成 `record.rating >= 4`。花括号只属于 `{{ … }}` 文本模板。畸形的表达式会导致构建失败并在运行时抛错 —— 它绝不会静默地求值为 `false`。
+> **警告：** 谓词是裸 CEL —— 千万别把字段引用包进花括号。`{record.rating} >= 4` 是一个 **map 字面量**，会导致解析错误；应写成 `record.rating >= 4`。花括号只属于 `{{ … }}` 文本模板。畸形的表达式会导致构建失败并在运行时抛错 —— 它绝不会静默地求值为 `false`。
 
 > **提示：**`has(record.x)` 只要键存在就为 true —— 哪怕值是 `null`。要检查"非空白"，用 `isBlank(...)` 或 `record.x != null`。
 
@@ -203,6 +203,6 @@ notes: Field.textarea({
 | [CEL 参考](/docs/reference/cel) | 完整的语言：运算符、标准库、表达式信封 |
 | [数据模型](/docs/build/data) | 公式字段所在的地方 |
 | [验证规则](/docs/build/data/validation-rules) | 用 CEL 条件拦截坏写入 |
-| [视图](/docs/build/interface/views) | `visibleOn` 与 `conditionalFormatting` 中的 CEL |
+| [视图](/docs/build/interface/views) | `visibleWhen` 与 `conditionalFormatting` 中的 CEL |
 | [流程](/docs/build/automation/flows) | 决策与 Hook 条件中的 CEL |
 | [字段类型](/docs/reference/field-types) | `formula`、`summary`、`autonumber` 等 |

@@ -4,26 +4,29 @@ title: IDE Skills（Claude Code / Cursor / Copilot）
 description: 安裝 ObjectStack Skills，讓 Claude Code、Cursor、Copilot、Codex 等編碼 Agent 正確編寫 ObjectStack 後設資料 —— 也就是 ObjectOS 執行的本體。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 1c4b67992500eaa86e4fac4a8e9f8065f54259b7f639e19d1346d5d317b5fc1f
+  source_sha: 1d7a15d60129ddba391e01a68c7312f1dd942dac27684e07111e2ff0de9e6f41
   guide_rev: 1
   mode: auto
 ---
 
 [AI Builder](./ai-builder) 位於 ObjectOS 內部，跟你租戶的資料庫對話。但有時你希望同樣的領域知識出現在 IDE 裡 —— 當你手工編輯 `*.object.ts`、設計流程，或讓 Cursor 寫一個 CEL 謂詞時。
 
-ObjectStack 提供 **9 個一方 Agent Skill**，教編碼助手如何編寫各類 ObjectStack 後設資料 —— 也就是 ObjectOS 執行的本體。它們通過開放的 [`skills`](https://www.npmjs.com/package/skills) 生態（Vercel Labs）分發，相容 **Claude Code、Cursor、Copilot、Codex、Gemini CLI、Windsurf、Cline、Continue、Roo、Goose、Kiro、opencode** 及 ~50 個其它 Agent。
+ObjectStack 提供 **14 個 Agent Skill**，教編碼助手如何編寫各類 ObjectStack 後設資料 —— 也就是 ObjectOS 執行的本體。它們以 npm 包 [`@objectstack/skills`](https://www.npmjs.com/package/@objectstack/skills) 的形式釋出，版本與其他每個 `@objectstack/*` 包相同，由開放的 [`skills`](https://www.npmjs.com/package/skills) CLI（Vercel Labs）把它們複製到你的 Agent 中。它們相容 **Claude Code、Cursor、Copilot、Codex、Gemini CLI、Windsurf、Cline、Continue、Roo、Goose、Kiro、opencode** 及 ~50 個其它 Agent。
 
 ## 安裝 [#install]
 
-在任何使用 `@objectstack/*` 包的專案裡：
+用 `npm create objectstack@latest` 建立的專案已經帶有這些 Skill。在其他任何使用 `@objectstack/*` 包的專案中，按你的 `@objectstack/spec` 的版本新增該包，然後把它複製到你的 Agent 的 skills 目錄：
 
 ```bash
-npx skills add objectstack-ai/objectstack/skills
+pnpm add -D "@objectstack/skills@$(node -p "require('@objectstack/spec/package.json').version")"
+npx skills@1.7.2 experimental_sync --agent claude-code --copy -y
 ```
 
-CLI 會檢測你配置了哪些 Agent（`.claude/`、`.cursor/`、`.github/copilot/`、`AGENTS.md` 等），並把 Skill 寫到正確位置。隨時重跑可拉取最新版本。
+在 `--agent` 之後寫上你自己的 Agent。請保留 `--copy`：沒有它，CLI 會寫入指向 `node_modules` 的連結，而倉庫的克隆中沒有這個目錄。
 
-> 不改 `package.json`，不做全域性安裝。Skill 是被提交進倉庫的純 Markdown —— 整個團隊（包括 CI Agent）共享同一份指令。
+> Skill 是純 Markdown 檔案。把它們連同 `skills-lock.json` 一起提交，這樣整個團隊 —— 以及 CI Agent —— 共享同一份指令。
+
+手邊只有 `os` CLI？`os skills install` 會把同一份目錄複製到 `.claude/skills/`，`os skills status` 則會說明它是否一致。
 
 ## 你拿到什麼 [#what-you-get]
 
@@ -38,6 +41,11 @@ CLI 會檢測你配置了哪些 Agent（`.claude/`、`.cursor/`、`.github/copil
 | `objectstack-api` | REST 端點、認證提供商、即時通道、錯誤信封、批次/版本化約定 |
 | `objectstack-i18n` | 翻譯包、locale 回退、覆蓋率 |
 | `objectstack-formula` | CEL 表示式 —— 公式欄位、校驗/共享/可見性謂詞、條件 |
+| `objectstack-upgrade` | 把專案遷移到更新的 ObjectStack 版本 |
+| `objectstack-ask` | 用應用的資料回答問題 |
+| `objectstack-mcp-build` | 通過 MCP 連線構建應用 |
+| `objectstack-project` | 專案如何規劃、測試和交付 |
+| `objectui` | 用 ObjectUI 引擎構建介面 |
 
 每個 Skill **作用域感知** —— 它告訴 Agent 何時載入自己、何時讓位給兄弟 Skill，這樣 Claude 就不會用 platform Skill 去建模物件、或用 data Skill 寫 CEL 表示式。
 
@@ -53,7 +61,7 @@ skills/objectstack-data/
 └── rules/                # optional deep-dive rules
 ```
 
-`SKILL.md` 的 frontmatter 就是 `skills add` 讀取的內容，用以把 Skill 路由到正確的 Agent 表面：
+`SKILL.md` 的 frontmatter 告訴 Agent 何時載入該 Skill：
 
 ```yaml
 ---
@@ -83,7 +91,7 @@ metadata:
 
 ## 升級 [#updating]
 
-Skill 跟隨 `@objectstack/spec` 版本。升級 spec 包後重跑 `npx skills add objectstack-ai/objectstack/skills`，可讓你的 Agent 與最新的 Zod schema、CEL 輔助函式、後設資料詞彙保持同步。
+Skill 隨你的 ObjectStack 版本一起變化。升級時，把 `@objectstack/skills` 與其他 `@objectstack/*` 包一起升級，再次執行上面的 `experimental_sync` 命令，並提交它所做的更改。
 
 ## 相關 [#related]
 

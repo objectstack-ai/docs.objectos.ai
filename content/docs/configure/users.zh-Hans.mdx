@@ -3,20 +3,20 @@ title: 用户与组织
 description: 搭建业务单元树、添加和邀请用户、管理成员资格与团队，以及开通服务账号。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: b196256973c869eb90df98eb14987f85c2762e3ec3b5bdf578f3be8d33b5344c
+  source_sha: 4e0e9a5193171bd14fc29e5bad420b671e6da8d7943bb446f8d24e2faf05283a
   guide_rev: 1
   mode: auto
 ---
 
-关于你的部署中*都有谁*的一切——人员、他们所在的组织树、他们协作的团队，以及代表他们行事的服务账号——都在 **Setup → People & Organization**（人员与组织，`/apps/setup`）中管理。
+关于你的部署中*都有谁*的一切——人员、他们所在的组织树、他们协作的团队，以及代表他们行事的服务账号——都在 **Setup → Users & Organization**（人员与组织，`/apps/setup`）中管理。
 
 底层的身份对象（`sys_user`、`sys_organization`、`sys_member`、`sys_business_unit`、`sys_team`、`sys_invitation`、`sys_api_key` ……）存在你的项目数据库中；每个对象表示什么，参见[身份层表格](/docs/configure/permissions#layer-1--identity)。
 
-> **90% 的日常管理就是把人分配到岗位。**岗位、其背后的权限集以及安全基线都随平台和你安装的应用一起交付。你的工作是人这一侧——本页所讲的内容——以及分配这一侧，后者在[权限分配](/docs/configure/permissions/managing-access)中讲解。
+> **90% 的日常管理就是把人分配到岗位。** 岗位、其背后的权限集以及安全基线都随平台和你安装的应用一起交付。你的工作是人这一侧——本页所讲的内容——以及分配这一侧，后者在[权限分配](/docs/configure/permissions/managing-access)中讲解。
 
 ## 搭建组织（业务单元） [#build-the-organization-business-units]
 
-**Setup → People & Organization → Business Units**（业务单元）。
+**Setup → Users & Organization → Business Units**（业务单元）。
 
 业务单元树是访问模型中*唯一*的层级结构：它决定可见性深度（`unit`、`unit_and_below`）和委派管理边界。在初始上线时搭好它，之后仅在组织架构调整时再修改。
 
@@ -36,7 +36,7 @@ translation:
 
 ## 添加人员 [#add-people]
 
-**Setup → People & Organization → Users**（用户）。三条入口，都是一等公民：
+**Setup → Users & Organization → Users**（用户）。三条入口，都是一等公民：
 
 | 路径 | 何时使用 | 会发生什么 |
 |---|---|---|
@@ -44,7 +44,9 @@ translation:
 | **Create User**（创建用户，工具栏） | 不想走邮件流程——或只有手机号的员工 | 创建可直接登录的账户（邮箱和/或手机号）；生成的临时密码只显示**一次**，并强制首次登录时修改密码 |
 | **Import**（导入，工具栏） | 从 CSV/Excel 批量入职 | 带列映射和 dry-run 预览的向导；每批最多 500 行。可选择登录策略——默认的 **auto**（16.0）会邀请所有可送达的行，仅对无法送达的行回退到一次性临时密码；也可以显式选择：无密码（首次通过 OTP/魔法链接/重置链接登录）、发送邀请，或一次性临时密码 |
 
-待接受的邀请列在 **Setup → People & Organization → Invitations**（邀请）下。
+待接受的邀请列在 **Setup → Users & Organization → Invitations**（邀请）下。
+
+**在 ObjectOS Cloud 上**，工具栏有所不同，因为登录在 ObjectOS Cloud 而不是在环境中进行。不提供 **Invite User**、**Create User** 和密码选项。管理员改为拥有 **Add User**（一个人）和 **Import Users**（CSV 文本，最多 500 行）：每个人在添加时就带有其岗位、权限集和经理，没有密码，并由 ObjectOS Cloud 邀请加入组织。参见[组织与成员 → 在 ObjectOS Cloud 上添加人员](/docs/cloud/organization#adding-people-on-objectos-cloud)。
 
 除非你开放自助注册，否则人们无法自己创建账户：从 ObjectStack 17.3 起，注册受众默认为**仅限邀请**，这三条路径就是人员进入的方式。无论受众设置为什么，它们都有效。要让人们自行注册，参见[认证 → 谁可以注册](/docs/configure/authentication#who-may-sign-up-objectstack-173)。
 
@@ -101,7 +103,7 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 ## 团队 [#teams]
 
-**Setup → People & Organization → Teams**（团队）。团队是扁平的协作组：共享规则和记录共享可以指向它们，但它们从不承载权限集。当一个跨部门的群组需要看到某批记录，而又不想改变任何人的职能或组织树时，就用团队。
+**Setup → Users & Organization → Teams**（团队）。团队是扁平的协作组：共享规则和记录共享可以指向它们，但它们从不承载权限集。当一个跨部门的群组需要看到某批记录，而又不想改变任何人的职能或组织树时，就用团队。
 
 ## 用户生命周期 [#user-lifecycle]
 
@@ -126,22 +128,22 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 1. 为该集成 **Create User**（创建用户，无需邀请）。
 2. 为它分配能覆盖该集成所涉对象的最小权限集——绝不要用管理员权限集。
-3. 为它签发 API Key，可在 **Setup → Connect an Agent**（接入 Agent）中操作，或通过 REST：
+3. 以该用户的身份登录，在 **Account → Developer → API Keys** 中或通过 REST 签发 API Key；Key 始终属于签发它的人：
 
 ```bash
 curl -b cookies.txt -X POST https://crm.example.com/api/v1/keys
-# → { "key": "osk_..." }  — shown once; store it in your secret manager
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }  — shown once
 ```
 
 Key 的用法、请求头和轮换见 [API 访问](/docs/configure/api-access)；用 Key 接入 AI Agent 见[接入 AI 工具（MCP）](/docs/configure/mcp)。
 
 ## FAQ [#faq]
 
-**新用户几乎什么都看不到——是坏了吗？**不是：这正是基线在正常工作。每个已认证用户都获得叠加式的 `member_default` 基线；真正的访问权限在你分配岗位时到来。
+**新用户几乎什么都看不到——是坏了吗？** 不是：这正是基线在正常工作。每个已认证用户都获得叠加式的 `member_default` 基线；真正的访问权限在你分配岗位时到来。
 
-**部门还是团队？**部门 = 业务单元（层级、可见性）。团队 = 扁平的共享群组。
+**部门还是团队？** 部门 = 业务单元（层级、可见性）。团队 = 扁平的共享群组。
 
-**能删除内置权限集吗？**不能——`member_default`、`organization_admin` 这类权限集是平台基线。随应用交付的权限集可以被覆盖（overlay），或干脆不分配。
+**能删除内置权限集吗？** 不能——`member_default`、`organization_admin` 这类权限集是平台基线。随应用交付的权限集可以被覆盖（overlay），或干脆不分配。
 
 ## 下一步 [#where-to-go-next]
 

@@ -1,0 +1,186 @@
+---
+title: 使用 Okta 的 SSO
+seoTitle: "使用 Okta 单点登录（OIDC 和 SAML 2.0）"
+description: 用 OIDC 或 SAML 2.0 把 Okta 接入 ObjectOS —— 在 Okta 和 Setup → SSO Providers 中要粘贴的确切 URL 和值、登录所需的 Okta 策略、域名验证，以及组到权限集的映射。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: eac91885b8d8ae8c5272ed3a8bca459d11bc0be9b5ba747442ae940470d892ce
+  guide_rev: 1
+  mode: auto
+---
+
+本指南把一个 Okta 组织接入 ObjectOS，让人们用自己的 Okta 账户登录。它涵盖两种协议：选择一种，然后按对应的一节操作。ObjectOS 一侧的所有操作都在控制台的 **Setup → Login & Security → SSO Providers** 中进行（该页面是什么、它与在代码中配置 OAuth 提供商有何不同，参见[身份认证](/docs/configure/authentication#setup--sso-providers)）。
+
+以下步骤和值已在真实的 Okta 组织和 ObjectOS Enterprise 上端到端验证。Microsoft Entra ID 有自己的指南：[使用 Microsoft Entra ID 的 SSO](/docs/configure/sso-entra-id)。
+
+## OIDC 还是 SAML [#oidc-or-saml]
+
+| | OIDC | SAML 2.0 |
+|---|---|---|
+| 适用情形 | 从头开始配置。推荐。 | 你组织的身份提供商标准只允许 SAML。 |
+| Okta 签名密钥轮换 | 自动获取；ObjectOS 中无需更改。 | 用 **Edit SAML Settings** 粘贴新证书（参见[证书轮换](#certificate-rotation-saml)）。 |
+| 组 → 权限集 | 支持 | 支持 |
+
+每个邮箱域名只注册**一个**提供商。人们会按其在登录页面输入的邮箱地址的域名路由到提供商。
+
+## 开始之前 [#before-you-start]
+
+- **已开启 SSO 的 ObjectOS。** 在自托管部署上，在 `.env` 中设置 `OS_SSO_ENABLED=true` 并重启（`docker compose up -d`）。在 ObjectOS Cloud 上，参见[在 ObjectOS Cloud 上](#on-objectos-cloud)。
+- ObjectOS 中的**平台管理员账户**。注册提供商、验证其域名和映射组都是平台管理员的操作。
+- **你的邮箱域名的 DNS 访问权限**，用于发布一条 TXT 记录（参见[验证你的邮箱域名](#verify-your-email-domain)）。
+- **一个 Okta 管理员账户。**
+- **ObjectOS 的公开 `https://` 地址。** 本指南把它写作 `https://objectos.example.com`；请在各处替换为你自己的地址。
+
+### 在 Okta 中粘贴的 URL [#the-urls-you-paste-in-okta]
+
+每个 URL 都以你在 ObjectOS 中给该提供商设定的 **Provider ID** 结尾。本指南使用 `okta-oidc` 和 `okta-saml`；如果你选择其他 ID，在这些 URL 中也要使用它们。两侧必须完全一致。
+
+| Okta 字段 | 值 |
+|---|---|
+| OIDC：**Sign-in redirect URIs** | `https://objectos.example.com/api/v1/auth/sso/callback/okta-oidc` |
+| SAML：**Single sign-on URL**（即 ACS URL） | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/acs/okta-saml` |
+| SAML：**Audience URI (SP Entity ID)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/metadata?providerId=okta-saml` |
+
+SAML 实体 ID 同时也是 ObjectOS 的 SP 元数据地址：提供商注册之后，在浏览器中打开它，即可核对 Okta 应有的实体 ID 和 ACS URL。
+
+## 方案 A：OIDC [#option-a-oidc]
+
+### 在 Okta 中 [#in-okta]
+
+1. **Applications → Applications → Create App Integration。** 选择 **OIDC - OpenID Connect** 和 **Web Application**。
+2. 在新应用上：
+   - **Sign-in redirect URIs**：上表中的 OIDC URL。
+   - **Client authentication**：**Client secret**。
+   - **Assignments**：分配应当能够登录的组（或人员）。
+
+   保存，然后复制 **Client ID** 和 **Client secret**。
+3. **Security → API → Authorization Servers → `default`。**
+   - **Claims → Add Claim**（仅当你要把组映射到权限集时）：Name 为 `groups`，Include in token type 为 **ID Token**、**Always**，Value type 为 **Groups**，Filter 为 **Matches regex** `.*`（或只匹配你要映射的组的更窄的过滤器）。
+   - **Access Policies → Add Policy**，分配给第 1 步的应用，并带有一条允许 **Authorization Code** 授权类型的规则。
+
+   > **这条策略是必需的。** 如果授权服务器没有针对该应用的访问策略，Okta 会让此人登录，然后应答 *You are not allowed to access this app*（不允许你访问此应用），因此登录永远到不了 ObjectOS。
+
+4. **登录策略。** 多因素认证和其他所有登录规则都留在 Okta 中：ObjectOS 不会给 SSO 登录另加第二因素。应用使用分配给它的**认证策略**（**Security → Authentication Policies**）；新应用通常会得到组织的默认策略，它可能要求两个因素。这对日常使用者没有问题。当你用未登记第二因素的账户测试时，请创建一条单独的策略，其唯一的规则允许仅用 **Password**，并把它分配给测试应用 —— 而不是你的组织所使用的应用。
+
+### 在 ObjectOS 中 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SSO Provider**：
+
+| 字段 | 值 |
+|---|---|
+| Provider ID | `okta-oidc` —— 与重定向 URI 末尾的 ID 相同 |
+| Issuer URL | `https://YOUR-OKTA-DOMAIN/oauth2/default` |
+| Email Domain | 你的人员的邮箱地址的域名，例如 `acme.com` |
+| Client ID / Client Secret | 第 2 步得到的值 |
+| Map: Groups claim | `groups` —— 如果不映射组，则留空 |
+
+其他字段都留空：ObjectOS 会从 issuer 的发现文档读取 Okta 的端点。客户端密钥以加密方式存储，不会再次显示；要替换它，使用 **Edit OIDC Settings**。
+
+下一步：[验证你的邮箱域名](#verify-your-email-domain)，然后[登录](#signing-in)。
+
+## 方案 B：SAML 2.0 [#option-b-saml-20]
+
+### 在 Okta 中 [#in-okta]
+
+1. **Applications → Applications → Create App Integration。** 选择 **SAML 2.0**。
+2. **Configure SAML**：
+   - **Single sign-on URL**：上表中的 ACS URL。勾选 **Use this for Recipient URL and Destination URL**。
+   - **Audience URI (SP Entity ID)**：上表中的 SP 实体 ID。
+   - **Name ID format**：`EmailAddress`。**Application username**：`Email`。
+   - **Attribute Statements**（格式为 **Basic**，名称与下表完全一致）：
+
+     | Name | Value |
+     |---|---|
+     | `email` | `user.email` |
+     | `givenName` | `user.firstName` |
+     | `surname` | `user.lastName` |
+
+   - **Group Attribute Statements**（仅当你要映射组时）：Name 为 `groups`，Filter 为 **Matches regex** `.*`（或更窄的过滤器）。
+
+   这些是 ObjectOS 默认读取的属性名，因此 ObjectOS 一侧无需映射。没有 `givenName` 和 `surname` 时，新账户会以邮箱地址命名。如果你的 Okta 应用已经在发送其他名称（例如单个 `name` 属性），请改为在 ObjectOS 中映射它们：注册表单上的 **Map: Display name attribute**，或提供商上的 **Edit Attribute Mapping**。
+3. **Assignments**：分配应当能够登录的组（或人员）。
+4. **Sign On** 标签页 → **View SAML setup instructions**。复制 **Identity Provider Single Sign-On URL**、**Identity Provider Issuer** 和 **X.509 Certificate**。
+
+### 在 ObjectOS 中 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SAML Provider**：
+
+| 字段 | 值 |
+|---|---|
+| Provider ID | `okta-saml` —— 与 ACS URL 和实体 ID 末尾的 ID 相同 |
+| IdP Entity ID | Okta 的 **Identity Provider Issuer**（形如 `http://www.okta.com/exk…`） |
+| Email Domain | 你的人员的邮箱地址的域名 |
+| IdP SSO URL | Okta 的 **Identity Provider Single Sign-On URL** |
+| IdP Signing Certificate | X.509 证书 |
+| NameID Format | 留空 |
+| Map: Groups attribute | `groups` —— 如果不映射组，则留空 |
+
+当 Okta 发送上述属性名时，其他 **Map:** 字段都留空。然后在浏览器中打开 SP 实体 ID 的 URL，核对它显示的实体 ID 和 ACS URL 与 Okta 应用中的一致。
+
+下一步：[验证你的邮箱域名](#verify-your-email-domain)，然后[登录](#signing-in)。
+
+### 保持 IdP 发起的登录关闭 [#leave-idp-initiated-sign-in-off]
+
+从 Okta 仪表板磁贴发起登录（IdP 发起的登录）对每个新提供商都是关闭的，本指南也保持它关闭：人们从 ObjectOS 登录页面开始。关闭时，点击 Okta 磁贴不会让任何人登录。对于 SAML 提供商，请保持 **Allow IdP-Initiated Sign-In**（在 **Edit Sign-In Options** 下）关闭，直到某个版本包含 [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) 的修复：未经请求的 SAML 响应不会与 ObjectOS 发出的请求绑定，而 NameID 不是邮箱地址的响应可能创建第二个账户。
+
+### 证书轮换（SAML） [#certificate-rotation-saml]
+
+当 Okta 切换到新的签名证书时，在 ObjectOS 获得该证书之前，它会拒绝用该证书签名的登录。不停机轮换的步骤：
+
+1. 在 Okta 中创建新证书，但保持旧证书处于活动状态。
+2. 在 ObjectOS 中，对该提供商运行 **Edit SAML Settings**：在 **New IdP Signing Certificate** 中粘贴新证书，并开启 **Keep trusting the current certificate**。此时 ObjectOS 两者都接受。
+3. 在 Okta 中，把新证书设为活动证书。
+4. 再次运行 **Edit SAML Settings**，填入新证书但不开启 **Keep trusting the current certificate**，以移除旧证书。
+
+不要为了更换证书而删除并重新注册提供商：删除提供商会解除每个通过它登录的人的关联。
+
+## 验证你的邮箱域名 [#verify-your-email-domain]
+
+提供商会路由邮箱地址属于其域名的所有人，因此在提供商让任何人登录之前，ObjectOS 可以要求你证明自己控制该域名：
+
+- **ObjectOS Enterprise** 默认要求。在域名通过验证之前，通过该提供商的每次登录都会被拒绝，提示 *Provider domain has not been verified*。在 `.env` 中设置 `OS_SSO_DOMAIN_VERIFICATION=false` 可关闭这项要求；每次启动都会记录一行 `[sso]` 日志，说明当前处于哪种状态。
+- **ObjectOS Cloud** 始终要求，且无法关闭。
+- **ObjectOS Community** 不要求，除非你设置 `OS_SSO_DOMAIN_VERIFICATION=true`。
+
+验证步骤：
+
+1. 在 **Setup → Login & Security → SSO Providers** 中，对该提供商运行 **Request Domain Verification**。它会显示一次 DNS TXT 记录：名称是 `_better-auth-token-okta-oidc.acme.com`（你的 Provider ID 和域名），值是一次性令牌。把两者都复制下来；该请求 7 天内有效。
+2. 在你的域名的 DNS 服务商处发布该 TXT 记录。
+3. 对该提供商运行 **Verify Domain**。记录可以解析时，**Domain Verified** 会变为开启。如果 ObjectOS 还看不到该记录，请等待 DNS 传播后再运行一次。
+
+ObjectOS 从它自己的服务器查询该记录，因此该服务器的 DNS 解析器必须能看到它。更改提供商的邮箱域名会清除其验证状态。
+
+## 把 Okta 的组映射到权限集 [#map-okta-groups-to-permission-sets]
+
+提供商上有组 claim（OIDC）或组属性（SAML）时，每次登录都会授予映射到此人 Okta 组的[权限集](/docs/configure/permissions/permission-sets)：
+
+1. 在 `/_console/apps/setup/sys_idp_group_mapping` 打开 **IdP Group Mappings** 列表（Setup 的菜单中没有它的入口），选择 **Map SSO Group**。
+2. **SSO Provider ID**：`okta-oidc`（或 `okta-saml`）。
+3. **Group Display Name**：Okta 组的名称，与 Okta 发送的完全一致。Okta 发送的是组名而不是 ID，因此把 **Group External ID** 留空。
+4. **Permission Set**：该组成员获得的权限集。
+
+映射在每个成员**下一次**登录时生效：被加入该组的人在下次登录时获得权限集，被移出的人在下次登录时失去它。组只能授予普通权限集 —— 管理员权限集会被拒绝，因此 IdP 组永远不会让任何人成为管理员。如果你在 Okta 中重命名了组，请用新名称再次保存映射。
+
+## 登录 [#signing-in]
+
+人们从 ObjectOS 登录页面登录：输入工作邮箱地址并选择 **Sign in with SSO**，随后会被带到 Okta。
+
+- **未受邀的人。** 在默认的注册设置下（[谁可以注册](/docs/configure/authentication#who-may-sign-up-objectstack-173)），没有账户也没有邀请的人首次进行 SSO 登录会被拒绝，并且不会创建账户。可以先邀请人们（**Setup → Users → Invite User**），或者对该提供商运行 **Edit Sign-In Options** 并开启 **Allow Just-in-Time Provisioning**：此后他们的首次 SSO 登录会创建账户，在 Users 列表中显示为 **IdP-Provisioned**。
+- **邮箱相同但从未关联到该提供商的现有账户**会被拒绝（`account_not_linked`）。这可以防止身份提供商接管并非由它创建的账户。
+- **退出登录**只结束 ObjectOS 会话。Okta 会话仍然保留，因此在同一浏览器上下一次 **Sign in with SSO** 会直接进入，无需密码。在共用电脑上，请同时退出 Okta（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。
+- **登录被拒绝时**，登录页面可能会提示*登录链接已过期或已被使用*，即使原因并非如此（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。真正的原因在页面的 **Technical details** 和服务器日志中。
+
+## 在 ObjectOS Cloud 上 [#on-objectos-cloud]
+
+在 ObjectOS Cloud 上，通过你自己的身份提供商登录属于包含此功能的套餐 —— 目前是 Enterprise，ObjectOS Cloud 仅通过邀请开通它（参见[套餐](/docs/cloud/plans-and-seats#enterprise)）。在这样的套餐上：
+
+- 以环境管理员的身份，在你的**环境**的控制台（`https://YOUR-ENVIRONMENT-DOMAIN/_console`）中的 **Setup → Login & Security → SSO Providers** 下配置。在上面的每个 URL 中，把 `objectos.example.com` 替换为环境的域名。
+- **必须进行域名验证**，且无法关闭：请在任何人登录之前验证域名。
+- 至少注册了一个提供商之后，**Sign in with SSO** 会出现在登录页面上，位于 **Continue with ObjectOS Cloud** 旁边。
+
+## 已知限制 [#known-limitations]
+
+| 限制 | 应对办法 | 跟踪 |
+|---|---|---|
+| IdP 发起的 SAML 登录可能创建第二个账户，并且即时创建的账户的邮箱不会与提供商已验证的域名核对 | 保持 **Allow IdP-Initiated Sign-In** 关闭；从人们自己无法编辑的属性映射邮箱 | [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) |
+| 退出登录会保留 Okta 会话；某些拒绝会提示登录链接已过期 | 在共用电脑上退出 Okta；查看 **Technical details** | [objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087) |

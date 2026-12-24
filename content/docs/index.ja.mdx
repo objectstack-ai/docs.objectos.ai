@@ -4,7 +4,7 @@ seoTitle: "ドキュメント：開始、構築、デプロイ、運用"
 description: "ObjectOS Community は無料のセルフホスト版、ObjectOS Cloud はホスト型のエディション、ObjectOS Enterprise はセルフマネージドのライセンス制のエディションです。オントロジーはあなたのものです。"
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 123c1a581ea751d63d86248622bfad140df4734ff612796d94910cf56add1a60
+  source_sha: ee2756d97fe3477c4bde5268c7b51380b99e2f7d47e24a95979f7f2cead8d625
   guide_rev: 1
   mode: auto
 ---
@@ -33,9 +33,9 @@ translation:
 
 | 今使っているもの | 課題 | ObjectOS が提供するもの |
 |---|---|---|
-| **Retool / Appsmith** | UI ビルダーは優れているが、データは彼らのクラウドにあり、料金はユーザー数に比例して増える | ホスト型（ObjectOS Cloud）またはあなたのネットワーク内（ObjectOS Enterprise）。オントロジーはオープンソースの ObjectStack（Apache-2.0）の通常のメタデータで、そのランタイムへのエクスポートは計画中です。シート課金なし、AI シートのみ |
+| **Retool / Appsmith** | UI ビルダーは優れているが、データは彼らのクラウドにあり、料金はユーザー数に比例して増える | ホスト型（ObjectOS Cloud）またはあなたのネットワーク内（ObjectOS Enterprise）。オントロジーはオープンソースの ObjectStack（Apache-2.0）の通常のメタデータで、そのランタイムへのエクスポートは計画中です。ObjectOS Enterprise の課金は AI ユーザーのみ |
 | **Supabase / Firebase** | BaaS は速いがベンダーロックイン。設計上マルチテナント SaaS | 同じ開発体験（自動 API、認証、ストレージ）ですが、定義はあなたのものです。自社のデータベース上で ObjectOS Enterprise を、自分のマシン上で ObjectOS Community を実行できます。ObjectOS Cloud からオープンな ObjectStack ランタイムへのエクスポートは計画中です |
-| **Salesforce / NetSuite** | 強力なプラットフォームだが、カスタマイズは苦痛で、シート単価は目が飛び出るほど高い | 馴染みのある語彙（オブジェクト、フィールド、権限セット、共有ルール）ですが、定義は AI が書き、エージェントが操作するオープンなオントロジーで、Apache-2.0 の ObjectStack ランタイムの通常のメタデータです。そのランタイムへのエクスポートは計画中です。ホスト型でもセルフマネージドでも、シート課金なし。閲覧者と AI を使わないユーザーは無料です |
+| **Salesforce / NetSuite** | 強力なプラットフォームだが、カスタマイズは苦痛で、シート単価は目が飛び出るほど高い | 馴染みのある語彙（オブジェクト、フィールド、権限セット、共有ルール）ですが、定義は AI が書き、エージェントが操作するオープンなオントロジーで、Apache-2.0 の ObjectStack ランタイムの通常のメタデータです。そのランタイムへのエクスポートは計画中です。ホスト型またはセルフマネージド。ObjectOS Enterprise では、閲覧者と AI を使わないユーザーは無料です |
 | **自前で構築（Next + Prisma + NextAuth）** | RBAC、監査、ファイルアップロード、設定、Webhook、ジョブを毎回作り直す | 本来のビジネスロジックを出荷できます。プラットフォームの配管はすでに揃っています |
 
 ## 標準で得られるもの [#what-you-get-out-of-the-box]

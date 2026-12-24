@@ -4,7 +4,7 @@ seoTitle: "os start または os init で ObjectOS Community をローカルで�
 description: "オープンソースのランタイムである ObjectOS Community で、ゼロから動作するアプリまで。ひとつの CLI、ひとつのコマンドで、アカウントも Docker も不要です。"
 editions: [community]
 translation:
-  source_sha: bed9cbcbd6c31277a094254f03451896401e0a13835b0e02db7d6b843c39122b
+  source_sha: c0a7957d92a1b9ee0fa9efa07d8cc3c748a53f93baa27f02e93835fb84ac7f75
   guide_rev: 1
   mode: auto
 ---
@@ -92,7 +92,7 @@ os start
 
 AI が計画を提案し、あなたが承認すると、メタデータが稼働します。REST エンドポイント、生成されたビュー、監査ログのエントリ、権限によるゲートです。ファイルの編集も再起動もありません。語彙の全体は [構築 → AI Builder](/docs/build/ai-builder)を参照してください。
 
-> **IDE で手書きしていますか？** `npx skills add objectstack-ai/objectstack/skills`を実行すると、Claude Code / Cursor / Copilot / Codex に、ObjectStack メタデータ（ObjectOS が実行するオントロジー）を実際の Zod スキーマに沿って作成する方法を教えられます。[構築 → IDE スキル](/docs/build/ai-skills)を参照してください。
+> **IDE で手書きしていますか？** ObjectStack スキルをインストールすると、Claude Code / Cursor / Copilot / Codex に、ObjectStack メタデータ（ObjectOS が実行するオントロジー）を実際の Zod スキーマに沿って作成する方法を教えられます。[構築 → IDE スキル](/docs/build/ai-skills)を参照してください。
 
 ### マーケットプレイスからアプリをインストールする [#install-an-app-from-the-marketplace]
 
@@ -217,8 +217,8 @@ export default task;
 
 - **`/api/v1/data/my_app_task`**：作成、読み取り、更新、削除を、フィルター、ソート、ページネーション付きで（[REST API](/docs/reference/rest-api)）。サインインした呼び出し元にのみ応答するので、まず開発用管理者としてサインインしてください（下記）。
 - **生成された一覧、フォーム、レコードページ**：スキャフォールドはまだアプリを宣言していないため、Console 内にそれらへのリンクはありません。`http://localhost:3000/_console/apps/setup/my_app_task` を開いてください。
-- **権限セットエディターの Task 行**：Setup → Permission Sets でセットを開き、*Design in Studio* を選びます。そのセットに対する作成、読み取り、編集、削除です。
-- **監査ログのエントリ**：作成、更新、削除のそれぞれが、Setup → Audit Logs に一覧表示されます。
+- **権限セットエディターの Task 行**：Setup → Access & Sharing → Positions and Permissions で、Studio でセットを開きます。そのセットに対する作成、読み取り、編集、削除です。
+- **監査ログのエントリ**：作成、更新、削除のそれぞれが、Setup → Audit & Data → Audit Log に一覧表示されます。
 
 ```bash
 curl -c cookies.txt -H 'Content-Type: application/json' \

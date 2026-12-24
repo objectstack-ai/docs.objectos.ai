@@ -5,7 +5,7 @@ seoTitle: "生產就緒：加固、金鑰、CORS、上線"
 description: 在生產環境中安全執行自管理 ObjectOS 部署的檢查清單 —— 響應頭、金鑰、速率限制、CORS、啟動守衛、定時任務和保留期。
 editions: [community, enterprise]
 translation:
-  source_sha: 0d1f08122f21ab1bab4439881d84e8ef4cd8c08c847bfc56516c59fbcc0d48c2
+  source_sha: 5e0648f3c532cb0b652869cb1c1f8247e38fe78a3760734ec35f4deae86b89e3
   guide_rev: 1
   mode: auto
 ---
@@ -57,7 +57,7 @@ curl -I https://app.example.com
 在反向代理之後，呼叫者的地址就是代理的地址，除非應用設定了
 `server.trustProxy: true` —— 並且只有在代理會在每個請求上覆蓋 `X-Forwarded-For`
 時才這樣設定，否則呼叫者就能自己選擇地址。計數器儲存在記憶體中，按程序計算。登入
-可以在 **Setup → Authentication** 中設定它自己更嚴格的預算。
+可以在 **Setup → Login & Security → Sign-in Methods** 中設定它自己更嚴格的預算。
 
 如果限制應該放在邊緣 —— 入口或閘道器 —— 可以從這樣的預算開始：
 
@@ -82,11 +82,11 @@ OS_CORS_ORIGIN=https://portal.example.com,https://admin.example.com
 
 有兩個為開發準備的應急開關。它們都不應出現在生產環境中：
 
-- **`OS_ALLOW_DRIVER_CONNECT_FAILURE` 未設定。**啟動時無法連線的資料庫會拒絕啟動，
+- **`OS_ALLOW_DRIVER_CONNECT_FAILURE` 未設定。** 啟動時無法連線的資料庫會拒絕啟動，
   所以錯誤的 `OS_DATABASE_URL`、輪換過的密碼或被關閉的網路路徑都是一次失敗的部署
   —— 而不是一個"已啟動"、卻對每個請求都返回 500 的伺服器。這個開關會在沒有資料庫
   的情況下啟動，並且永遠不會重新連線。
-- **`OS_ALLOW_DEGRADED_TENANCY` 未設定。**一個要求多個組織、卻沒有組織執行時的部署
+- **`OS_ALLOW_DEGRADED_TENANCY` 未設定。** 一個要求多個組織、卻沒有組織執行時的部署
   會拒絕啟動；這個開關讓它在缺少隔離的情況下啟動。
 
 ## 定時任務是一項決策 [#scheduled-work-is-a-decision]

@@ -4,20 +4,20 @@ title: 使用者與組織
 description: 搭建業務單元樹、新增和邀請使用者、管理成員資格與團隊，以及開通服務賬號。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: b196256973c869eb90df98eb14987f85c2762e3ec3b5bdf578f3be8d33b5344c
+  source_sha: 4e0e9a5193171bd14fc29e5bad420b671e6da8d7943bb446f8d24e2faf05283a
   guide_rev: 1
   mode: auto
 ---
 
-關於你的部署中*都有誰*的一切——人員、他們所在的組織樹、他們協作的團隊，以及代表他們行事的服務賬號——都在 **Setup → People & Organization**（人員與組織，`/apps/setup`）中管理。
+關於你的部署中*都有誰*的一切——人員、他們所在的組織樹、他們協作的團隊，以及代表他們行事的服務賬號——都在 **Setup → Users & Organization**（人員與組織，`/apps/setup`）中管理。
 
 底層的身份物件（`sys_user`、`sys_organization`、`sys_member`、`sys_business_unit`、`sys_team`、`sys_invitation`、`sys_api_key` ……）存在你的專案資料庫中；每個物件表示什麼，參見[身份層表格](/docs/configure/permissions#layer-1--identity)。
 
-> **90% 的日常管理就是把人分配到崗位。**崗位、其背後的許可權集以及安全基線都隨平臺和你安裝的應用一起交付。你的工作是人這一側——本頁所講的內容——以及分配這一側，後者在[許可權分配](/docs/configure/permissions/managing-access)中講解。
+> **90% 的日常管理就是把人分配到崗位。** 崗位、其背後的許可權集以及安全基線都隨平臺和你安裝的應用一起交付。你的工作是人這一側——本頁所講的內容——以及分配這一側，後者在[許可權分配](/docs/configure/permissions/managing-access)中講解。
 
 ## 搭建組織（業務單元） [#build-the-organization-business-units]
 
-**Setup → People & Organization → Business Units**（業務單元）。
+**Setup → Users & Organization → Business Units**（業務單元）。
 
 業務單元樹是訪問模型中*唯一*的層級結構：它決定可見性深度（`unit`、`unit_and_below`）和委派管理邊界。在初始上線時搭好它，之後僅在組織架構調整時再修改。
 
@@ -37,7 +37,7 @@ translation:
 
 ## 新增人員 [#add-people]
 
-**Setup → People & Organization → Users**（使用者）。三條入口，都是一等公民：
+**Setup → Users & Organization → Users**（使用者）。三條入口，都是一等公民：
 
 | 路徑 | 何時使用 | 會發生什麼 |
 |---|---|---|
@@ -45,7 +45,9 @@ translation:
 | **Create User**（建立使用者，工具欄） | 不想走郵件流程——或只有手機號的員工 | 建立可直接登入的賬戶（郵箱和/或手機號）；生成的臨時密碼只顯示**一次**，並強制首次登入時修改密碼 |
 | **Import**（匯入，工具欄） | 從 CSV/Excel 批次入職 | 帶列對映和 dry-run 預覽的嚮導；每批最多 500 行。可選擇登入策略——預設的 **auto**（16.0）會邀請所有可送達的行，僅對無法送達的行回退到一次性臨時密碼；也可以顯式選擇：無密碼（首次通過 OTP/魔法連結/重置連結登入）、傳送邀請，或一次性臨時密碼 |
 
-待接受的邀請列在 **Setup → People & Organization → Invitations**（邀請）下。
+待接受的邀請列在 **Setup → Users & Organization → Invitations**（邀請）下。
+
+**在 ObjectOS Cloud 上**，工具欄有所不同，因為登入在 ObjectOS Cloud 而不是在環境中進行。不提供 **Invite User**、**Create User** 和密碼選項。管理員改為擁有 **Add User**（一個人）和 **Import Users**（CSV 文本，最多 500 行）：每個人在新增時就帶有其崗位、許可權集和經理，沒有密碼，並由 ObjectOS Cloud 邀請加入組織。參見[組織與成員 → 在 ObjectOS Cloud 上新增人員](/docs/cloud/organization#adding-people-on-objectos-cloud)。
 
 除非你開放自助註冊，否則人們無法自己建立賬戶：從 ObjectStack 17.3 起，註冊受眾預設為**僅限邀請**，這三條路徑就是人員進入的方式。無論受眾設定為什麼，它們都有效。要讓人們自行註冊，參見[認證 → 誰可以註冊](/docs/configure/authentication#who-may-sign-up-objectstack-173)。
 
@@ -102,7 +104,7 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 ## 團隊 [#teams]
 
-**Setup → People & Organization → Teams**（團隊）。團隊是扁平的協作組：共享規則和記錄共享可以指向它們，但它們從不承載許可權集。當一個跨部門的群組需要看到某批記錄，而又不想改變任何人的職能或組織樹時，就用團隊。
+**Setup → Users & Organization → Teams**（團隊）。團隊是扁平的協作組：共享規則和記錄共享可以指向它們，但它們從不承載許可權集。當一個跨部門的群組需要看到某批記錄，而又不想改變任何人的職能或組織樹時，就用團隊。
 
 ## 使用者生命週期 [#user-lifecycle]
 
@@ -127,22 +129,22 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 1. 為該整合 **Create User**（建立使用者，無需邀請）。
 2. 為它分配能覆蓋該整合所涉物件的最小許可權集——絕不要用管理員許可權集。
-3. 為它簽發 API Key，可在 **Setup → Connect an Agent**（接入 Agent）中操作，或通過 REST：
+3. 以該使用者的身份登入，在 **Account → Developer → API Keys** 中或通過 REST 簽發 API Key；Key 始終屬於簽發它的人：
 
 ```bash
 curl -b cookies.txt -X POST https://crm.example.com/api/v1/keys
-# → { "key": "osk_..." }  — shown once; store it in your secret manager
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }  — shown once
 ```
 
 Key 的用法、請求頭和輪換見 [API 訪問](/docs/configure/api-access)；用 Key 接入 AI Agent 見[接入 AI 工具（MCP）](/docs/configure/mcp)。
 
 ## FAQ [#faq]
 
-**新使用者幾乎什麼都看不到——是壞了嗎？**不是：這正是基線在正常工作。每個已認證使用者都獲得疊加式的 `member_default` 基線；真正的訪問許可權在你分配崗位時到來。
+**新使用者幾乎什麼都看不到——是壞了嗎？** 不是：這正是基線在正常工作。每個已認證使用者都獲得疊加式的 `member_default` 基線；真正的訪問許可權在你分配崗位時到來。
 
-**部門還是團隊？**部門 = 業務單元（層級、可見性）。團隊 = 扁平的共享群組。
+**部門還是團隊？** 部門 = 業務單元（層級、可見性）。團隊 = 扁平的共享群組。
 
-**能刪除內建許可權集嗎？**不能——`member_default`、`organization_admin` 這類許可權集是平臺基線。隨應用交付的許可權集可以被覆蓋（overlay），或乾脆不分配。
+**能刪除內建許可權集嗎？** 不能——`member_default`、`organization_admin` 這類許可權集是平臺基線。隨應用交付的許可權集可以被覆蓋（overlay），或乾脆不分配。
 
 ## 下一步 [#where-to-go-next]
 

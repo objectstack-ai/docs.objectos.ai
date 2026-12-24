@@ -4,7 +4,7 @@ seoTitle: "权限模型：岗位、权限集、记录访问"
 description: 身份、岗位、权限集、记录访问和字段安全 —— 整个访问模型尽在一页。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 62da1addaebe59555e84667986dd672e36ad681514d179b84709100b01fc0b61
+  source_sha: e4ddac0c587c86df7dc035d53e3cc25ad7d77800a687f9aceae0d732997985f2
   guide_rev: 1
   mode: auto
 ---
@@ -160,8 +160,7 @@ Field security       For those records, which FIELDS are readable / writable?
 
 - **解释引擎**（`explain(principal, object, operation)`）按顺序报告每一层的
   判定 —— 所需权限、对象 CRUD、字段安全、OWD 基线、共享、行级安全 —— 并逐层
-  归因。Studio 的 **Access** 支柱把它呈现为"Why can this user access?"面板。
-  解释另一个用户需要 `manage_users` 能力。
+  归因。在 Studio 中，打开一个权限集并选择 **Explain access**。解释另一个用户需要 `manage_users` 能力。
 - `/_console/` 会按求值结果显示任何用户的有效权限。
 - 审计日志（`sys_audit_log`）记录与权限相关的变更 —— 授权、角色分配、权限集
   编辑。

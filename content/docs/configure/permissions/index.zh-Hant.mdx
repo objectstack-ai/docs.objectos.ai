@@ -5,7 +5,7 @@ seoTitle: "許可權模型：崗位、許可權集、記錄訪問"
 description: 身份、崗位、許可權集、記錄訪問和欄位安全 —— 整個訪問模型盡在一頁。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 62da1addaebe59555e84667986dd672e36ad681514d179b84709100b01fc0b61
+  source_sha: e4ddac0c587c86df7dc035d53e3cc25ad7d77800a687f9aceae0d732997985f2
   guide_rev: 1
   mode: auto
 ---
@@ -161,8 +161,7 @@ Field security       For those records, which FIELDS are readable / writable?
 
 - **解釋引擎**（`explain(principal, object, operation)`）按順序報告每一層的
   判定 —— 所需許可權、物件 CRUD、欄位安全、OWD 基線、共享、行級安全 —— 並逐層
-  歸因。Studio 的 **Access** 支柱把它呈現為"Why can this user access?"面板。
-  解釋另一個使用者需要 `manage_users` 能力。
+  歸因。在 Studio 中，開啟一個許可權集並選擇 **Explain access**。解釋另一個使用者需要 `manage_users` 能力。
 - `/_console/` 會按求值結果顯示任何使用者的有效許可權。
 - 審計日誌（`sys_audit_log`）記錄與許可權相關的變更 —— 授權、角色分配、許可權集
   編輯。

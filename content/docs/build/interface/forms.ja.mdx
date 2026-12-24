@@ -1,0 +1,178 @@
+---
+title: フォーム
+seoTitle: "フォーム：作成と編集、セクション、送信後"
+description: 1 つのフラットなフィールドの集合から作成フォームと編集フォームをレイアウトし、ずれを生まずにフィールドをセクションにまとめ、送信後に起こることを制御します。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 189c702f20040422d1dae265fffc800bc3bfb3c81866862f9f687acfd04707d7
+  guide_rev: 1
+  mode: auto
+---
+
+**フォームはオブジェクトのフィールドの投影であり、2 つ目のフィールドリストではありません。** フィールドはオブジェクトで一度だけ宣言し、作成フォームと編集フォームはそこからレイアウトされます。データの意味（型、検証、デフォルト、フィールドレベルのセキュリティ）がフォームに置かれることはないので、フォームがずれてデータについて偽ることはありません。
+
+このページは、そのレイアウト（作成と編集、グループ化、順序）と、送信されたフォームが次に何をするかについて説明します。公開リンクやアクションのために自分で書くフォームは、`form` アイテムとして宣言します。[ビュー → フォーム](/docs/build/interface/views#forms)を参照してください。
+
+## 作成フォーム ≠ 編集フォーム [#create-form--edit-form]
+
+新規レコードのフォームはいくつかの必須項目だけを尋ね、編集フォームはレコード全体をセクションに分けて表示するべきです。**2 つのフォームを作成しないでください。** どちらもオブジェクトから生まれ、作成時に省くものは、各フィールドにすでにある意図が示します。
+
+| フィールドの手がかり | 作成フォームへの影響 |
+|:--|:--|
+| `required: true` | 作成時に表示**しなければなりません**。`showOnCreate: false` を併記すると拒否されます |
+| `showOnCreate: false` | 作成時には**省かれます**。編集、レコードページ、リストには引き続き表示されます |
+| `readonly` / 数式 / ロールアップ / 自動採番 / システムが記録するもの | 作成時には**決して**表示しません。設定できないからです |
+| `defaultValue` がある | 自動で埋まるので、`showOnCreate: false` の有力な候補です |
+| `hidden` | デフォルトではどこにも表示しません |
+| `group` | フィールドが属するセクション。オブジェクトがそのグループを `fieldGroups` で宣言した場合 |
+| *宣言の順序* | これがデフォルトの表示順序**です**。`field.order` はありません |
+
+### 作成時にフィールドを省く [#leave-a-field-out-of-create]
+
+新しいレコードで尋ねるべきでないフィールドに印を付けます。
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data'
+
+export const Contact = ObjectSchema.create({
+  name: 'showcase_contact',
+  label: 'Contact',
+  fields: {
+    name:    Field.text({ label: 'Full name', required: true, group: 'contact' }),
+    email:   Field.email({ label: 'Email', required: true, group: 'contact' }),
+    company: Field.text({ label: 'Company', group: 'work' }),
+    // Edit-time only: the create form does not ask for it.
+    notes:   Field.text({ label: 'Notes', maxLength: 4000, group: 'notes', showOnCreate: false }),
+  },
+  fieldGroups: [
+    { key: 'contact', label: 'Contact' },
+    { key: 'work',    label: 'Work' },
+    { key: 'notes',   label: 'Notes' },
+  ],
+})
+```
+
+新規フォームは Contact と Work のセクションを描き、編集フォームは 3 つすべてを描きます。Studio では、フィールドの **Show on create** スイッチが同じキーを書き込みます。
+
+新規と編集は、自分で書いたフォームを読み込みません。フォームをそれらに結び付けるキーはありません。`addRecord.formView` と、ビューコンテナの `form` / `formViews` は削除されました。何からも開かれない `form` アイテムは、作成にも編集にも影響しません。
+
+| 本当に必要なこと | 使うもの |
+|:--|:--|
+| 作成時に尋ねるフィールドを減らす | 省くフィールドに `showOnCreate: false` |
+| セクションが宣言の順序と異なる | `fieldGroups` と、各グループ自身の `fields` のリスト |
+| フィールドやセクションがときどきだけ表示される | フィールドまたはグループの `visibleWhen` |
+| ウィザード、または独自の文言を持つ入力の流れ | `type: 'form'` のアクションで開く [`form` アイテム](/docs/build/interface/views#forms) |
+
+作成のフィールドは編集のフィールドの*同じ順序とグループの*サブセットなので、「4 つのフィールドでクイック作成 → 保存 → 完全なレコードに着地」が視覚的に途切れません。
+
+### ダイアログかページか [#dialog-or-page]
+
+フォームをどこで開くかは別の選択で、オブジェクトの `editMode` で決めます。`'modal'`（デフォルト）は、作成と編集を現在のビューの上のダイアログで開きます。`'page'` は、それぞれにブックマークできる独自のページを与え、長いフォームに向いています。
+
+## フィールドのグループ化と順序 [#field-grouping-and-order]
+
+モデルはフラットなフィールドの集合です。グリッドはフラットな列を表示します。フォームにはセクションが必要です。これは矛盾ではありません。1 つのフラットな集合を、異なるレンズを通して見ているのです。
+
+| レンズ | フィールドの形 | 理由 |
+|:--|:--|:--|
+| オブジェクトの定義 | フラット | モデルは*どんなデータが存在するか*を記述します |
+| テーブル / グリッド | フラットな列 | グリッドはレコード × フィールドの行列です |
+| フォーム / レコードページ | グループ化されたセクション | 1 件のレコードを読む人間には区切りが必要です |
+
+グループ化の概念は **2 つ**あります。区別しておいてください。
+
+**1. 意味上のグループ化：`fieldGroups` + `field.group`（オブジェクト上）。** フィールドの論理的な居場所です。モデルとともに移動し、作成フォーム、編集フォーム、レコードページにセクションを与えます。
+
+```ts
+// Keys of an object; its name and label are omitted.
+fieldGroups: [
+  { key: 'contact', label: 'Contact' },
+  { key: 'status',  label: 'Status' },
+],
+fields: {
+  name:  Field.text({ label: 'Full name', group: 'contact' }),
+  email: Field.email({ label: 'Email',    group: 'contact' }),
+  stage: Field.select({
+    label: 'Stage',
+    group: 'status',
+    options: [
+      { label: 'Lead', value: 'lead' },
+      { label: 'Customer', value: 'customer' },
+    ],
+  }),
+}
+```
+
+セクションを作るのは `fieldGroups` の側で、列挙した順に作ります。どのエントリも宣言していない `group` はセクションを作りません。そのフィールドはグループのないフィールドとともに描かれ、`os lint` が報告します（`field-group-undeclared`）。グループは、順序を決めるために自身の `fields` を列挙し、レコードページで 1 つまたは 2 つの `columns` を取り、`visibleWhen` で自身を隠すこともできます。
+
+**2. レイアウト上のグループ化：`sections`（`form` アイテム上）。** 自分で書いた 1 つのフォームの明示的な配置です。どのフィールドを、どのセクションに、何列（`columns`）で置くか、折りたたみ可能か。そのフォームだけに適用されます。
+
+```ts
+import { defineForm } from '@objectstack/spec'
+
+export const ContactIntakeForm = defineForm({
+  name: 'showcase_contact.intake',
+  object: 'showcase_contact',
+  type: 'simple',
+  sections: [
+    { name: 'contact', label: 'Contact', columns: 2, fields: ['name', 'email', 'phone'] },
+    { name: 'status',  label: 'Status',  columns: 2, fields: ['stage'] },
+  ],
+})
+```
+
+**順序は作成した順序です。** `field.order` はありません。オブジェクト上のフィールドの宣言の順序が、どこでもデフォルトの表示順序であり、`sections`（とその中のフィールド）は順序付きのリストです。
+
+> **「グループ」の罠。** グリッドビューの `groupByField` は、フィールドの*値*で **レコード（行）** をグループ化します。`stage = qualified` の行がすべてまとまります。フォームのセクションは **フィールド（列）** を視覚的にグループ化します。同じ言葉で、無関係な 2 つの軸です。グリッドのグループがフォームをセクションに分けることは決してありません。
+
+## 送信後に起こること [#what-happens-after-submit]
+
+送信後の体験を制御するには、`form` アイテムに `submitBehavior` を追加します。
+
+```ts
+// Keys of a form; its other keys are omitted.
+submitBehavior: {
+  kind: 'thank-you',
+  title: 'Thanks!',
+  message: 'A specialist will reach out within 24 hours.',
+}
+```
+
+| `kind` | 動作 |
+|:--|:--|
+| `thank-you` | フォームを確認パネル（`title`、`message`）に置き換えます |
+| `redirect` | `delayMs`（デフォルト 0）の後に、アプリ内のパスである `url` へ移動します |
+| `continue` | 次の回答のためにフォームをリセットします。キオスク、一括入力向けです |
+| `next-record` | キュー内の次のレコードに進みます（内部モード） |
+
+省略すると、公開フォームはお礼のパネルを表示し、内部のフォームは作成したばかりのレコードを開きます。
+
+`redirect` の `url` は、1 つの `/` で始まる相対パスでなければなりません。送信されたレコードのフィールドを `{{record.field_name}}` として含められます（`/records/{{record.id}}`）。`https://example.com/thanks` のような絶対アドレスは拒否されるので、フォームが訪問者を別のサイトに送ることはできません。
+
+公開フォームと内部フォームのどちらも、`?prefill_<field>=<value>` という URL パラメータに従います。メールのリンクやキャンペーンページからフォームに値を入れておけます。事前入力は UX の近道であって、権限のすり抜けではありません。値はやはり検証と、（公開フォームの場合は）サーバー側のフィールドのホワイトリストを通ります。
+
+```
+/_console/f/contact-us?prefill_company=Acme&prefill_email=ada@example.com
+/_console/forms/lead.quick_create?prefill_lead_source=event_booth_2026
+```
+
+## レコードの詳細はフォームのバインディングではなくロールで決まる [#record-detail-is-driven-by-roles-not-a-form-binding]
+
+フォームをレコード詳細画面に固定するオブジェクトレベルのキーはありません。詳細のレンダリングは、オブジェクトの画面をまたぐ**意味上のロール**から導き出されます。`nameField`（表示名）、`highlightFields`（最も重要なフィールドの帯）、`stageField`（ライフサイクルのステージ）、そして `fieldGroups` + `Field.group`（フォーム、モーダル、詳細ページで共有されるセクション分け）です。ロールから導き出せる以上の特注のレイアウトがレコードページに必要なときは、そのオブジェクトにカスタムの[ページ](/docs/build/interface/pages)を割り当てます。
+
+## アンチパターン [#anti-patterns]
+
+- **手で作成した 2 つの完全なフィールドリスト**（`contact_create_form` + `contact_edit_form`）。ずれることが確実です。
+- **フィールドの型 / 検証 / 選択肢をフォームで書き直すこと。** データの意味はオブジェクトにだけ置きます。
+- **作成や編集を形作るために `form` アイテムを書くこと。** どちらもそれを読み込みません。`fieldGroups` と `showOnCreate` を使ってください。
+- **フォームを満たすためにデータモデルに構造的な入れ子を加えること。** モデルはフラットのままにし、フォームがグループ化します。
+
+## 次に進む [#where-to-go-next]
+
+| ページ | 理由 |
+|:--|:--|
+| [ビュー](/docs/build/interface/views) | `form` アイテムの宣言、フォームの種類、公開フォームの共有 |
+| [データモデル](/docs/build/data) | フィールドとその意図が宣言される場所 |
+| [アクション](/docs/build/interface/actions) | フォームを開く `type: 'form'` のアクション |
+| [ページ](/docs/build/interface/pages) | 導出されたレイアウトを超えるカスタムのレコードページ |
+| [権限](/docs/configure/permissions) | フォームが従うフィールドレベルのセキュリティ |

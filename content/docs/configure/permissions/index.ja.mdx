@@ -4,7 +4,7 @@ seoTitle: "権限モデル：ポジション、権限セット、レコードア
 description: アイデンティティ、ポジション、権限セット、レコードアクセス、フィールドのセキュリティ。アクセスモデルの全体を 1 ページで。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 62da1addaebe59555e84667986dd672e36ad681514d179b84709100b01fc0b61
+  source_sha: e4ddac0c587c86df7dc035d53e3cc25ad7d77800a687f9aceae0d732997985f2
   guide_rev: 1
   mode: auto
 ---
@@ -135,7 +135,7 @@ ObjectStack 13 以降、所有者のフィールドを持つカスタムオブ�
 
 ## 診断と監査 [#diagnose--audit]
 
-- **explain エンジン**（`explain(principal, object, operation)`）は、必要な権限、オブジェクトの CRUD、フィールドのセキュリティ、OWD のベースライン、共有、行レベルセキュリティの各層の判定を順に、層ごとの帰属とともに報告します。Studio の **Access** の柱は、これを「Why can this user access?」パネルとして表示します。ほかのユーザーについて説明するには `manage_users` 機能が必要です。
+- **explain エンジン**（`explain(principal, object, operation)`）は、必要な権限、オブジェクトの CRUD、フィールドのセキュリティ、OWD のベースライン、共有、行レベルセキュリティの各層の判定を順に、層ごとの帰属とともに報告します。Studio で権限セットを開き、**Explain access** を選びます。ほかのユーザーについて説明するには `manage_users` 機能が必要です。
 - `/_console/` は、任意のユーザーの実効的な権限を、評価されるとおりに表示します。
 - 監査ログ（`sys_audit_log`）は、権限に関わる変更（付与、ロールの割り当て、権限セットの編集）を記録します。
 - 拒否されたリクエストは失敗したルール（オブジェクトの権限か、レコードアクセスか、フィールドのセキュリティか）を記録するので、サポートは「なぜこれが見えないのか？」に素早く答えられます。

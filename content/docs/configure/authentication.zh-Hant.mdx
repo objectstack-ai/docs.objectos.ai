@@ -2,10 +2,10 @@
 # @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
 title: 認證
 seoTitle: "認證：OAuth、OIDC/SSO 和裝置流程"
-description: 配置登入、會話、OAuth、OIDC/SSO 以及裝置流程。
+description: 配置登入、會話、OAuth、OIDC/SSO、在 Setup 中註冊的 SSO 提供商（OIDC 和 SAML 2.0），以及裝置流程。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: f5ecbdd5472f71c9839f722534cf88e4aba12301b053b26ef38e7fa713fc91f3
+  source_sha: 84861309d65da3db4217b71d7017ecb1b5b0d0840900724c2ababade6b034c5d
   guide_rev: 1
   mode: auto
 ---
@@ -20,7 +20,7 @@ ObjectOS 使用由 Better Auth 驅動的 ObjectStack 認證外掛。認證是專
 - 會話管理；
 - 密碼重置和郵箱驗證；
 - Google、GitHub、Microsoft、Apple 等社交 OAuth Provider；
-- Okta、Entra ID、Keycloak、Ping 等企業級 OIDC/SSO；
+- 通過你的身份提供商（Okta、Entra ID、Keycloak、Ping ……）進行企業級單點登入，使用 OIDC 或 SAML 2.0，由管理員在 [Setup → SSO Providers](#setup--sso-providers) 中註冊；
 - 雙因素認證；
 - Passkey/WebAuthn；
 - 魔法連結；
@@ -29,8 +29,7 @@ ObjectOS 使用由 Better Auth 驅動的 ObjectStack 認證外掛。認證是專
 
 ## 誰可以註冊（ObjectStack 17.3+） [#who-may-sign-up-objectstack-173]
 
-自助註冊**預設關閉**。誰可以自己建立賬戶由一個設定決定，即
-**Setup → Authentication → Audience**：
+自助註冊**預設關閉**。誰可以自己建立賬戶由一個設定決定，即 **Setup → Login & Security → Sign-in Methods** 的 **Audience** 分組：
 
 | 受眾 | 誰可以註冊 |
 |---|---|
@@ -58,8 +57,7 @@ SSO 在每種設定下都可用（參見[使用者](/docs/configure/users#add-pe
 > 意味著 `invite_only`，而且升級時不會有任何失敗 —— 依賴開放註冊的部署只是不再
 > 接受註冊。要保留它，請選擇 `open`（並配一個自助註冊許可權集）。
 
-受眾與**成員策略**是兩個不同的決定（**Setup → Authentication → Membership**，
-或 `OS_AUTH_MEMBERSHIP_POLICY` —— 參見
+受眾與**成員策略**是兩個不同的決定（同一頁面的 **Membership** 分組，或 `OS_AUTH_MEMBERSHIP_POLICY` —— 參見
 [環境變數](/docs/reference/environment-variables#multi-organization-deployments)）。
 受眾決定某人*能否*成為使用者；成員策略決定新使用者加入*哪個組織*。
 
@@ -109,7 +107,9 @@ Provider 回撥 URL 取決於 Provider 型別。ObjectStack 暴露了兩條不�
 | Provider 型別 | 回撥路徑 |
 |---|---|
 | 內建社交（Google、GitHub、Microsoft、Apple ……） | `/api/v1/auth/callback/<provider>` |
-| 通用 OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping ……） | `/api/v1/auth/oauth2/callback/<provider>` |
+| 在程式碼中配置的通用 OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping ……） | `/api/v1/auth/oauth2/callback/<provider>` |
+
+在 **Setup → SSO Providers** 中註冊的 SSO 提供商使用第三組路徑，列在[該節](#setup--sso-providers)中。
 
 示例：
 
@@ -122,9 +122,9 @@ https://crm.example.com/api/v1/auth/oauth2/callback/entra
 
 在 ObjectOS 中啟用 Provider 前，先在身份提供方的應用註冊中配置匹配的 redirect URI。
 
-## 企業級 OIDC/SSO [#enterprise-oidcsso]
+## 在配置中設定企業級 OIDC/SSO [#enterprise-oidcsso-in-configuration]
 
-OIDC Provider 註冊為通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/callback/<provider>` 路徑。典型配置需要：
+本節講的是由應用包或部署的配置所宣告的 OIDC Provider（通用 OAuth2 途徑，`genericOAuth`）。它們註冊為通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/callback/<provider>` 路徑。若要改為讓管理員從控制台新增身份提供商而無需更改配置，請使用 [Setup → SSO Providers](#setup--sso-providers)。典型配置需要：
 
 | 欄位 | 說明 |
 |---|---|
@@ -136,6 +136,33 @@ OIDC Provider 註冊為通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/call
 | Scopes | 通常為 `openid email profile` |
 
 對客戶部署，優先使用 OIDC discovery URL，而不是手工配置 authorization/token/userinfo 端點。
+
+## Setup → SSO Providers [#setup--sso-providers]
+
+平臺管理員在 **Setup → Login & Security → SSO Providers** 中連線組織自己的身份提供商，使用 **OIDC** 或 **SAML 2.0**，無需改動配置。它與上文在配置時宣告的提供商是不同的途徑：它的提供商儲存在資料庫中，在控制台中新增和更改，並使用自己的回撥路徑。每個身份提供商使用一種途徑，不要兩種都用。
+
+| | 配置（`genericOAuth`，見上文） | Setup → SSO Providers |
+|---|---|---|
+| 誰新增提供商 | 編輯包或部署配置的人 | 平臺管理員，在控制台中 |
+| 協議 | OIDC / OAuth2 | OIDC 和 SAML 2.0 |
+| OIDC 回撥 | `/api/v1/auth/oauth2/callback/<provider>` | `/api/v1/auth/sso/callback/<provider id>` |
+| SAML ACS URL | — | `/api/v1/auth/sso/saml2/sp/acs/<provider id>` |
+| SAML SP 實體 ID | — | `/api/v1/auth/sso/saml2/sp/metadata?providerId=<provider id>` |
+| 人們如何到達提供商 | 由應用的配置決定 | **Sign in with SSO**：人們輸入工作郵箱，按其域名路由 |
+| 域名驗證、即時建立賬戶、組 → 許可權集對映 | — | 按提供商設定 |
+
+開啟 SSO 之後該頁面才會出現：在自託管部署上是 `OS_SSO_ENABLED=true`；在 ObjectOS Cloud 上，是包含與你的身份提供商單點登入的套餐。平臺管理員從列表中：
+
+- 註冊提供商 —— **Register SSO Provider**（OIDC）或 **Register SAML Provider** —— 並指定它的 **Provider ID**（上述 URL 的最後一段）以及由它負責登入的人員的**郵箱域名**；
+- 用 **Request Domain Verification** 和 **Verify Domain** 證明域名歸屬（一條 DNS TXT 記錄）。ObjectOS Enterprise 和 ObjectOS Cloud 要求先完成這一步，提供商才能讓任何人登入；在 Enterprise 上，`OS_SSO_DOMAIN_VERIFICATION=false` 可以關閉它；
+- 設定 **Edit Sign-In Options**：**Allow Just-in-Time Provisioning**（在首次登入時建立賬戶，而不是要求邀請）、**Allow IdP-Initiated Sign-In**，以及僅限 OIDC 的 **Read Claims From the ID Token Only**；
+- 之後用 **Edit OIDC Settings**、**Edit SAML Settings**（例如更換簽名證書）、**Edit Attribute Mapping** 和 **Edit Groups Claim** 調整提供商；
+- 在 **IdP Group Mappings** 列表上用 **Map SSO Group** 把身份提供商的組對映到許可權集。Setup 的選單中沒有該列表的入口；請開啟 `/_console/apps/setup/sys_idp_group_mapping`。
+
+分步指南，給出兩側需要貼上的確切值：
+
+- [使用 Okta 的 SSO](/docs/configure/sso-okta) —— OIDC 和 SAML 2.0；
+- [使用 Microsoft Entra ID 的 SSO](/docs/configure/sso-entra-id) —— OIDC 和 SAML 2.0。
 
 ## 平臺 SSO [#platform-sso]
 

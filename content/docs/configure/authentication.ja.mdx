@@ -1,10 +1,10 @@
 ---
 title: 認証
 seoTitle: "認証：OAuth、OIDC/SSO、デバイスフロー"
-description: サインイン、セッション、OAuth、OIDC/SSO、デバイスフローを設定します。
+description: サインイン、セッション、OAuth、OIDC/SSO、Setup で登録する SSO プロバイダー（OIDC と SAML 2.0）、デバイスフローを設定します。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: f5ecbdd5472f71c9839f722534cf88e4aba12301b053b26ef38e7fa713fc91f3
+  source_sha: 84861309d65da3db4217b71d7017ecb1b5b0d0840900724c2ababade6b034c5d
   guide_rev: 1
   mode: auto
 ---
@@ -19,7 +19,7 @@ ObjectOS は、Better Auth を基盤とする ObjectStack の認証プラグイ�
 - セッションの管理
 - パスワードのリセットとメールアドレスの確認
 - Google、GitHub、Microsoft、Apple などのソーシャル OAuth プロバイダー
-- Okta、Entra ID、Keycloak、Ping などのエンタープライズ OIDC/SSO
+- 自社の ID プロバイダー（Okta、Entra ID、Keycloak、Ping など）を通じた、OIDC または SAML 2.0 によるエンタープライズのシングルサインオン。管理者が [Setup → SSO Providers](#setup--sso-providers) で登録します。
 - 二要素認証
 - パスキー / WebAuthn
 - マジックリンク
@@ -28,7 +28,7 @@ ObjectOS は、Better Auth を基盤とする ObjectStack の認証プラグイ�
 
 ## 誰がサインアップできるか（ObjectStack 17.3+） [#who-may-sign-up-objectstack-173]
 
-セルフ登録は**デフォルトで閉じています**。誰が自分のアカウントを作成できるかは、**Setup → Authentication → Audience** という 1 つの設定で決まります。
+セルフ登録は**デフォルトで閉じています**。誰が自分のアカウントを作成できるかは、**Setup → Login & Security → Sign-in Methods** の **Audience** グループという 1 つの設定で決まります。
 
 | Audience | サインアップできる人 |
 |---|---|
@@ -47,7 +47,7 @@ Audience は、セルフサービスのすべての経路を判定します。�
 
 > **17.2 以前からのアップグレード：** 以前は、Audience が宣言されていなければ、メール / パスワードによるサインアップが開いていることを意味していました。今は `invite_only` を意味し、アップグレード時に何も失敗しません。開いたサインアップに頼っていたデプロイメントは、単にそれを受け付けなくなります。維持するには、（セルフ登録用の権限セットとともに）`open` を選んでください。
 
-Audience は**メンバーシップのポリシー**（**Setup → Authentication → Membership**、または `OS_AUTH_MEMBERSHIP_POLICY`。[環境変数](/docs/reference/environment-variables#multi-organization-deployments)を参照）とは別の判断です。Audience は、そもそも誰かがユーザーになれる*かどうか*を決め、メンバーシップのポリシーは、新しいユーザーが*どの組織*に参加するかを決めます。
+Audience は**メンバーシップのポリシー**（同じページの **Membership** グループ、または `OS_AUTH_MEMBERSHIP_POLICY`。[環境変数](/docs/reference/environment-variables#multi-organization-deployments)を参照）とは別の判断です。Audience は、そもそも誰かがユーザーになれる*かどうか*を決め、メンバーシップのポリシーは、新しいユーザーが*どの組織*に参加するかを決めます。
 
 ## 電話でのサインインと SMS（ObjectStack 14.3+） [#phone-sign-in--sms-objectstack-143]
 
@@ -95,7 +95,9 @@ ObjectOS は、この値とプロジェクトの環境 ID から、安定した�
 | プロバイダーの種類 | コールバックのパス |
 |---|---|
 | 組み込みのソーシャル（Google、GitHub、Microsoft、Apple など） | `/api/v1/auth/callback/<provider>` |
-| 汎用の OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping など） | `/api/v1/auth/oauth2/callback/<provider>` |
+| コードで設定した汎用の OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping など） | `/api/v1/auth/oauth2/callback/<provider>` |
+
+**Setup → SSO Providers** で登録した SSO プロバイダーは、3 つ目のパスの組を使います。[そのセクション](#setup--sso-providers)に一覧があります。
 
 例：
 
@@ -108,9 +110,9 @@ https://crm.example.com/api/v1/auth/oauth2/callback/entra
 
 ObjectOS でプロバイダーを有効にする前に、アイデンティティプロバイダーのアプリケーション登録で、対応するリダイレクト URI を設定してください。
 
-## エンタープライズ OIDC/SSO [#enterprise-oidcsso]
+## 設定によるエンタープライズ OIDC/SSO [#enterprise-oidcsso-in-configuration]
 
-OIDC プロバイダーは汎用の OAuth2 プロバイダーとして登録され、`/api/v1/auth/oauth2/callback/<provider>` のパスを使います。典型的な設定には次のものが必要です。
+このセクションは、アプリケーションのパッケージまたはデプロイメントの設定が宣言する OIDC プロバイダー（汎用 OAuth2 の経路、`genericOAuth`）を扱います。これらは汎用の OAuth2 プロバイダーとして登録され、`/api/v1/auth/oauth2/callback/<provider>` のパスを使います。設定を変更せずに、管理者がコンソールから ID プロバイダーを追加できるようにするには、代わりに [Setup → SSO Providers](#setup--sso-providers) を使います。典型的な設定には次のものが必要です。
 
 | フィールド | 説明 |
 |---|---|
@@ -122,6 +124,33 @@ OIDC プロバイダーは汎用の OAuth2 プロバイダーとして登録さ�
 | Scopes | 通常は `openid email profile` |
 
 顧客のデプロイメントでは、認可 / トークン / userinfo のエンドポイントを手で設定するよりも、OIDC の検出 URL を優先してください。
+
+## Setup → SSO Providers [#setup--sso-providers]
+
+**Setup → Login & Security → SSO Providers** は、プラットフォーム管理者が、設定に触れずに、**OIDC** または **SAML 2.0** で組織自身の ID プロバイダーを接続する場所です。上記の設定時のプロバイダーとは別の経路です。プロバイダーはデータベースにあり、コンソールで追加、変更され、独自のコールバックパスを使います。1 つの ID プロバイダーにはどちらか一方の経路を使い、両方は使わないでください。
+
+| | 設定（`genericOAuth`、上記） | Setup → SSO Providers |
+|---|---|---|
+| プロバイダーを追加する人 | パッケージまたはデプロイメントの設定を編集する人 | プラットフォーム管理者。コンソールで |
+| プロトコル | OIDC / OAuth2 | OIDC と SAML 2.0 |
+| OIDC のコールバック | `/api/v1/auth/oauth2/callback/<provider>` | `/api/v1/auth/sso/callback/<provider id>` |
+| SAML ACS URL | — | `/api/v1/auth/sso/saml2/sp/acs/<provider id>` |
+| SAML SP エンティティ ID | — | `/api/v1/auth/sso/saml2/sp/metadata?providerId=<provider id>` |
+| プロバイダーへの到達方法 | アプリケーションの設定による | **Sign in with SSO**：仕事用のメールアドレスを入力すると、そのドメインで振り分けられます |
+| ドメイン検証、ジャストインタイムのアカウント作成、グループ → 権限セットのマッピング | — | プロバイダーごと |
+
+このページは SSO を有効にすると表示されます。セルフホストのデプロイメントでは `OS_SSO_ENABLED=true`、ObjectOS Cloud では、自社の ID プロバイダーによるシングルサインオンを含むプランです。プラットフォーム管理者は、リストから次のことを行います。
+
+- プロバイダーを登録する。**Register SSO Provider**（OIDC）または **Register SAML Provider** で、**Provider ID**（上記の URL の最後のセグメント）と、サインインさせる人の**メールドメイン**を指定します。
+- **Request Domain Verification** と **Verify Domain** でドメインを証明する（DNS の TXT レコード）。ObjectOS Enterprise と ObjectOS Cloud では、プロバイダーが誰かをサインインさせる前にこれが必要です。Enterprise では `OS_SSO_DOMAIN_VERIFICATION=false` で無効にできます。
+- **Edit Sign-In Options** を設定する。**Allow Just-in-Time Provisioning**（招待を必須にする代わりに、最初のサインインでアカウントを作成する）、**Allow IdP-Initiated Sign-In**、OIDC の場合は **Read Claims From the ID Token Only** です。
+- 後から **Edit OIDC Settings**、**Edit SAML Settings**（新しい署名証明書など）、**Edit Attribute Mapping**、**Edit Groups Claim** でプロバイダーを調整する。
+- **IdP Group Mappings** のリストの **Map SSO Group** で、ID プロバイダーのグループを権限セットにマッピングする。Setup のメニューにこのリストのエントリはありません。`/_console/apps/setup/sys_idp_group_mapping` を開いてください。
+
+両側に貼り付ける正確な値を示した、手順ごとのガイド：
+
+- [Okta での SSO](/docs/configure/sso-okta)：OIDC と SAML 2.0
+- [Microsoft Entra ID での SSO](/docs/configure/sso-entra-id)：OIDC と SAML 2.0
 
 ## プラットフォーム SSO [#platform-sso]
 

@@ -3,12 +3,12 @@ title: ユーザーと組織
 description: 事業単位のツリーを作り、ユーザーを追加して招待し、メンバーシップとチームを管理し、サービスアカウントをプロビジョニングします。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: b196256973c869eb90df98eb14987f85c2762e3ec3b5bdf578f3be8d33b5344c
+  source_sha: 4e0e9a5193171bd14fc29e5bad420b671e6da8d7943bb446f8d24e2faf05283a
   guide_rev: 1
   mode: auto
 ---
 
-デプロイメントに*誰が存在するか*に関するすべて、つまり人、その人が属する組織ツリー、共同作業するチーム、そしてその人の代わりに動作するサービスアカウントは、**Setup → People & Organization**（`/apps/setup`）で管理します。
+デプロイメントに*誰が存在するか*に関するすべて、つまり人、その人が属する組織ツリー、共同作業するチーム、そしてその人の代わりに動作するサービスアカウントは、**Setup → Users & Organization**（`/apps/setup`）で管理します。
 
 基になるアイデンティティのオブジェクト（`sys_user`、`sys_organization`、`sys_member`、`sys_business_unit`、`sys_team`、`sys_invitation`、`sys_api_key` など）はプロジェクトのデータベースにあります。それぞれが何を表すかは、[アイデンティティ層の表](/docs/configure/permissions#layer-1--identity)を参照してください。
 
@@ -16,7 +16,7 @@ translation:
 
 ## 組織を作る（事業単位） [#build-the-organization-business-units]
 
-**Setup → People & Organization → Business Units。**
+**Setup → Users & Organization → Business Units。**
 
 事業単位のツリーは、アクセスモデルにおける*唯一の*階層です。表示範囲の深さ（`unit`、`unit_and_below`）と委任された管理の境界を決めます。導入時に作り、組織再編のときだけ見直します。
 
@@ -36,7 +36,7 @@ translation:
 
 ## 人を追加する [#add-people]
 
-**Setup → People & Organization → Users。** 入口は 3 つあり、どれも第一級の方法です。
+**Setup → Users & Organization → Users。** 入口は 3 つあり、どれも第一級の方法です。
 
 | 経路 | 使う場面 | 起こること |
 |---|---|---|
@@ -44,7 +44,9 @@ translation:
 | **Create User**（ツールバー） | メールのフローを使いたくない、または電話番号だけのスタッフ | すぐにサインインできるアカウント（メールアドレスと電話番号のいずれかまたは両方）を作成します。生成された一時パスワードが**一度だけ**表示され、初回ログイン時にパスワードの変更が強制されます |
 | **Import**（ツールバー） | CSV/Excel からの一括の受け入れ | 列の対応付けとドライランのプレビューを備えたウィザード。1 バッチあたり最大 500 行です。サインインのポリシーを選びます。デフォルトの **auto**（16.0）は、届くすべての行を招待し、届かない行に対してだけワンタイムの一時パスワードにフォールバックします。または明示的に選びます：パスワードなし（OTP / マジックリンク / リセットリンクで初回サインイン）、招待を送る、ワンタイムの一時パスワード |
 
-保留中の招待は **Setup → People & Organization → Invitations** に一覧されます。
+保留中の招待は **Setup → Users & Organization → Invitations** に一覧されます。
+
+**ObjectOS Cloud では**、サインインが環境ではなく ObjectOS Cloud にあるため、ツールバーが異なります。**Invite User**、**Create User**、パスワードのオプションは提供されません。代わりに、管理者には **Add User**（1 人）と **Import Users**（CSV テキスト、最大 500 行）があります。各人はポジション、権限セット、マネージャーとともに追加され、パスワードは付与されず、ObjectOS Cloud によって組織に招待されます。[組織とメンバー → ObjectOS Cloud で人を追加する](/docs/cloud/organization#adding-people-on-objectos-cloud)を参照してください。
 
 セルフ登録を開かない限り、人が自分でアカウントを作成することはできません。ObjectStack 17.3 以降、サインアップの Audience のデフォルトは**招待のみ**で、人が入ってくるのはこれら 3 つの経路です。これらは Audience の設定にかかわらず機能します。人が自分でサインアップできるようにするには、[Authentication → Who may sign up](/docs/configure/authentication#who-may-sign-up-objectstack-173) を参照してください。
 
@@ -101,7 +103,7 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 ## チーム [#teams]
 
-**Setup → People & Organization → Teams。** チームはフラットな共同作業のグループです。共有ルールとレコードの共有はチームを対象にできますが、チームが権限セットを持つことはありません。部署をまたぐグループが、誰の職務も組織ツリーも変えずに一連のレコードを見る必要があるときに使います。
+**Setup → Users & Organization → Teams。** チームはフラットな共同作業のグループです。共有ルールとレコードの共有はチームを対象にできますが、チームが権限セットを持つことはありません。部署をまたぐグループが、誰の職務も組織ツリーも変えずに一連のレコードを見る必要があるときに使います。
 
 ## ユーザーのライフサイクル [#user-lifecycle]
 
@@ -126,11 +128,11 @@ curl -X POST https://crm.example.com/api/v1/auth/admin/import-users
 
 1. 連携のために **Create User** します（招待は不要です）。
 2. 連携が扱うオブジェクトをカバーする最小の権限セットを割り当てます。管理者のセットは決して割り当てないでください。
-3. **Setup → Connect an Agent** から、または REST で、そのユーザーの API キーを発行します。
+3. そのユーザーとしてサインインし、**Account → Developer → API Keys** から、または REST で API キーを発行します。キーは常に、発行した人に属します。
 
 ```bash
 curl -b cookies.txt -X POST https://crm.example.com/api/v1/keys
-# → { "key": "osk_..." }  — shown once; store it in your secret manager
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }  — shown once
 ```
 
 キーの使い方、ヘッダー、ローテーションについては [API アクセス](/docs/configure/api-access)で、キーによる AI エージェントの接続については [AI ツールを接続する（MCP）](/docs/configure/mcp)で扱っています。
