@@ -1,0 +1,112 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 安裝外掛
+seoTitle: "安裝外掛：簽名的製品與受信任的金鑰"
+description: 在自管理伺服器上安裝簽名的外掛檔案，並控制伺服器信任哪些釋出者。
+editions: [community, enterprise]
+translation:
+  source_sha: 8e4d870501aa75d25acb6087bad19bacb84d32d8bbdb9c41f65f20c021cff353
+  guide_rev: 1
+  mode: auto
+---
+
+**外掛**為伺服器新增程式碼，例如新的服務或整合。它是一個 `.osplugin` 檔案，附帶單獨的簽名檔案。只有當你信任為它簽名的釋出者時，伺服器才會安裝它。
+
+本頁介紹包含程式碼的外掛。要安裝由後設資料構成的應用，參見[包](/docs/build/packages)和[市場](/docs/build/marketplace)。
+
+> **外掛在伺服器程序內執行，沒有隔離。** 簽名證明檔案由誰構建，而不證明程式碼是安全的。只有在你願意讓某個釋出者的程式碼在你的伺服器上執行時，才信任它。
+
+## 安裝外掛 [#install-a-plugin]
+
+在伺服器上的專案目錄中執行這些命令。
+
+**1. 信任釋出者。** 通過你信任的渠道獲取其公鑰（`.pub.pem`）和金鑰 ID，然後新增該金鑰：
+
+```bash
+os plugin trust add ./acme.pub.pem --key-id acme-2026
+```
+
+**2. 安裝檔案。** 把簽名放在它旁邊，檔名相同並加上 `.sig`：
+
+```bash
+os plugin install ./com.acme.stripe-1.0.0.osplugin
+```
+
+該命令會檢查簽名和其中的每個檔案。如果有任何問題，它不會安裝任何內容，並說明原因。
+
+**3. 重啟伺服器。** 外掛在啟動時載入。
+
+受信任的金鑰儲存在環境的資料庫中。這些命令使用 `OS_DATABASE_URL` 或專案的資料庫。傳入 `--database-url` 可指定另一個數據庫。
+
+## 每次啟動時檢查 [#checked-at-every-start]
+
+伺服器在載入每個外掛之前都會再次檢查它。如果外掛的檔案在安裝後發生了變化，或其金鑰已被吊銷，伺服器會拒絕它。被拒絕的外掛會在啟動日誌中指出，它的程式碼完全不會執行。
+
+## 管理外掛 [#manage-plugins]
+
+| 任務 | 命令 |
+|---|---|
+| 停止載入外掛，但保留安裝 | `os plugin disable com.acme.stripe` |
+| 重新載入它 | `os plugin enable com.acme.stripe` |
+| 移除它 | `os plugin uninstall com.acme.stripe` |
+
+每項都在下次啟動時生效。要升級，請安裝新版本的檔案並重啟。
+
+## 管理受信任的金鑰 [#manage-trusted-keys]
+
+| 任務 | 命令 |
+|---|---|
+| 列出受信任和已吊銷的金鑰 | `os plugin trust list` |
+| 停止信任某個金鑰 | `os plugin trust revoke acme-2026` |
+
+吊銷金鑰會立即阻止新的安裝。已在使用該金鑰執行的外掛會繼續執行到下次啟動，因此如果金鑰被盜，請重啟伺服器。
+
+新增和吊銷金鑰都會記錄在[審計日誌](/docs/operate/audit-logs)中。
+
+## 釋出自己的外掛 [#publish-your-own-plugin]
+
+**1. 建立金鑰對。** 只需做一次。保密 `.key.pem` 檔案，並把 `.pub.pem` 檔案交給安裝你的外掛的人。
+
+```bash
+os plugin keygen --out ./keys/acme --key-id acme-2026
+```
+
+**2. 構建並簽名。**
+
+```bash
+os plugin build
+os plugin sign ./com.acme.stripe-1.0.0.osplugin \
+  --key ./keys/acme.key.pem --key-id acme-2026
+```
+
+**3. 交付** `.osplugin` 檔案，連同它的 `.osplugin.sig` 檔案。
+
+外掛的清單必須宣告 `runtime: 'node'`。其他值 `sandbox` 和 `worker` 可以宣告，但伺服器尚不載入它們。
+
+## 不簽名進行測試 [#test-without-a-signature]
+
+開發期間，你可以安裝未簽名的檔案：
+
+```bash
+os plugin install ./my-plugin-0.1.0.osplugin --trust-unsigned
+```
+
+伺服器每次啟動都會在日誌中記錄警告。不要在生產環境中使用它。該選項從不跳過存在但錯誤的簽名。
+
+## 如果安裝被拒絕 [#if-an-install-is-refused]
+
+| 錯誤 | 解決辦法 |
+|---|---|
+| `signature_missing` | 把 `.sig` 檔案放在外掛旁邊，或用 `--sig` 傳入它的路徑 |
+| `signature_key_untrusted` | 用 `os plugin trust add` 添加發布者的金鑰 |
+| `signature_key_revoked` | 向釋出者索取用新金鑰簽名的檔案 |
+| `signature_invalid` | 檔案已損壞或被更改。請重新下載 |
+| `manifest_invalid` | 檔案是為另一個版本構建的。請釋出者重新構建 |
+
+加上 `--json`，可在指令碼中獲取這些程式碼。
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [包](/docs/build/packages) —— 由後設資料構成的應用
+- [生產就緒](/docs/operate/production) —— 加固伺服器
+- [CLI 參考](/docs/reference/cli) —— 所有 `os` 命令

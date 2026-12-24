@@ -1,0 +1,143 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 回收站
+seoTitle: "回收站：撤銷、恢復和徹底清除已刪除的記錄"
+description: 撤銷刪除，把記錄連同一起刪除的記錄一併恢復，並控制誰可以恢復以及記錄保留多久。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: d29c3500b4f5ffd867826af403442b33aa0da41c05e422e6eba6d312a85b6834
+  guide_rev: 1
+  mode: auto
+---
+
+刪除業務記錄時，ObjectOS 會把它在**回收站**中保留一段有限的時間。恢復它會找回同一條記錄，ID、建立人和建立日期都不變，並連同隨它一起刪除的記錄一併找回。
+
+回收站在 ObjectStack 18.4 中推出。在更早版本上刪除的記錄不在其中。
+
+## 撤銷刪除 [#undo-a-delete]
+
+刪除一條記錄後，會有一條訊息說明它已移入回收站。如果你有權恢復自己刪除的內容，訊息中還會有 **Undo** 按鈕。點選它，記錄就回來了。
+
+如果看不到 **Undo**，或訊息已經消失，請讓管理員從 Setup 恢復該記錄。
+
+> 一次刪除多條記錄後的訊息沒有 **Undo**。管理員可以從 Setup 逐條恢復這些記錄。
+
+## 從 Setup 恢復 [#restore-from-setup]
+
+開啟 **Setup → Audit & Data → Recycle Bin**。頁面開啟時顯示你管理的所有已刪除記錄，最新的在前。
+
+| 列 | 顯示什麼 |
+|---|---|
+| **Record** | 已刪除的記錄，以及隨它一起刪除的相關記錄數量 |
+| **Object** | 它是哪一類記錄 |
+| **Deleted by** / **Deleted** | 誰刪除了它，以及何時刪除 |
+| **Kept until** | 它被徹底移除的日期 |
+
+點選某一行的 **Restore** 即可放回它。在列表中選擇一個物件，只查看它的記錄。
+
+選定物件後會出現 **Empty recycle bin**（清空回收站）。它會徹底移除該物件的所有已刪除記錄，並且無法撤銷。
+
+如果頁面提示你沒有可管理的回收站，則你需要[下文的許可權](#who-can-restore)。
+
+## 哪些內容會進入回收站 [#what-goes-in-the-bin]
+
+| 刪除方式 | 能否恢復？ |
+|---|---|
+| 在自己的頁面上、從列表中或通過 API 按 ID 刪除的業務記錄 | 能 |
+| 隨父記錄一起刪除的子記錄 | 能，與父記錄一起恢復。不能單獨恢復 |
+| 通過 API 按過濾條件刪除的記錄 | 不能 |
+| 平臺記錄，例如使用者、崗位和設定（`sys_`、`cloud_`、`ai_` 物件） | 不能 |
+| 用永久刪除選項刪除的記錄 | 不能 |
+
+有幾樣東西不會隨記錄恢復：
+
+- **密文欄位**恢復後為空。請重新輸入該值。
+- **自動化不會執行。** 恢復不是建立，因此在記錄建立時啟動的流程不會觸發。
+- **期間更改過的連結**保持現狀。如果另一條記錄曾指向已刪除的記錄，後來又改指別處，則以較新的連結為準。
+
+## 恢復被拒絕時 [#when-a-restore-is-refused]
+
+恢復要麼把一切都找回，要麼什麼都不改變。被拒絕時，訊息會給出原因：
+
+| 原因 | 怎麼辦 |
+|---|---|
+| 現在有另一條記錄使用相同的唯一值 | 更改那條記錄的值，然後恢復 |
+| 父記錄也在回收站中 | 先恢復父記錄 |
+| 父記錄已被永久刪除 | 該記錄無法再恢復 |
+| 提供該物件的包已被解除安裝 | 重新安裝該包，然後恢復 |
+
+## 誰可以恢復 [#who-can-restore]
+
+有兩項許可權控制回收站，它們在[許可權集](/docs/configure/permissions/permission-sets)中按物件設定：
+
+| 許可權 | 允許什麼 |
+|---|---|
+| `allowRestoreOwnDeleted` | 恢復你自己刪除的記錄，包括 **Undo** 按鈕 |
+| `manageRecycleBin` | 檢視和恢復任何人刪除的記錄，並徹底移除它們 |
+
+兩者都需要對該物件的讀取許可權。`modifyAllRecords` 包含兩者，`manageRecycleBin` 包含 `allowRestoreOwnDeleted`。刪除許可權兩者都不包含，因此請單獨授予恢復許可權：
+
+```ts
+import { definePermissionSet } from '@objectstack/spec';
+
+export const SalesRep = definePermissionSet({
+  name: 'sales_rep',
+  label: 'Sales Rep',
+  objects: {
+    crm_account: {
+      allowRead: true,
+      allowEdit: true,
+      allowDelete: true,
+      allowRestoreOwnDeleted: true,
+    },
+  },
+});
+```
+
+回收站同樣遵守欄位許可權：你在正常記錄上看不到的欄位，在已刪除的記錄中也不會顯示。
+
+## 記錄保留多久 [#how-long-records-are-kept]
+
+預設為 **30 天**。在自管理部署上，用環境變數更改它：
+
+```bash
+OS_RECYCLE_BIN_RETENTION_DAYS=90
+```
+
+該值必須是正整數。使用其他任何值時，刪除會被拒絕，直到你改正它。
+
+日期在刪除記錄時就已確定，因此新的設定只適用於之後的刪除。**Kept until** 列始終顯示實際適用的日期。
+
+回收站不能代替備份。如何從更大的損失中恢復，參見[備份](/docs/operate/backup)。
+
+## 使用 API [#use-the-api]
+
+保留了記錄的刪除會返回 `recycleBinEntryId`。如果沒有它，則這次刪除是永久的。
+
+```bash
+# Delete a record; the answer carries recycleBinEntryId
+curl -X DELETE https://your-host/api/v1/data/crm_account/acc_123 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Restore it
+curl -X POST https://your-host/api/v1/data/crm_account/recycle-bin/ENTRY_ID/restore \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+| 請求 | 作用 | 許可權 |
+|---|---|---|
+| `GET /api/v1/data/recycle-bin` | 列出你管理的所有物件的條目 | `manageRecycleBin` |
+| `GET /api/v1/data/{object}/recycle-bin` | 列出一個物件的條目 | `manageRecycleBin` |
+| `POST /api/v1/data/{object}/recycle-bin/{entryId}/restore` | 恢復一個條目 | 自己的需要 `allowRestoreOwnDeleted`，他人的需要 `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin/{entryId}` | 徹底移除一個條目 | `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin` | 清空該物件的回收站 | `manageRecycleBin` |
+
+被拒絕的恢復會應答 `409`，並帶有 `RESTORE_UNIQUE_VALUE_TAKEN`、`RESTORE_PARENT_IN_RECYCLE_BIN`、`RESTORE_PARENT_PURGED` 或 `RESTORE_PACKAGE_UNINSTALLED` 之一。
+
+## 接下來去哪裡 [#where-to-go-next]
+
+| 我想…… | 閱讀 |
+|---|---|
+| 日常處理記錄 | [使用記錄](/docs/use/records) |
+| 授予恢復許可權 | [許可權集](/docs/configure/permissions/permission-sets) |
+| 防範更大的資料損失 | [備份](/docs/operate/backup) |

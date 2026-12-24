@@ -4,12 +4,12 @@ seoTitle: "自动化：流程、工作流和审批"
 description: 为工作选对工具 —— 流程管步骤，工作流管状态，审批管人工签核。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: e39ead174c229520946d302d63cc2c7e6903c12d87048df02a15aed0b5ab0a84
+  source_sha: 547c859d0ea5c9f2e79fad435145eaf29a268eab213c5e0d952c2e92c6b7af55
   guide_rev: 1
   mode: auto
 ---
 
-**自动化以声明式的方式把业务逻辑挂到你的数据模型上 —— 作为运行时执行的元数据 —— 而不是把它散落在应用代码中。** 三种工具覆盖了这块地盘，一开始就选对，能省去日后的返工。
+**自动化以声明式的方式把业务逻辑挂到你的数据模型上 —— 作为运行时执行的元数据 —— 而不是把它散落在应用代码中。** 三种主要工具覆盖了这块地盘，一开始就选对，能省去日后的返工。
 
 ## 我需要哪一种？ [#which-one-do-i-need]
 
@@ -18,6 +18,7 @@ translation:
 | "当 X 发生时，做 Y" —— 在记录变更、定时计划或按钮点击时运行的步骤 | **流程** | [流程](/docs/build/automation/flows) |
 | "这条记录只能在这些状态之间流转" —— 受控的生命周期 | **工作流**（状态机） | [工作流](/docs/build/automation/workflows) |
 | "必须有人签核才能继续" —— 被路由的人工决策 | **审批** | [审批](/docs/build/automation/approvals) |
+| “新记录应该交给某个团队” —— 一个共享队列，或下一个有空的人 | **队列**和**分配规则** | [队列与分配规则](/docs/build/automation/queues) |
 
 经验法则：用工作流建模**状态**，用流程建模**步骤**。审批不是一个单独的引擎 —— 审批就是一个在审批节点处暂停、直到有人做出决定的流程。
 

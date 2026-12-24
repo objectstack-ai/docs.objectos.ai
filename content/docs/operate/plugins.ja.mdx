@@ -1,0 +1,111 @@
+---
+title: プラグインのインストール
+seoTitle: "プラグインのインストール：署名付きの成果物と信頼する鍵"
+description: セルフマネージドのサーバーに署名付きのプラグインファイルをインストールし、サーバーがどの発行元を信頼するかを管理します。
+editions: [community, enterprise]
+translation:
+  source_sha: 8e4d870501aa75d25acb6087bad19bacb84d32d8bbdb9c41f65f20c021cff353
+  guide_rev: 1
+  mode: auto
+---
+
+**プラグイン**は、新しいサービスや連携など、サーバーにコードを追加します。1 つの `.osplugin` ファイルと、別の署名ファイルとして届きます。サーバーは、署名した発行元を信頼している場合にだけインストールします。
+
+このページは、コードを含むプラグインについて説明します。メタデータでできたアプリをインストールするには、[パッケージ](/docs/build/packages)と[マーケットプレイス](/docs/build/marketplace)を参照してください。
+
+> **プラグインはサーバーのプロセス内で、分離されずに動作します。** 署名が証明するのは誰がファイルをビルドしたかであり、コードが安全であることではありません。自社のサーバーでそのコードを動かしてよい場合にだけ、発行元を信頼してください。
+
+## プラグインをインストールする [#install-a-plugin]
+
+これらのコマンドは、サーバー上のプロジェクトのディレクトリで実行します。
+
+**1. 発行元を信頼します。** 信頼できる経路で公開鍵（`.pub.pem`）と鍵 ID を入手し、鍵を追加します。
+
+```bash
+os plugin trust add ./acme.pub.pem --key-id acme-2026
+```
+
+**2. ファイルをインストールします。** 署名は、同じ名前に `.sig` を付けて隣に置きます。
+
+```bash
+os plugin install ./com.acme.stripe-1.0.0.osplugin
+```
+
+コマンドは、署名と中のすべてのファイルを確認します。問題があれば何もインストールせず、理由を示します。
+
+**3. サーバーを再起動します。** プラグインは起動時に読み込まれます。
+
+信頼する鍵は環境のデータベースに保存されます。コマンドは `OS_DATABASE_URL` またはプロジェクトのデータベースを使います。別のデータベースを指定するには `--database-url` を渡します。
+
+## 起動のたびに確認 [#checked-at-every-start]
+
+サーバーは、各プラグインを読み込む前にもう一度確認します。インストール後にファイルが変わっている場合や、鍵が取り消されている場合は、プラグインを拒否します。拒否されたプラグインは起動ログに示され、そのコードは一切実行されません。
+
+## プラグインを管理する [#manage-plugins]
+
+| 作業 | コマンド |
+|---|---|
+| プラグインの読み込みを止めるが、インストールは残す | `os plugin disable com.acme.stripe` |
+| 再び読み込む | `os plugin enable com.acme.stripe` |
+| 削除する | `os plugin uninstall com.acme.stripe` |
+
+いずれも次回の起動時に有効になります。アップグレードするには、新しいバージョンのファイルをインストールして再起動します。
+
+## 信頼する鍵を管理する [#manage-trusted-keys]
+
+| 作業 | コマンド |
+|---|---|
+| 信頼している鍵と取り消した鍵を一覧表示する | `os plugin trust list` |
+| 鍵の信頼をやめる | `os plugin trust revoke acme-2026` |
+
+鍵を取り消すと、新しいインストールはすぐにできなくなります。その鍵ですでに動作しているプラグインは次回の起動まで動き続けるので、鍵が盗まれた場合はサーバーを再起動してください。
+
+鍵の追加と取り消しは[監査ログ](/docs/operate/audit-logs)に記録されます。
+
+## 自分のプラグインを公開する [#publish-your-own-plugin]
+
+**1. 鍵ペアを作成します。** 一度だけ行います。`.key.pem` ファイルは秘密にし、`.pub.pem` ファイルはプラグインをインストールする人に渡します。
+
+```bash
+os plugin keygen --out ./keys/acme --key-id acme-2026
+```
+
+**2. ビルドして署名します。**
+
+```bash
+os plugin build
+os plugin sign ./com.acme.stripe-1.0.0.osplugin \
+  --key ./keys/acme.key.pem --key-id acme-2026
+```
+
+**3. 納品します。** `.osplugin` ファイルを、その `.osplugin.sig` ファイルとともに渡します。
+
+プラグインのマニフェストでは `runtime: 'node'` の宣言が必須です。ほかの値の `sandbox` と `worker` も宣言できますが、サーバーはまだ読み込みません。
+
+## 署名なしでテストする [#test-without-a-signature]
+
+開発中は、署名のないファイルをインストールできます。
+
+```bash
+os plugin install ./my-plugin-0.1.0.osplugin --trust-unsigned
+```
+
+サーバーは起動のたびに警告をログに記録します。本番では使わないでください。署名が存在するのに正しくない場合、このオプションでその確認が省かれることはありません。
+
+## インストールが拒否された場合 [#if-an-install-is-refused]
+
+| エラー | 対処 |
+|---|---|
+| `signature_missing` | `.sig` ファイルをプラグインの隣に置くか、`--sig` でパスを渡す |
+| `signature_key_untrusted` | `os plugin trust add` で発行元の鍵を追加する |
+| `signature_key_revoked` | 新しい鍵で署名したファイルを発行元に依頼する |
+| `signature_invalid` | ファイルが破損しているか、変更されている。ダウンロードし直す |
+| `manifest_invalid` | ファイルが別のバージョン向けにビルドされている。発行元にビルドし直しを依頼する |
+
+スクリプトでこれらのコードを得るには `--json` を追加します。
+
+## 次のステップ [#where-to-go-next]
+
+- [パッケージ](/docs/build/packages)：メタデータでできたアプリ
+- [本番環境への準備](/docs/operate/production)：サーバーの堅牢化
+- [CLI リファレンス](/docs/reference/cli)：すべての `os` コマンド

@@ -3,7 +3,7 @@ title: 更新日志与版本管理
 description: ObjectOS 如何进行版本管理、版本之间有哪些变化，以及支持哪些版本。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 323046628fabcce6da190adf852a2f76c7c2b603056f600290b8dbf3ef64dfd3
+  source_sha: d2683910607a2b070066d38e1f212a8139420fa8f8aab10909d37f9042c8871f
   guide_rev: 1
   mode: auto
 ---
@@ -11,22 +11,22 @@ translation:
 ## 版本管理策略 [#versioning-policy]
 
 ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJOR.MINOR.PATCH`，
-但有一个例外，如下表所述：在 v17 线上，次版本也可能包含破坏性变更。
+但有一个例外，如下表所述：自 v17 线起，次版本也可能包含破坏性变更；自 v18 起，补丁版本也可能如此。
 
 | 版本变化 | 含义 | 你要做什么 |
 |---|---|---|
-| **补丁版本**（`14.7.0 → 14.7.1`） | 缺陷修复，没有行为变化 | 直接升级，无需修改应用 |
-| **次版本**（`17.4 → 17.5`） | 新功能 —— 在 v17 线上还包括破坏性的修正。每个 17.x 版本的发布说明都用同样的话说明这一点：它是"按版本号而言的次版本，而不是按影响范围而言" | 在升级之前，阅读该版本的升级检查清单和[特定版本步骤](/docs/operate/upgrade#version-specific-steps) |
-| **主版本**（`13 → 14`） | 在发布说明中记录的破坏性变更 | 升级前阅读迁移指南 |
+| **补丁版本**（`19.0.0 → 19.0.1`） | 所有不改变元数据格式的内容。自 v18 起，其中可能包含破坏性的修正，在更新日志条目中标记为 **BREAKING** | 阅读发布说明，然后升级 |
+| **次版本**（`18.5 → 18.6`） | 新功能和破坏性的修正。在 v18 上，每个次版本都破坏了某些东西 | 在升级之前，阅读该版本的升级检查清单和[特定版本步骤](/docs/operate/upgrade#version-specific-steps) |
+| **主版本**（`18 → 19`） | 新的元数据协议。为旧协议构建的应用会被拒绝，并且 18.0 和 19.0 各需要一次数据库迁移 | 按[升级与回滚](/docs/operate/upgrade)逐步操作 |
 
 所有 `@objectstack/*` 包以同步的版本号一起发布 —— 它们作为一个矩阵一起测试，而不是
-各自独立测试。
+各自独立测试。请固定确切版本：`^18` 范围可能会把你带到一个对你有破坏性的版本。
 
 ## 兼容性矩阵 [#compatibility-matrix]
 
 | 组件 | 兼容规则 |
 |---|---|
-| ObjectOS 镜像 ↔ 编译后的产物 | 相同的次版本。14.7.x 镜像运行 14.7.x 产物；14.7 产物可能使用 14.0 镜像中不可用的功能。协议握手（`PROTOCOL_VERSION`，12.0+）会在安装时拒绝不兼容的包。 |
+| ObjectOS 镜像 ↔ 编译后的产物 | 相同的次版本。18.6 镜像运行 18.6 产物；18.6 产物可能使用 18.0 镜像中不可用的功能。跨主版本时必须重新构建应用：ObjectStack 19 会拒绝声明 `engines.protocol: '^18'` 的应用。协议握手（`PROTOCOL_VERSION`，12.0+）会在安装时拒绝不兼容的包。 |
 | ObjectOS ↔ CLI | 推荐使用相同的次版本。通过 `npm i -g` 安装的 CLI 会生成固定在它自身版本上的脚手架。 |
 | ObjectOS ↔ 数据库驱动 | 驱动由镜像构建固定；需确认 Postgres ≥ 13 / MongoDB ≥ 5 / Turso（任何当前版本）。 |
 | Node.js | **22 或更新** —— 从 17.0 起，每个已发布的 `@objectstack/*` 包的 `engines.node` 都是 `>=22.0.0`。Node 20 已于 2026-04-30 结束生命周期。 |
@@ -37,8 +37,8 @@ ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJO
 
 | 分支 | 状态 |
 |---|---|
-| 当前主版本（目前为 17.x） | 活跃开发；新功能和修复 |
-| 上一个主版本（目前为 16.x） | 仅安全修复 |
+| 当前主版本（目前为 19.x） | 活跃开发；新功能和修复 |
+| 上一个主版本（目前为 18.x） | 仅安全修复 |
 | 更早的主版本 | 不再支持 |
 
 关键的安全修复会向后移植到当前和上一个主版本。其他所有修复都落在 `main` 上。与某个
@@ -52,7 +52,7 @@ ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJO
 - **npm**：[`@objectstack/runtime`](https://www.npmjs.com/package/@objectstack/runtime)
 - **GitHub**：[github.com/objectstack-ai/objectstack/releases](https://github.com/objectstack-ai/objectstack/releases)
 - **源码 CHANGELOG**：[`CHANGELOG.md`](https://github.com/objectstack-ai/objectstack/blob/main/CHANGELOG.md)
-- **长篇发布说明**：每个版本一页，附带其升级检查清单，位于 [objectstack.ai/docs/releases](https://objectstack.ai/docs/releases) —— v17 线见 [v17](https://objectstack.ai/docs/releases/v17)
+- **长篇发布说明**：每个版本一页，附带其升级检查清单，位于 [objectstack.ai/docs/releases](https://objectstack.ai/docs/releases) —— 最新的版本线是 [v19](https://objectstack.ai/docs/releases/v19) 和 [v18](https://objectstack.ai/docs/releases/v18)
 
 要接收通知，请在 GitHub 上 watch
 [github.com/objectstack-ai/objectstack](https://github.com/objectstack-ai/objectstack)
@@ -60,16 +60,126 @@ ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJO
 
 ## 近期要点 [#recent-highlights]
 
-下面的每个 17.x 次版本都会改变运行中部署的行为。每份升级检查清单中属于运维人员的
+下面的每个 17.x、18.x 和 19.x 版本都会改变运行中部署的行为。每份升级检查清单中属于运维人员的
 部分，见[升级与回滚 → 特定版本步骤](/docs/operate/upgrade#version-specific-steps)。
+
+### 19.0 [#190]
+
+`@objectstack` **19.0.0**（发布于 2026-12-10）是当前版本。它让表单成为独立的一类元数据，重新划分了 Setup 的分组，并封存审计日志。完整说明：[objectstack.ai/docs/releases/v19](https://objectstack.ai/docs/releases/v19)。
+
+> **警告：** 在你运行 `os migrate protocol --to 19 --apply` 之前，19.0 会拒绝在由更早版本创建的数据库上启动。参见[升级与回滚 → 19.0](/docs/operate/upgrade#objectstack-190)。
+
+变化内容：
+
+- **协议 19**（破坏性）—— 应用声明 `engines.protocol: '^19'`。为 18 构建的应用会被拒绝。
+- **表单脱离视图**（破坏性）—— 表单是自己的 `form` 元数据类型。New 和 Edit 对话框不再读取表单：它们遵循对象的 `fieldGroups`。
+- **Setup 有十个新分组** —— Users & Organization、Access & Sharing、Login & Security 等等。按旧名称搜索页面仍能找到它。
+- **审计日志已封存** —— 条目带有签名，`os audit verify` 会报告任何被更改或移除的行。参见 [CLI](/docs/reference/cli#users-and-audit)。
+- **拒绝审批需要理由**（破坏性）—— 在收件箱中、通过邮件以及通过 API 都是如此。
+- **生产环境拒绝开发密码**（安全）—— 仍使用开发种子密码的账户无法登录。用 `os user set-password` 设置新密码。
+- **更改密码会结束此前的访问**（安全）—— 更改之前授予的会话和其他登录会失效。
+- **在控制台中更改记录的所有者**，以及把页面直接打印为 PDF 文件。
+- **RAGFlow 知识适配器已退役**（破坏性）。
+
+### 18.6 [#186]
+
+`@objectstack` **18.6.0**（发布于 2026-11-18）是 v18 线的最后一个版本。它限制服务器可以向哪里发出调用，并且只允许由人来确认 AI 客户端请求运行的内容。完整说明：[objectstack.ai/docs/releases/v18/18-6](https://objectstack.ai/docs/releases/v18/18-6)。
+
+变化内容：
+
+- **出站调用只能到达公网地址**（破坏性、安全）—— webhook 和流程 HTTP 步骤调用私有或环回地址会被拒绝，除非 `OS_EGRESS_ALLOWED_TARGETS` 列出了它。参见 [Webhooks](/docs/configure/webhooks)。
+- **AI 客户端的动作由人确认**（破坏性）—— 标记为 `requiresConfirmation` 的动作会等待本人，在应用中或在其客户端中确认。客户端不再能自行发送 `confirm`。
+- **接受邀请需要已验证的邮箱地址**（破坏性）—— 邀请邮件中的链接一步完成验证和接受。
+- **汇总字段是只读的**（破坏性）—— 对它的写入会被拒绝。
+- **字段级安全涵盖计算字段**（安全）—— 引用了你无权查看的字段的公式，也会对你隐藏。
+- **工时表视图**，以及按服务器版本安装 AI 技能的 `os skills`。
+
+### 18.5 [#185]
+
+`@objectstack` **18.5.0**（发布于 2026-11-15）设置了请求大小上限，并收紧了单点登录。完整说明：[objectstack.ai/docs/releases/v18/18-5](https://objectstack.ai/docs/releases/v18/18-5)。
+
+变化内容：
+
+- **超过 10 MiB 的请求体会被拒绝**（破坏性）—— 返回 `413 PAYLOAD_TOO_LARGE`。用 `OS_HTTP_MAX_BODY_BYTES` 调高上限；文件上传保留自己的上限。
+- **单点登录只在域名已验证时关联到现有账户**（破坏性、安全）—— 在开启 SSO 域名验证时。
+- **两个包可以携带同名的连接器或工具**，前提是它们的命名空间不同。
+- **以读者的语言显示拒绝信息** —— 权限、重复和元数据错误都已翻译。
+- **`i18n.sourceLocale`** —— 应用声明它自己的标签是用哪种语言写的。
+
+### 18.4 [#184]
+
+`@objectstack` **18.4.0**（发布于 2026-11-13）加入了回收站、单向数据同步和移动推送。完整说明：[objectstack.ai/docs/releases/v18/18-4](https://objectstack.ai/docs/releases/v18/18-4)。
+
+变化内容：
+
+- **回收站** —— 已删除的记录可以在 30 天内恢复，或按 `OS_RECYCLE_BIN_RETENTION_DAYS` 设定的时长。
+- **从外部数据库同步** —— 单向，在计划作业中进行。SQL Server 和 Oracle 现在可以作为外部数据源连接。
+- **移动推送** —— 流程可以在人们的手机上通知他们。
+- **名称按命名空间持有** —— 两个包可以各自携带同名的流程、邮件模板或 webhook。没有指明是哪个包的查找会被拒绝。
+- **附件按对象选择启用**（破坏性）—— 未声明 `enable: { files: true }` 的对象会拒绝新附件。
+- **重命名字段而不丢失其数据** —— 在新字段上声明 `renamedFrom`。
+- **缺少三项设置时，Community 镜像拒绝启动**（破坏性）—— `OS_DATABASE_URL`、`OS_AUTH_SECRET` 和 `OS_SECRET_KEY`。
+- **始终要求第二因素**（安全）—— 对设有第二因素的账户，仅凭一次性验证码或链接不再能登录。
+
+### 18.3 [#183]
+
+`@objectstack` **18.3.0**（发布于 2026-11-03）是 v18 线中最大的版本。完整说明：[objectstack.ai/docs/releases/v18/18-3](https://objectstack.ai/docs/releases/v18/18-3)。
+
+变化内容：
+
+- **对已安装应用的定制有了统一的位置** —— 一个以该应用命名、末尾带 `.custom` 的配对包。升级应用会保留它们。
+- **队列和分配规则** —— 记录可以在队列中等待有人认领，规则则负责分派新记录。
+- **连接器凭据属于每个组织**（破坏性）—— 写入应用中连接器的凭据会被拒绝。
+- 从列表中**以抽屉打开记录**，并采用新的记录页布局。
+- **以记录自己的货币显示金额** —— 不再默认以美元显示任何内容。
+- 用 `os package export` **把整个部署导出为包**，并用 `os plugin install` 安装已签名的插件。
+
+### 18.2 [#182]
+
+`@objectstack` **18.2.0**（发布于 2026-10-27）堵住了几种不易察觉的获取访问权的途径。完整说明：[objectstack.ai/docs/releases/v18/18-2](https://objectstack.ai/docs/releases/v18/18-2)。
+
+变化内容：
+
+- **记录只能引用其写入者有权读取的文件**（破坏性、安全）。
+- **应用代码不能授予访问权**（破坏性、安全）—— 以系统身份运行的 hook 或动作，对所持岗位、权限授予、邀请和成员资格的写入会被拒绝。
+- **权限集不再因为与岗位同名而被授予**（破坏性）—— 在岗位的 `permissionSets` 中写明它。
+- **React 页面默认关闭**（破坏性）—— 用 `OS_PAGE_REACT_ENABLED=true` 开启。
+- **安装时检查包的依赖** —— 缺少依赖会被拒绝，返回 `422 DEPENDENCY_MISSING`。
+
+### 18.1 [#181]
+
+`@objectstack` **18.1.0**（发布于 2026-10-24）为组织之外的人加入了一种成员资格。完整说明：[objectstack.ai/docs/releases/v18/18-1](https://objectstack.ai/docs/releases/v18/18-1)。
+
+变化内容：
+
+- **外部成员** —— 客户或供应商以成员身份登录，只能看到授予他们的内容。
+- **登录功能不可用时，生产服务器不会启动**（破坏性）。
+- **无法读取的 SQLite 文件会使启动停止** —— 它不再被移到一旁并替换为空文件。
+- **停用的包在所有地方都停用**，包括它的 REST 动作和 AI 工具。
+
+### 18.0 [#180]
+
+`@objectstack` **18.0.0**（发布于 2026-10-20）让每一行都属于一个组织，并把岗位和权限集变为应用元数据。完整说明：[objectstack.ai/docs/releases/v18/18-0](https://objectstack.ai/docs/releases/v18/18-0)。
+
+> **警告：** 在你运行 `os migrate organization-ownership` 之前，18.0 会拒绝在 17.x 的数据库上启动。参见[升级与回滚 → 18.0](/docs/operate/upgrade#objectstack-180)。
+
+变化内容：
+
+- **协议 18**（破坏性）—— 应用声明 `engines.protocol: '^18'`。为 17 构建的应用会被拒绝。
+- **每一行都有一个组织**（破坏性）。
+- **岗位、权限集和能力都是元数据**（破坏性）—— 岗位在 `permissionSets` 中列出它的权限集。
+- **流程在每个位置使用一种表达式写法**（破坏性）—— 值用 CEL，文本用 `{{ }}`。单花括号的 `{…}` 模板在值中会被拒绝。
+- **API Key 会过期**（破坏性、安全）—— 默认 90 天后过期，连续 90 天未使用也会过期。参见 [API 访问](/docs/configure/api-access)。
+- **默认不允许其他网站调用 API**（破坏性、安全）—— 在 `OS_CORS_ORIGIN` 中列出可以调用的网站。
+- **AI 技能是一个包**，即 `@objectstack/skills`，版本与其他包相同。参见 [IDE 技能](/docs/build/ai-skills)。
 
 ### 17.7 [#177]
 
-`@objectstack` **17.7.0**（发布于 2026-10-06）是 v17 线的当前版本。它把凭据从此前
+`@objectstack` **17.7.0**（发布于 2026-10-06）是 v17 线的最后一个版本。它把凭据从此前
 被复制进去的副本中移出，并让一行你看不到的数据表现得像一行不存在的数据。完整说明：
 [objectstack.ai/docs/releases/v17/17-7](https://objectstack.ai/docs/releases/v17/17-7)。
 
-> **警告：**升级之后，请轮换每个流程密钥和 JWT 签名密钥，并重新签发私密的分享链接：
+> **警告：** 升级之后，请轮换每个流程密钥和 JWT 签名密钥，并重新签发私密的分享链接：
 > 升级之前制作的副本仍留在审计轨迹中。在 17.7 上设置的密钥，更早的版本无法读取，
 > 所以规划回滚时要考虑到这一点。参见
 > [升级与回滚 → 17.7](/docs/operate/upgrade#objectstack-177)。
@@ -129,7 +239,7 @@ ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJO
 在部署要求之前保持关闭，行级安全、分析和记录写入会拒绝它们无法兑现的内容。完整说明：
 [objectstack.ai/docs/releases/v17/17-5](https://objectstack.ai/docs/releases/v17/17-5)。
 
-> **警告：**一个升级后什么都不做的部署，不会运行任何定时流程，也不会运行任何打包的
+> **警告：** 一个升级后什么都不做的部署，不会运行任何定时流程，也不会运行任何打包的
 > cron 作业；隔离墙式部署在 `OS_PLATFORM_OWNER_EMAIL` 指定管理员之前没有任何平台
 > 管理员。参见[升级与回滚 → 17.5](/docs/operate/upgrade#objectstack-175)。
 
@@ -226,7 +336,7 @@ ObjectOS 版本采用 **[语义化版本](https://semver.org/)** 的形式 `MAJO
 可读的凭据也不再被返回。完整说明：
 [objectstack.ai/docs/releases/v17/17-1](https://objectstack.ai/docs/releases/v17/17-1)。
 
-> **警告：**17.1.0 按版本号而言是次版本，按影响范围而言却不是。它的若干安全修正会
+> **警告：** 17.1.0 按版本号而言是次版本，按影响范围而言却不是。它的若干安全修正会
 > 改变现有部署上谁能读、谁能写，而且没有任何迁移步骤来提醒你。前滚之前，请逐项完成
 > 完整说明中的 17.1.0 升级检查清单。
 

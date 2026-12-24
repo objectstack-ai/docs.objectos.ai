@@ -1,0 +1,168 @@
+---
+title: 货币与单位
+seoTitle: "货币、汇率与计量单位"
+description: 以多种货币记录金额，用带日期的汇率换算它们，并为数量指定计量单位。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 83c4382612e461bc9fa67d5870723b145a75953788bb6e63905345eca2a4521d
+  guide_rev: 1
+  mode: auto
+---
+
+一张发票用美元，下一张用欧元。一种物料按千克计，另一种按箱计。ObjectOS 可以随每条记录存储货币或单位，并把金额换算为同一种货币以便汇总。
+
+管理员在 **Setup → Currency & Units** 中维护汇率和单位。开发者在每个字段上选择其货币或单位的工作方式。
+
+## 设置本位币 [#set-the-home-currency]
+
+**本位币**是你的组织用于报告的货币。在 **Setup → Company Settings → Language & Region → Default currency** 中设置它。
+
+请在录入汇率之前设置它。一旦存在汇率或换算后的金额，本位币就会被锁定。
+
+## 选择金额的货币来自哪里 [#choose-where-an-amounts-currency-comes-from]
+
+| `currencyMode` | 货币是 | 示例 |
+|---|---|---|
+| `dynamic`（默认） | 组织的本位币 | 预算 |
+| `fixed` | 整个字段使用一种货币 | 美国价目表 |
+| `record` | 存储在每条记录上 | 以客户货币开具的发票 |
+
+使用 `record` 时，对象还有第二个字段存放货币代码。没有代码的金额无法保存。
+
+不同货币的金额不能相加，因此 ObjectOS 会拒绝对 `record` 金额求总计，除非结果按货币分组。要得到一个总计，请换算金额。
+
+## 换算为本位币 [#convert-into-the-home-currency]
+
+`homeAmount` 存储金额换算后的副本，以及所用的汇率：
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Invoice = ObjectSchema.create({
+  name: 'invoice',
+  label: 'Invoice',
+  sharingModel: 'private',
+  fields: {
+    name: Field.text({ label: 'Number', required: true }),
+    currency_code: Field.text({ label: 'Currency', valueDomain: 'iso_4217_currency' }),
+    invoice_date: Field.date({ label: 'Invoice Date' }),
+    amount: Field.currency({
+      label: 'Amount',
+      currencyConfig: {
+        currencyMode: 'record',
+        currencyField: 'currency_code',
+        homeAmount: {
+          field: 'amount_home',
+          rateDate: 'invoice_date',
+          rateField: 'amount_rate',
+        },
+      },
+    }),
+    amount_home: Field.currency({ label: 'Amount (home currency)', readonly: true }),
+    amount_rate: Field.number({ label: 'Exchange Rate', readonly: true }),
+  },
+});
+```
+
+每次保存更改了金额、货币或日期时，ObjectOS 都会填写 `amount_home` 和 `amount_rate`。在报表和仪表盘中，可以像其他任何金额一样对 `amount_home` 求总计。
+
+## 录入汇率 [#enter-exchange-rates]
+
+打开 **Setup → Currency & Units → Exchange Rates**，为每个货币和日期添加一行。
+
+> **请核对方向。** 汇率是一单位**本位币**能买到多少**外币**。本位币为 USD 时，EUR 汇率 `0.92` 表示 1 USD = 0.92 EUR。
+
+汇率从它的 **Effective Date** 起生效，直到同一货币的后一行取代它。每条记录使用不晚于其自身日期的最新汇率。
+
+要载入大量汇率，请在列表上用 **Import** 导入 CSV 文件：
+
+```csv
+currency,rate,effective_date,source
+EUR,0.92,2026-01-01,import
+JPY,156.4,2026-01-01,import
+```
+
+ObjectOS 不会下载汇率。请录入、导入，或用调用你的汇率提供方的[流程](/docs/build/automation/flows)写入它们。
+
+| 保存时的消息 | 解决办法 |
+|---|---|
+| `ERR_EXCHANGE_RATE_MISSING` | 为该货币添加一个汇率，生效日期不晚于记录的日期 |
+| `ERR_HOME_CURRENCY_UNSET` | 在 Language & Region 中设置默认货币 |
+
+### 更正汇率之后 [#after-correcting-a-rate]
+
+已保存的记录会保留当时换算的金额。要按当前汇率重新换算它们，请在服务器上运行以下命令。第一条命令只做报告：
+
+```bash
+os migrate recompute-home-amounts --object invoice
+os migrate recompute-home-amounts --object invoice --apply
+```
+
+## 为数量指定单位 [#give-quantities-a-unit]
+
+数量是带有 `unitConfig` 的数字字段。单位以代码存储，例如 `KGM`（千克）、`MTR`（米）或 `H87`（件）。
+
+| `unitMode` | 用于 | 单位是 |
+|---|---|---|
+| `fixed` | 数字 | 每条记录都相同 |
+| `record` | 数字 | 存储在每条记录上，位于你指定的文本字段中 |
+| `code` | 文本字段 | 该字段本身存放单位，例如物料的基本单位 |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const Material = ObjectSchema.create({
+  name: 'material',
+  label: 'Material',
+  sharingModel: 'public_read',
+  fields: {
+    name: Field.text({ label: 'Name', required: true }),
+    // Always kilograms
+    weight: Field.number({
+      label: 'Weight',
+      unitConfig: { unitMode: 'fixed', unit: 'KGM' },
+    }),
+    // Each record names its own unit in `stock_unit`
+    stock: Field.number({
+      label: 'Stock',
+      unitConfig: { unitMode: 'record', unitField: 'stock_unit' },
+    }),
+    stock_unit: Field.text({ label: 'Stock Unit' }),
+  },
+});
+```
+
+添加 `unitDimension`（例如 `'mass'`），只接受该类单位。
+
+### 添加自己的单位 [#add-your-own-units]
+
+标准单位一开始就可用。只有在标准单位不能满足时，例如 12 件装的箱，才在 **Setup → Currency & Units → Units of Measure** 中添加单位。
+
+| 字段 | 填写什么 |
+|---|---|
+| **Code** | 大写字母、数字和下划线，例如 `BOX_12`。至少使用 4 个字符，或包含一个下划线 |
+| **Dimension** | 它度量什么：质量、长度、面积、体积、时间、计数或包装 |
+| **Ratio** | 一个该单位等于多少个基本单位。包装没有固定大小，请留空 |
+
+代码和度量维度之后不能更改。单位从不删除。请改为把它标记为 **Retired**：现有记录会保留它，新记录不能使用它。停用无法撤销。
+
+同一分组中的 **Standard Unit Decimals** 设置标准单位显示多少位小数。它从不对存储的值做舍入。
+
+## 更改已有数据的字段 [#change-a-field-that-already-has-data]
+
+此处和[更正汇率之后](#after-correcting-a-rate)中的命令需要服务器的 shell 访问权限。
+
+把现有字段切换为按记录指定货币或单位后，旧的行没有代码。ObjectOS 在保存这样的更改之前会发出警告。用以下命令填补空缺，在加上 `--apply` 之前它们只做报告：
+
+```bash
+os migrate record-currency-codes --object invoice --field amount --code USD
+os migrate unit-codes --object material --field stock_unit
+```
+
+第二条命令会列出找到的文本，例如 `kg` 和 `pcs`。在 JSON 文件中把它们映射到代码，然后用 `--map-file units.json --apply` 传入。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [本地化](/docs/configure/localization) —— 语言、时区和默认货币
+- [工作日历](/docs/configure/working-calendars) —— 节假日和工作时间
+- [货币字段](https://objectstack.ai/docs/data-modeling/currency)和[计量单位](https://objectstack.ai/docs/data-modeling/units) —— 完整的框架参考

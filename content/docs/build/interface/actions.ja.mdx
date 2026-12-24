@@ -4,7 +4,7 @@ seoTitle: "アクション：REST エンドポイント、ボタン、AI ツー�
 description: プラットフォームが 1 つの宣言から REST エンドポイント、ボタン、AI ツールとして公開する、名前付きの操作。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 43966f2a73156baf979e03186349b04b5ca350726b7a3959f726f0b42b366f8a
+  source_sha: 77657d1f008ad8649d6ecc90c9f8baa796fa28fd2a0e66fb1def1fb405483215
   guide_rev: 1
   mode: auto
 ---
@@ -126,6 +126,7 @@ curl -X POST https://app.example.com/api/v1/actions/invoice/approve_invoice \
 | `record` | レコードページのヘッダーと、リストビューの行メニュー |
 | `record_page` | レコードページのヘッダー |
 | `record_row` | リストビューの行メニュー |
+| `record_related` | 親レコードのページにある関連リストの行メニュー。オブジェクト自身のリストビューには表示されません |
 | `record_section` | レコードページに配置された名前付きのアクションバー |
 | `selection` | 2 行以上を選択するとグリッドに表示されるバー。アクションは選択したレコードごとに 1 回実行されます |
 

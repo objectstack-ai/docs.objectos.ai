@@ -1,0 +1,131 @@
+---
+title: 工作日历
+seoTitle: "工作日历：节假日、工作日与到期日"
+description: 定义工作时间、节假日和调休工作日，然后按工作时间计算到期日和审批期限。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: c1f54e88036f28111766347b1b11c9a210dfca23460acfe85f7f3c3b72701b22
+  guide_rev: 1
+  mode: auto
+---
+
+**工作日历**说明你的组织何时工作：每个工作日的时段、节假日和额外的工作日。这样到期日和审批期限就可以按工作时间计算，跳过夜间、周末和节假日。
+
+## 创建日历 [#create-a-calendar]
+
+打开 **Setup → Company Settings → Working Calendars**，添加一个日历。
+
+| 字段 | 填写什么 |
+|---|---|
+| **Code** | 公式和审批使用的名称，例如 `cn_standard` |
+| **Time Zone** | 工作时间适用的时区。初始为你的组织的时区 |
+| **Default** | 为未指定日历时要使用的日历开启。每个组织一个 |
+| **Maintained From** / **Maintained Through** | 你已录入节假日的日期范围 |
+| **Monday** 至 **Sunday** | 工作时段，例如 `09:00-12:00, 13:00-18:00`。休息日留空 |
+
+时段不能跨越午夜。最晚的结束时间是 `24:00`。
+
+## 添加节假日 [#add-holidays]
+
+打开 **Setup → Company Settings → Holidays & Workday Swaps**，每个日期添加一行。
+
+| 类型 | 含义 |
+|---|---|
+| **Day Off** | 全天休息 |
+| **Working Day** | 当天工作，时段见 **Periods**。用于调休工作日和半天 |
+
+**Working Day** 需要填写它自己的完整时段。它们不会从对应的星期复制过来。
+
+要录入一整年，请用 **Import** 导入 CSV 文件：
+
+```csv
+calendar,date,kind,periods,note
+cn_standard,2027-01-01,off,,New Year's Day
+cn_standard,2027-01-02,on,"09:00-12:00, 13:00-18:00",Make-up workday
+```
+
+上面的日期只用于展示格式。ObjectOS 不包含任何国家的节假日。
+
+## 保持更新 [#keep-it-up-to-date]
+
+**Maintained Through** 可以避免得出错误的日期。ObjectOS 拒绝计算超过它的日期，因为它无法知道那天之后的节假日。
+
+每年先录入新的节假日，再把 **Maintained Through** 向后推。**Needs Maintenance** 列表显示将在 60 天内到期的日历。
+
+## 计算到期日 [#count-due-dates]
+
+有三个函数可用于[公式字段](/docs/build/data/formulas)和存储字段的 `expression`：
+
+| 函数 | 得出 |
+|---|---|
+| `addWorkingDays(date, n)` | `n` 个工作日之后的日期 |
+| `workingDaysBetween(a, b)` | 从 `a` 到 `b` 有多少个工作日。不计起始日 |
+| `addWorkingHours(time, n)` | `n` 个工作小时之后的时间 |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const SupportCase = ObjectSchema.create({
+  name: 'support_case',
+  label: 'Case',
+  sharingModel: 'private',
+  fields: {
+    subject: Field.text({ label: 'Subject', required: true }),
+    opened_on: Field.date({ label: 'Opened On' }),
+    opened_at: Field.datetime({ label: 'Opened At' }),
+    // Calculated each time it is read
+    respond_by: Field.formula({
+      label: 'Respond By',
+      returnType: 'date',
+      expression: 'addWorkingDays(record.opened_on, 3)',
+    }),
+    // Stored on save, so lists and reports can filter on it
+    sla_due: Field.datetime({
+      label: 'SLA Due',
+      expression: 'addWorkingHours(record.opened_at, 8)',
+    }),
+  },
+});
+```
+
+它们使用默认日历。要指定另一个日历，请加上带引号的代码：`addWorkingDays(record.opened_on, 3, 'cn_standard')`。
+
+这些函数不能用于过滤器、验证规则或流程条件。请像 `sla_due` 那样把到期日存储在字段中，然后比较该字段。
+
+> **更改日历不会更新已存储的日期。** 公式字段会立即跟随更改。存储字段保持原值，直到该记录再次保存。
+
+## 计算审批期限 [#count-approval-deadlines]
+
+[审批](/docs/build/automation/approvals)升级默认计算每一个小时，包括周末。在它的 `escalation` 块中设置 `clock: 'working_time'`，即可只计算工作时间：
+
+```text
+escalation: {
+  enabled: true,
+  timeoutHours: 4,
+  clock: 'working_time',
+  calendar: 'cn_standard',   // optional; the default calendar otherwise
+  action: 'notify',
+  escalateTo: 'approvals_supervisor',
+}
+```
+
+工作时段为 09:00-12:00 和 13:00-18:00 时，周五 17:00 发送的请求会在周一 12:00 升级，而不是周五 21:00。
+
+期限每次都会重新计算，因此之后添加的节假日会使它顺延。
+
+## 如果缺少日期 [#if-a-date-is-missing]
+
+ObjectOS 从不退回到按普通小时计算。无法计算时：
+
+- **公式或存储的日期**为空，服务器日志会说明原因
+- **审批**不会升级，并显示 “Calendar can't compute”（日历无法计算）及其原因。日历修正后它会自行恢复
+
+检查三件事：组织有默认日历，公式或审批中的代码存在，并且 **Maintained Through** 足够晚。
+
+修正日历之后，请重新保存那些存储日期为空的记录。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [公式](/docs/build/data/formulas) —— 计算字段
+- [审批](/docs/build/automation/approvals) —— 升级和审批人
+- [本地化](/docs/configure/localization) —— 组织的时区

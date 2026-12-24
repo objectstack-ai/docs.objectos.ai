@@ -4,7 +4,7 @@ seoTitle: "动作：REST 端点、按钮和 AI 工具"
 description: 平台把具名操作暴露为 REST 端点、按钮和 AI 工具 —— 全部来自一次声明。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 43966f2a73156baf979e03186349b04b5ca350726b7a3959f726f0b42b366f8a
+  source_sha: 77657d1f008ad8649d6ecc90c9f8baa796fa28fd2a0e66fb1def1fb405483215
   guide_rev: 1
   mode: auto
 ---
@@ -131,6 +131,7 @@ curl -X POST https://app.example.com/api/v1/actions/invoice/approve_invoice \
 | `record` | 记录页的页头，以及列表视图中的行菜单 |
 | `record_page` | 记录页的页头 |
 | `record_row` | 列表视图中的行菜单 |
+| `record_related` | 父记录页面上相关列表中的行菜单；从不出现在该对象自己的列表视图中 |
 | `record_section` | 放置在记录页上的具名动作栏 |
 | `selection` | 选中两行或更多行后表格显示的操作栏；动作对每条选中的记录各运行一次 |
 

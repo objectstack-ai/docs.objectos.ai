@@ -1,0 +1,173 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 資料同步
+seoTitle: "資料同步：按計劃把外部資料複製到 ObjectOS"
+description: 按計劃把外部資料庫中的行單向複製到 ObjectOS，並記錄每次執行。
+editions: [community, enterprise]
+translation:
+  source_sha: b150eadda2909d210671bc217d0bad44da56a79c838ad2cd648d02096295aadf
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS 可以按計劃把外部資料庫中的行**複製**到自己的資料庫。同步是單向的：以源端為準，成員可以讀取副本，但不能編輯它們。
+
+## 同步還是連線？ [#sync-or-connect]
+
+[資料來源](/docs/configure/data-sources)介紹另一種選擇，即即時讀取外部資料庫。
+
+| | 即時連線 | 同步副本 |
+|---|---|---|
+| 資料 | 始終是最新的 | 與上次執行時一致 |
+| 源端的負載 | 每次查詢 | 僅在執行期間 |
+| 如果源端停機 | 它的物件停止應答 | 副本仍可讀取 |
+| 能否寫回 | 能，如果你允許 | 不能 |
+
+當源端較慢、經常不可用，或不應承擔你的使用者的查詢時，請選擇同步。
+
+## 設定同步 [#set-up-a-sync]
+
+一個同步有四個部分：源物件、目標物件、兩者之間的對映，以及設定計劃的作業。示例從一個 ERP 資料庫複製訂單，該資料庫已宣告為名為 `erp` 的資料來源。
+
+### 1. 描述源表 [#1-describe-the-source-table]
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const ErpOrder = ObjectSchema.create({
+  name: 'erp_order',
+  label: 'ERP Order',
+  sharingModel: 'private',
+  datasource: 'erp',
+  external: {
+    remoteName: 'ERP_ORDERS',
+    // remote column → field; map the source key onto `id`
+    columnMap: { ORDER_NO: 'id', UPDATED_AT: 'changed_at', AMOUNT: 'amount' },
+  },
+  fields: {
+    changed_at: Field.datetime({ label: 'Changed At' }),
+    amount: Field.number({ label: 'Amount' }),
+  },
+});
+```
+
+### 2. 宣告目標物件 [#2-declare-the-target-object]
+
+`managedBy: 'synced'` 使該物件對成員只讀。所有寫入都來自同步。
+
+```ts
+export const OrderCopy = ObjectSchema.create({
+  name: 'order_copy',
+  label: 'Order',
+  sharingModel: 'public_read',
+  managedBy: 'synced',
+  fields: {
+    order_no: Field.text({ label: 'Order No.', required: true }),
+    amount: Field.number({ label: 'Amount' }),
+    source_changed_at: Field.datetime({ label: 'Changed in ERP' }),
+  },
+});
+```
+
+`public_read` 是通常的選擇，因為複製來的行沒有所有者。
+
+### 3. 對映欄位並設定計劃 [#3-map-the-fields-and-set-the-schedule]
+
+```ts
+import { defineStack, defineJob } from '@objectstack/spec';
+import { defineDatasource } from '@objectstack/spec/data';
+
+const Erp = defineDatasource({
+  name: 'erp',
+  label: 'ERP',
+  driver: 'postgres',
+  schemaMode: 'external',
+  config: { host: 'erp.internal.example.com', port: 5432, database: 'erp', username: 'objectos_readonly' },
+  external: { credentialsRef: 'secret:erp/password' },
+});
+
+export default defineStack({
+  requires: ['automation'], // runs the sync
+  datasources: [Erp],
+  objects: [ErpOrder, OrderCopy],
+  mappings: [
+    {
+      name: 'erp_orders_pull',
+      targetObject: 'order_copy',
+      mode: 'upsert',
+      upsertKey: ['order_no'],
+      fieldMapping: [
+        { source: 'id', target: 'order_no' },
+        { source: 'amount', target: 'amount' },
+        { source: 'changed_at', target: 'source_changed_at' },
+      ],
+      datasourceSource: {
+        object: 'erp_order',
+        watermark: { field: 'changed_at', start: '2026-01-01' },
+        deletePolicy: 'ignore',
+      },
+    },
+  ],
+  jobs: [
+    defineJob({
+      name: 'erp_orders_hourly',
+      schedule: { type: 'cron', expression: '0 * * * *', timezone: 'UTC' },
+      pull: { mapping: 'erp_orders_pull' },
+      retryPolicy: { maxRetries: 2, backoffMs: 60000 },
+    }),
+  ],
+});
+```
+
+- **`upsertKey`** 把源行與它的副本匹配起來，這樣第二次執行會更新行而不是重複建立。
+- **`watermark`** 是告訴 ObjectOS 哪些內容是新的欄位。它的值必須只增不減，例如最後更改時間，並且對映必須把它複製到目標。該欄位為空的行不會被複制。
+
+### 4. 開啟計劃作業 [#4-turn-on-scheduled-work]
+
+來自包的計劃作業在每個部署上都**預設關閉**。開啟它們：
+
+```bash
+OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true
+```
+
+如果部署服務於多個組織，還要在作業上設定 `organization`，說明它寫入誰的資料。為每個組織建立一個作業。
+
+## 每次執行讀取什麼 [#what-each-run-reads]
+
+第一次執行從 `watermark.start` 開始。之後的每次執行從上一次停止的地方繼續。如果某次執行中途失敗，下一次會從最後完成的部分繼續。
+
+在 `datasourceSource` 中新增 `full: true`，可以每次都從 `start` 開始讀取全部內容。完整執行開銷更大，但能發現已刪除的行。
+
+## 在源端刪除的行 [#rows-deleted-at-the-source]
+
+同步從不刪除副本。它可以**標記**副本，方法是填寫隱藏欄位 `_sync_deleted_at`。副本仍然可見，因此在不應出現已刪除行的地方，請按該欄位過濾。
+
+| 你的源端 | 設定什麼 |
+|---|---|
+| 有刪除標誌或刪除日期 | `deletedField: 'that_field'` |
+| 徹底移除行 | `full: true`，這樣缺失的行會被標記 |
+| 刪除無關緊要 | `deletePolicy: 'ignore'`，如示例所示 |
+
+非完整的同步必須設定 `deletedField` 或 `deletePolicy: 'ignore'`。否則 `os validate` 會拒絕它。
+
+## 檢視執行情況 [#check-the-runs]
+
+每次執行都會在 `sys_sync_run` 中留下一行，記錄讀取、建立、更新和拒絕了多少行，以及失敗時的原因。這些行保留 30 天。
+
+| 結果 | 含義 |
+|---|---|
+| `completed` | 執行已完成，即使沒有新內容 |
+| `degraded` | 有些行被拒絕，例如被驗證規則拒絕 |
+| `failed` | 執行被拒絕或中止。適用作業的 `retryPolicy` |
+
+每個副本還會在 `_sync_source` 和 `_sync_pulled_at` 等隱藏欄位中記錄自己的來源。只有同步可以寫入它們。
+
+## 從 API 同步 [#sync-from-an-api]
+
+對映可以從 REST 或 OpenAPI 聯結器讀取，而不是從資料庫讀取。把 `datasourceSource` 替換為 `connectorSource`。它的選項和限制，參見框架文件中的[作業：拉取對映](https://objectstack.ai/docs/automation/jobs#pulling-a-mapping)。
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [資料來源](/docs/configure/data-sources) —— 連線外部資料庫
+- [外部資料來源](https://objectstack.ai/docs/data-modeling/external-datasources) —— 源表的框架參考
+- [環境變數](/docs/reference/environment-variables) —— 部署設定

@@ -4,7 +4,7 @@ seoTitle: "データモデル：オブジェクト、フィールド、リレー
 description: オブジェクト、フィールド、リレーションシップ、検証、インデックス。AI に説明するか、TypeScript で書きます。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 2bbbe6bb9a91988526bc3dead127d227bea57a127d70f1b036fdbdfa1ca946a8
+  source_sha: 4dc6c91ce221db1d77c4f20b519381921d365d45b6334c5531b7810a270d4e25
   guide_rev: 1
   mode: auto
 ---
@@ -245,8 +245,7 @@ enable: {
 
 `apiMethods` は、オブジェクトが公開する API の操作をホワイトリストで指定します。作成できる語彙はちょうど 6 つのプリミティブ、`get`、`list`、`create`、`update`、`delete`、`bulk` です。制限のないアクセスにはキーを省略します。`[]` はすべて拒否を意味します。8 つのレガシーな値（`upsert`、`import`、`export`、`aggregate`、`search`、`history`、`restore`、`purge`）は、宣言するものではなく*導出される*実効的な操作です。保存されているものはまだ解析されますが、置き換え先を示す警告とともに取り除かれます（`upsert` → `create` + `update`、`export`/`aggregate`/`search` → `list`、`history` → `get`。`restore` と `purge` は何からも導出されず、単に削除されます）。ひとつの落とし穴に注意してください。レガシーな値*だけ*のホワイトリストは `[]` に取り除かれ、オブジェクトの API を広げるのではなく閉じてしまいます。
 
-> **削除したレコードはごみ箱に入ります。** ID を指定してレコードを削除すると、連鎖して削除されるレコードとともにごみ箱に移動し、保持期間が終わるまで（デフォルトは 30 日、または `OS_RECYCLE_BIN_RETENTION_DAYS`）そこから復元できます。管理者は **Setup → Audit & Data → Recycle Bin** で開きます。プラットフォームのオブジェクト（`sys_*`）にごみ箱はなく、削除は永久的です。
->
+> **削除したレコードはごみ箱に入ります。** ID を指定してレコードを削除すると、連鎖して削除されるレコードとともにごみ箱に移動し、保持期間が終わるまで（デフォルトは 30 日、または `OS_RECYCLE_BIN_RETENTION_DAYS`）そこから復元できます。管理者は **Setup → Audit & Data → Recycle Bin** で開きます。プラットフォームのオブジェクト（`sys_*`）にごみ箱はなく、削除は永久的です。[ごみ箱](/docs/use/recycle-bin)を参照してください。
 > ごみ箱にオブジェクトごとのスイッチはありません。`enable.trash` とオブジェクトレベルの `softDelete` は、ごみ箱が提供される前に削除されており、`enable.mru` と同様に**解析時に拒否されます**。これらのキーを削除してください。レコードの保持期間を制限するには [`lifecycle`](#data-lifecycle-retention) ポリシーを宣言し、何が変わったかの監査証跡にはフィールドごとの `trackHistory` を使います。
 
 > **オブジェクトのサーフェスから削除されたものは他にもあります：** `softDelete`、`versioning`、`search`（トップレベルの `searchableFields` を使ってください）、`recordName`（autonumber フィールドを `nameField` として使ってください）、`keyPrefix`、`tags`、`active`、`abstract`。これらのいずれかを渡すと、`ObjectSchema.create` は置き換え先を示す位置付きのエラーを投げます。

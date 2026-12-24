@@ -1,5 +1,5 @@
 {
   "title": "配置",
   "defaultOpen": false,
-  "pages": ["index", "users", "runtime", "data-sources", "authentication", "sso-okta", "sso-entra-id", "permissions", "storage", "ai", "mcp", "system-settings", "localization", "notifications", "api-access", "webhooks", "email"]
+  "pages": ["index", "users", "runtime", "data-sources", "data-sync", "authentication", "sso-okta", "sso-entra-id", "permissions", "storage", "ai", "mcp", "system-settings", "localization", "currencies-and-units", "working-calendars", "notifications", "mobile-push", "api-access", "webhooks", "email"]
 }

@@ -1,0 +1,113 @@
+---
+title: 外部用户
+seoTitle: "外部用户：为客户和供应商提供门户访问"
+description: 让客户、供应商和合作伙伴登录，只看到你授予他们的记录，而不获得员工拥有的访问权。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 82640b9aa5efbdeda184bb094cb3cedfb90b378770cab3e8b523fd99a5ac71ec
+  guide_rev: 1
+  mode: auto
+---
+
+**外部用户**是登录到你的组织的外部人员，例如客户、供应商或合作伙伴。外部用户一开始**没有任何业务数据的访问权**。他们只能看到你授予的内容。
+
+| | 成员 | 外部 |
+|---|---|---|
+| 成员的默认权限集 | 有 | 无 |
+| 成员目录 | 可见 | 只能看到自己的条目 |
+| 与所有人共享的对象（`public_read`、`public_read_write`） | 开放，需有对象权限 | 关闭 |
+| 业务单元 | 可以放入其中一个 | 从不 |
+| 业务记录 | 通过权限和共享 | 只有自己拥有的或被明确授予的 |
+
+“外部”是组织的成员级别之一，与 Owner、Admin、Delegated Admin 和 Member 并列。一个人只能单独持有它：不能与其他级别组合。
+
+## 邀请外部用户 [#invite-an-external-user]
+
+用角色 `external` 邀请他们。可以在同一步中给他们一个岗位：
+
+```bash
+curl -X POST https://your-host/api/v1/auth/organization/invite-member \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "buyer@customer.example",
+    "role": "external",
+    "positions": ["customer_portal"]
+  }'
+```
+
+不要发送业务单元。带有业务单元的邀请会被拒绝。
+
+要把现有成员改为外部用户，请先把他们从所属的业务单元中移除。
+
+## 给他们访问权 [#give-them-access]
+
+一个人要看到某条记录，需要两样东西：对**对象**的权限，以及看到那一**行**的理由。
+
+1. **对象权限。** 创建一个只包含外部用户所需内容的[权限集](/docs/configure/permissions/permission-sets)，直接分配它，或通过组织范围的[岗位](/docs/configure/permissions/positions)分配。
+2. **行。** 选择如何找到每个人的记录：
+
+| 方法 | 适用于 |
+|---|---|
+| 他们拥有的记录 | 他们自己提交的请求 |
+| 对单条记录的共享 | 例外情况 |
+| [共享规则](/docs/configure/permissions/record-access) | 符合某个条件的记录 |
+| 权限集上的行策略 | “他们公司的所有内容” |
+
+### 示例：客户查看本公司的订单 [#example-customers-see-their-companys-orders]
+
+维护一份哪个用户属于哪个客户的列表，并让策略读取它。`membershipKeys` 把该列表变成策略可以使用的值：
+
+```ts
+import { ObjectSchema } from '@objectstack/spec/data';
+import { definePermissionSet } from '@objectstack/spec';
+
+// One row per external user and the account they belong to
+export const AccountContact = ObjectSchema.create({
+  name: 'account_contact',
+  label: 'Account Contact',
+  sharingModel: 'private',
+  fields: {
+    user: { type: 'user', required: true },
+    account: { type: 'lookup', reference: 'account', required: true },
+    active: { type: 'boolean', defaultValue: true },
+  },
+  membershipKeys: {
+    portal_account_ids: {
+      userField: 'user',
+      valueField: 'account',
+      filter: 'active == true',
+    },
+  },
+});
+
+export const CustomerPortal = definePermissionSet({
+  name: 'customer_portal',
+  label: 'Customer Portal',
+  objects: { order: { allowRead: true } },
+  rowLevelSecurity: [
+    {
+      name: 'portal_orders',
+      object: 'order',
+      operation: 'select',
+      using: 'account in current_user.portal_account_ids',
+    },
+  ],
+});
+```
+
+清除某个联系人那一行的 `active`，他们就不再能看到该客户的订单。
+
+> **保护好这份列表。** 任何能向 `account_contact` 添加行的人，都可以让某人访问某个客户。只让管理员写入它。
+
+用这种方式，每个人最多可以属于 1,000 个客户。超过这个数量，策略不会匹配任何内容。
+
+## 检查结果 [#check-the-result]
+
+发送邀请之前，请以测试外部用户的身份登录，或在 Studio 中打开一个权限集并选择 **Explain access**，查看该用户为什么能或不能看到某条记录。参见[诊断与审计](/docs/configure/permissions#diagnose--audit)。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [记录访问](/docs/configure/permissions/record-access) —— 共享规则和记录共享
+- [用户与组织](/docs/configure/users) —— 邀请和成员级别
+- [行级安全](https://objectstack.ai/docs/permissions/rls) —— 完整的策略参考

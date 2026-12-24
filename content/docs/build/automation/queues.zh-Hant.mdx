@@ -1,0 +1,185 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 佇列與分配規則
+seoTitle: "佇列與分配規則：把新記錄分派給團隊"
+description: 把新的工單、線索和請求送到團隊，讓成員認領，或逐條交給下一個有空的人。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 10198e9941ed9ef9ff17876d39837a3b9088653044f4a2d1b1409ea54e1f14e6
+  guide_rev: 1
+  mode: auto
+---
+
+新記錄到來時往往沒有所有者：來自公開表單的工單、來自系統匯入的線索。**佇列**和**分配規則**決定由誰接手，無需編寫自定義程式碼。
+
+- **佇列**是一組具名的人，記錄可以在其中等待。
+- **分配規則**說明哪些新記錄交給哪個佇列或哪個人。
+
+規則可以讓記錄等待，直到有成員認領它，也可以立即選定一個成員。
+
+兩者都適用於記錄歸屬於人的物件（`ownership: 'user'`）。
+
+## 在 Setup 中設定 [#set-them-up-in-setup]
+
+管理員在 **Setup → Routing & Approvals** 下管理本組織自己的佇列：
+
+1. 在 **Queues** 中建立一個佇列。規則通過它的 **API Name**（例如 `after_sales`）引用它。
+2. 在 **Queue Members** 中新增屬於它的成員：使用者、團隊、崗位或業務單元。
+3. 在 **Assignment Rules** 中建立一條規則。選擇物件、可選的條件、要分配給的佇列或使用者；對於佇列，還要選擇如何挑選成員。
+
+這些頁面需要 `manage_platform_settings` 許可權。
+
+## 在包中定義 [#define-them-in-a-package]
+
+要隨應用交付佇列和規則，請在 stack 中宣告它們：
+
+```ts
+import { defineStack } from '@objectstack/spec';
+import { defineQueue } from '@objectstack/spec/security';
+import { defineAssignmentRule } from '@objectstack/spec/automation';
+
+export default defineStack({
+  // …objects and positions
+  queues: [
+    defineQueue({
+      name: 'support_intake',
+      label: 'Support Intake',
+      members: [{ type: 'position', value: 'service_agent' }],
+    }),
+    defineQueue({
+      name: 'escalations',
+      label: 'Escalations',
+      members: [{ type: 'position', value: 'support_lead' }],
+    }),
+  ],
+  assignmentRules: [
+    defineAssignmentRule({
+      name: 'case_intake',
+      object: 'crm_case',
+      entries: [
+        {
+          // Urgent cases wait in the queue until someone claims them.
+          name: 'urgent_to_escalations',
+          criteria: 'record.priority == "urgent"',
+          assignTo: { type: 'queue', value: 'escalations' },
+        },
+        {
+          // Everything else goes to the least busy agent.
+          name: 'everyone_else',
+          assignTo: { type: 'queue', value: 'support_intake' },
+          strategy: 'least_loaded',
+          load: 'record.status != "resolved" && record.status != "closed"',
+        },
+      ],
+    }),
+  ],
+});
+```
+
+在包中宣告的佇列，其成員只能是崗位，因為包無法知道某個組織有哪些使用者或團隊。
+
+## 規則如何選擇 [#how-a-rule-chooses]
+
+條目按順序檢查，第一個匹配的生效。沒有 `criteria` 的條目匹配所有記錄。
+
+| `strategy` | 結果 |
+|---|---|
+| 省略 | 記錄在佇列中等待，沒有所有者 |
+| `round_robin` | 成員輪流接手 |
+| `least_loaded` | 交給未結記錄最少的成員 |
+
+`least_loaded` 需要 `load`，這是一個說明哪些記錄算作未結工作的條件。ObjectOS 不會猜測它，因為每個物件的“未結”含義都不同。
+
+組織在 Setup 中自己的規則先於包中的規則檢查，**Order** 最小的最先。
+
+規則有明確的界限：
+
+- 它們只在記錄**建立**時執行一次。更新從不觸發它們。
+- 它們會跳過已有所有者的記錄。某人在控制台中建立或自己匯入的記錄，屬於這個人。
+- 它們從不阻止建立。如果選不出任何人，記錄會在佇列中等待，或保持沒有所有者。
+
+## 認領等待中的記錄 [#claim-a-waiting-record]
+
+在列表中開啟 **In a queue**，檢視等待你處理的記錄。該開關出現在使用佇列的物件上。開啟一條記錄並點選 **Claim**，即可成為它的所有者。
+
+如果幾個人認領同一條記錄，只有一個人會得到它。其他人會看到已有人先認領。
+
+記錄等待期間，如果佇列成員在該物件上的許可權允許讀取和編輯，他們就能找到並編輯它。一旦被認領，其他成員的這項訪問即告結束，除非另有授權。佇列成員身份從不允許刪除。
+
+所有者可以清空所有者欄位，把記錄退回它的佇列。把記錄移到**另一個**佇列需要轉移許可權（`allowTransfer`）。
+
+### 通過 API 認領 [#claim-through-the-api]
+
+認領就是一次普通的更新，把所有者設為你自己：
+
+```bash
+curl -X PATCH https://your-host/api/v1/data/crm_case/CASE_ID \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "owner_id": "YOUR_USER_ID" }'
+```
+
+如果有人更快，應答可能是 `409`、`404` 或 `403`，取決於時機。請把這三者都視為“已不可用”，並重新載入列表。
+
+## 通知人們有新工作 [#tell-people-about-new-work]
+
+分配規則不傳送通知。要告知新的所有者，請新增一個在記錄建立之後執行的[流程](/docs/build/automation/flows)：
+
+```ts
+import { defineFlow } from '@objectstack/spec';
+
+export const TellCaseOwner = defineFlow({
+  name: 'crm_case_tell_owner',
+  label: 'Tell the owner of a new case',
+  type: 'autolaunched',
+  status: 'active',
+  nodes: [
+    {
+      id: 'start',
+      type: 'start',
+      label: 'On create',
+      config: {
+        objectName: 'crm_case',
+        triggerType: 'record-after-create',
+        // Someone owns it, and it is not the person who filed it.
+        condition: '!isBlank(record.owner_id) && record.owner_id != record.created_by',
+      },
+    },
+    {
+      id: 'tell_owner',
+      type: 'notify',
+      label: 'Tell the owner',
+      config: {
+        topic: 'crm_case.assigned',
+        recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+        channels: ['inbox'],
+        title: 'New case: {{ record.subject }}',
+        message: 'A case was assigned to you: "{{ record.subject }}".',
+        actionUrl: '/crm_case/{{ record.id }}',
+      },
+    },
+    { id: 'end', type: 'end', label: 'End' },
+  ],
+  edges: [
+    { id: 'e1', source: 'start', target: 'tell_owner' },
+    { id: 'e2', source: 'tell_owner', target: 'end' },
+  ],
+});
+```
+
+把該流程新增到 stack 的 `flows` 中，並宣告 `requires: ['automation', 'triggers']`，這樣記錄變更才會啟動它。
+
+等待中的記錄沒有所有者，因此這個流程不會就它通知任何人。要播報等待中的記錄，請通知負責該佇列的團隊。佇列本身不能作為通知的接收者。
+
+## 在其他地方使用佇列 [#use-a-queue-elsewhere]
+
+同一個佇列名稱還可以用作：
+
+- [審批](/docs/build/automation/approvals)中的**審批人**：`{ type: 'queue', value: 'support_intake' }`
+- [共享規則](/docs/configure/permissions/record-access)的**接收者**，它會把匹配的記錄共享給該佇列的成員
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [流程](/docs/build/automation/flows) —— 通知和後續步驟
+- [崗位](/docs/configure/permissions/positions) —— 誰持有佇列所指定的崗位
+- [佇列與分配規則](https://objectstack.ai/docs/automation/queues-and-assignment-rules) —— 完整的框架參考

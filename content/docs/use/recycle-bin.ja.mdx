@@ -1,0 +1,142 @@
+---
+title: ごみ箱
+seoTitle: "ごみ箱：削除したレコードを元に戻す、復元する、完全に消去する"
+description: 削除を元に戻し、一緒に削除されたレコードとともに復元し、誰が復元できるかとレコードの保持期間を管理します。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: d29c3500b4f5ffd867826af403442b33aa0da41c05e422e6eba6d312a85b6834
+  guide_rev: 1
+  mode: auto
+---
+
+業務レコードを削除すると、ObjectOS は一定期間それを**ごみ箱**に保持します。復元すると、同じ ID、作成者、作成日の同じレコードが、一緒に削除されたレコードとともに戻ります。
+
+ごみ箱は ObjectStack 18.4 で導入されました。それより前のリリースで削除したレコードは入っていません。
+
+## 削除を元に戻す [#undo-a-delete]
+
+レコードを 1 件削除すると、ごみ箱に移動したというメッセージが表示されます。自分が削除したものを復元できる場合は、メッセージに **Undo** ボタンも表示されます。クリックすると、レコードが戻ります。
+
+**Undo** が表示されない場合や、メッセージが消えてしまった場合は、Setup からレコードを復元するよう管理者に依頼してください。
+
+> 複数のレコードをまとめて削除した後のメッセージに **Undo** はありません。管理者が Setup からそれらのレコードを 1 件ずつ復元します。
+
+## Setup から復元する [#restore-from-setup]
+
+**Setup → Audit & Data → Recycle Bin** を開きます。管理しているすべての削除済みレコードが、新しい順に表示されます。
+
+| 列 | 表示する内容 |
+|---|---|
+| **Record** | 削除されたレコードと、一緒に削除された関連レコードの数 |
+| **Object** | レコードの種類 |
+| **Deleted by** / **Deleted** | 削除した人と日時 |
+| **Kept until** | 完全に削除される日付 |
+
+行の **Restore** をクリックすると元に戻ります。リストでオブジェクトを選ぶと、そのレコードだけが表示されます。
+
+オブジェクトを選ぶと **Empty recycle bin**（ごみ箱を空にする）が表示されます。そのオブジェクトの削除済みレコードをすべて完全に削除し、元に戻すことはできません。
+
+管理できるごみ箱がないと表示される場合は、[下記の権限](#who-can-restore)が必要です。
+
+## ごみ箱に入るもの [#what-goes-in-the-bin]
+
+| 削除 | 復元できるか |
+|---|---|
+| 自身のページ、リスト、または API で ID を指定して削除した業務レコード | できる |
+| 親とともに削除された子レコード | 親と一緒ならできる。単独では復元できない |
+| API でフィルターを使って削除したレコード | できない |
+| ユーザー、ポジション、設定などのプラットフォームのレコード（`sys_`、`cloud_`、`ai_` のオブジェクト） | できない |
+| 完全削除のオプションで削除したレコード | できない |
+
+レコードとともに戻らないものがいくつかあります。
+
+- **シークレットフィールド**は空で戻ります。値を入力し直してください。
+- **自動化は実行されません。** 復元は作成ではないので、レコードの作成で始まるフローは動きません。
+- **その間に変わったリンク**は、変わったままです。削除されたレコードを指していた別のレコードが、その後ほかを指すようになっていた場合は、新しいリンクが優先されます。
+
+## 復元が拒否された場合 [#when-a-restore-is-refused]
+
+復元は、すべてを戻すか、何も変更しないかのどちらかです。拒否された場合は、メッセージに理由が示されます。
+
+| 理由 | 対処 |
+|---|---|
+| 別のレコードが同じ一意の値を持つようになった | そのレコードの値を変更してから復元する |
+| 親レコードもごみ箱に入っている | 先に親を復元する |
+| 親レコードが完全に削除された | そのレコードはもう復元できない |
+| オブジェクトを提供していたパッケージがアンインストールされた | パッケージを再インストールしてから復元する |
+
+## 復元できる人 [#who-can-restore]
+
+[権限セット](/docs/configure/permissions/permission-sets)でオブジェクトごとに設定する 2 つの権限が、ごみ箱を制御します。
+
+| 権限 | 許可すること |
+|---|---|
+| `allowRestoreOwnDeleted` | 自分が削除したレコードの復元。**Undo** ボタンも含む |
+| `manageRecycleBin` | 全員の削除済みレコードの表示と復元、および完全な削除 |
+
+どちらにも、オブジェクトへの読み取りアクセスが必要です。`modifyAllRecords` は両方を含み、`manageRecycleBin` は `allowRestoreOwnDeleted` を含みます。削除の権限はどちらも含まないので、復元は別に付与します。
+
+```ts
+import { definePermissionSet } from '@objectstack/spec';
+
+export const SalesRep = definePermissionSet({
+  name: 'sales_rep',
+  label: 'Sales Rep',
+  objects: {
+    crm_account: {
+      allowRead: true,
+      allowEdit: true,
+      allowDelete: true,
+      allowRestoreOwnDeleted: true,
+    },
+  },
+});
+```
+
+ごみ箱はフィールドの権限にも従います。通常のレコードで見えないフィールドは、削除済みのレコードでも表示されません。
+
+## レコードの保持期間 [#how-long-records-are-kept]
+
+デフォルトは **30 日**です。セルフマネージドのデプロイメントでは、環境変数で変更します。
+
+```bash
+OS_RECYCLE_BIN_RETENTION_DAYS=90
+```
+
+値は正の整数でなければなりません。それ以外の値では、修正するまで削除が拒否されます。
+
+日付はレコードの削除時に確定するので、新しい設定は以後の削除にだけ適用されます。**Kept until** の列には、常に適用される日付が表示されます。
+
+ごみ箱はバックアップの代わりにはなりません。より大きな損失からの復旧については、[バックアップ](/docs/operate/backup)を参照してください。
+
+## API を使う [#use-the-api]
+
+レコードが保持された削除は `recycleBinEntryId` を返します。これがない場合、削除は永久的なものです。
+
+```bash
+# Delete a record; the answer carries recycleBinEntryId
+curl -X DELETE https://your-host/api/v1/data/crm_account/acc_123 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Restore it
+curl -X POST https://your-host/api/v1/data/crm_account/recycle-bin/ENTRY_ID/restore \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+| リクエスト | 動作 | 権限 |
+|---|---|---|
+| `GET /api/v1/data/recycle-bin` | 管理しているすべてのオブジェクトの項目を一覧表示する | `manageRecycleBin` |
+| `GET /api/v1/data/{object}/recycle-bin` | 1 つのオブジェクトの項目を一覧表示する | `manageRecycleBin` |
+| `POST /api/v1/data/{object}/recycle-bin/{entryId}/restore` | 1 つの項目を復元する | 自分のものは `allowRestoreOwnDeleted`、ほかの人のものは `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin/{entryId}` | 1 つの項目を完全に削除する | `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin` | オブジェクトのごみ箱を空にする | `manageRecycleBin` |
+
+拒否された復元は、`RESTORE_UNIQUE_VALUE_TAKEN`、`RESTORE_PARENT_IN_RECYCLE_BIN`、`RESTORE_PARENT_PURGED`、`RESTORE_PACKAGE_UNINSTALLED` のいずれかとともに `409` で応答します。
+
+## 次のステップ [#where-to-go-next]
+
+| やりたいこと | 読むもの |
+|---|---|
+| 日々レコードを扱う | [レコードの操作](/docs/use/records) |
+| 復元の権限を付与する | [権限セット](/docs/configure/permissions/permission-sets) |
+| より大きなデータ損失に備える | [バックアップ](/docs/operate/backup) |

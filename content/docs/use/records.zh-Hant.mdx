@@ -4,7 +4,7 @@ title: 記錄操作
 description: 開啟、閱讀、建立和編輯支撐你日常工作的記錄 —— 任務、專案、客戶，什麼都行。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 18dd6c9ea408b3c20cbbdf3ace75fbfc3830ea0ae649a3066878122a22934d97
+  source_sha: b605a377f2709a3be332200a004b3530de09b8852f2fefd5d9f9536188294082
   guide_rev: 1
   mode: auto
 ---
@@ -32,7 +32,7 @@ ObjectOS 中的一切都是**記錄** —— 一個任務、一個專案、一�
 
 當物件帶有工作流時，頁面頂部的條會把每個階段顯示為一個箭頭形：已完成的階段帶對勾（✓ Backlog → ✓ To Do → ✓ In Progress），**當前階段高亮顯示**。一眼就能看出記錄進行到了哪一步。
 
-> **提示：**如果一條記錄看起來內容稀少，點選 **Show N empty fields** —— 欄位是存在的，只是還沒有值。
+> **提示：** 如果一條記錄看起來內容稀少，點選 **Show N empty fields** —— 欄位是存在的，只是還沒有值。
 
 ## 建立記錄 [#creating-a-record]
 
@@ -62,7 +62,15 @@ ObjectOS 中的一切都是**記錄** —— 一個任務、一個專案、一�
 1. 勾選你要的行（或勾選表頭核取方塊選中整頁）。
 2. 該物件的**批次動作** —— 列表頂部的按鈕，如 **Reassign…**（重新指派）—— 現在會作用於你選中的所有記錄。
 
-> **提示：**批次動作因物件而異；它們就是列表頭部 **+ New** 和 **Import** 旁邊的那些按鈕。
+> **提示：** 批次動作因物件而異；它們就是列表頭部 **+ New** 和 **Import** 旁邊的那些按鈕。
+
+## 刪除與恢復 [#deleting-and-restoring]
+
+已刪除的記錄會進入**回收站**，在有限的時間內可以恢復。如果刪除後的訊息帶有 **Undo**（撤銷）按鈕，點選它即可立刻找回記錄。參見[回收站](/docs/use/recycle-bin)。
+
+## 從佇列中認領記錄 [#claiming-a-record-from-a-queue]
+
+有些團隊讓新記錄在共享佇列中等待。在列表工具欄中開啟 **In a queue**（在佇列中）即可看到它們，開啟一條，點選 **Claim**（認領）把它歸到你名下。參見[佇列與分配規則](/docs/build/automation/queues)。
 
 ## 列表頭部全覽 [#the-list-header-in-full]
 

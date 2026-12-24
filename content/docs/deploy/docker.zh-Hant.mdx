@@ -5,7 +5,7 @@ seoTitle: "Docker：執行 ObjectOS Community 和 Enterprise"
 description: 用 Docker 執行 ObjectOS —— 固定映象、設定三個必需的變數、用 Compose 加上 PostgreSQL、接好探針和代理、升級與回滾。企業版映象還增加了私有映象倉庫、校驗和許可證。
 editions: [community, enterprise]
 translation:
-  source_sha: e52a6ad6a286f8bdb30541e251677901f65ae854c0aa427e123e36b56be75e00
+  source_sha: 9e4287788c1577211bf981731512d29ed57b29a0c13e537d72d643cf41ce043b
   guide_rev: 1
   mode: auto
 ---
@@ -51,13 +51,13 @@ ghcr.io/objectstack-ai/objectstack@sha256:<64 hex characters>
 
 ## 你要設定的三個值 [#the-three-values-you-set]
 
-其他一切都有可用的預設值。這三個沒有：
+其他一切都有可用的預設值。這三個沒有。自 ObjectStack 18.4 起，缺少其中任何一個時映象都會拒絕啟動，並指出缺的是哪個：
 
-| 變數 | 缺少它會怎樣 |
+| 變數 | 它存放什麼 |
 |---|---|
-| `OS_DATABASE_URL` | 資料會落到執行時主目錄下的一個 SQLite 檔案中 —— 在一臺持久的主機上沒問題，但會隨容器的檔案系統一起丟失。生產環境使用 `postgres://…`。 |
-| `OS_AUTH_SECRET` | `/api/v1/auth/*` 下的登入端點會被**跳過**，伺服器在沒有認證的情況下執行。 |
-| `OS_SECRET_KEY` | 執行時會為儲存的金鑰自行生成一個加密金鑰，並把它儲存在自己的檔案系統上。在容器中，這個金鑰會隨容器一起消失，用它加密的每個金鑰都會變得無法讀取。 |
+| `OS_DATABASE_URL` | 你的資料庫。在生產環境中使用 `postgres://…`；要繼續使用 SQLite，則用已掛載捲上的 `file:` 路徑。 |
+| `OS_AUTH_SECRET` | 用於簽名會話的金鑰。每次重啟都要保持同一個值：換成新值會讓所有人退出登入。 |
+| `OS_SECRET_KEY` | 用於加密已儲存金鑰的金鑰。每次重啟都要保持同一個值：換成新值後，每個已儲存的金鑰都無法讀取。 |
 
 兩個金鑰只生成一次，並儲存在你的金鑰管理器中：
 
@@ -244,10 +244,10 @@ ObjectOS Community 執行**一個副本**。協調 —— 鎖、佇列、排程 
    [特定版本步驟](/docs/operate/upgrade#version-specific-steps)。
 2. **備份資料庫**。模式遷移只能向前：回滾映象並不會回滾模式。
 3. 把映象改為新的確切版本，如果你固定了摘要，就改為它的摘要，然後重啟。模式會在
-   啟動時、執行時報告就緒之前更新到最新。
+   啟動時、執行時報告就緒之前更新到最新。如果要升到 ObjectStack 18.0 或 19.0，請先執行該版本的資料庫遷移（[18.0](/docs/operate/upgrade#objectstack-180)、[19.0](/docs/operate/upgrade#objectstack-190)），否則新映象會拒絕啟動。
 4. 確認 `/api/v1/ready` 返回 200。
 5. 要回滾，就恢復上一個標籤或摘要並重復第 3 步 —— 只要你要離開的版本沒有做不相容的
-   模式變更，這就是有效的。
+   模式變更，這就是有效的。要退回到 18.0 或 19.0 之前，還必須恢復備份。
 
 應用單獨進行版本管理：修改 `OS_ARTIFACT_URL` 或你掛載的產物，就能在不動映象的
 情況下升級它。

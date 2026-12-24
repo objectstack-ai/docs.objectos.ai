@@ -1,0 +1,172 @@
+---
+title: データ同期
+seoTitle: "データ同期：外部データをスケジュールに従って ObjectOS にコピーする"
+description: 外部データベースの行を、スケジュールに従って一方向に ObjectOS にコピーし、すべての実行を記録します。
+editions: [community, enterprise]
+translation:
+  source_sha: b150eadda2909d210671bc217d0bad44da56a79c838ad2cd648d02096295aadf
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectOS は、外部データベースの行を、スケジュールに従って自身のデータベースに**コピー**できます。同期は一方向です。管理するのは引き続きソース側で、メンバーはコピーを読めますが、編集はできません。
+
+## 同期か接続か [#sync-or-connect]
+
+外部データベースをその場で読み取るもう一方の方法は、[データソース](/docs/configure/data-sources)で説明しています。
+
+| | ライブ接続 | コピーを同期 |
+|---|---|---|
+| データの鮮度 | 常に最新 | 最後の実行時点 |
+| ソースへの負荷 | クエリのたび | 実行中だけ |
+| ソースが停止した場合 | そのオブジェクトが応答しなくなる | コピーは読める |
+| 書き戻し | 許可すれば可能 | 不可 |
+
+ソースが遅い、利用できないことが多い、またはユーザーのクエリを負担させてはならない場合は、同期を選びます。
+
+## 同期を設定する [#set-up-a-sync]
+
+同期は 4 つの部分からなります。ソースオブジェクト、ターゲットオブジェクト、両者のマッピング、スケジュールを決めるジョブです。この例では、すでに `erp` という名前のデータソースとして宣言した ERP のデータベースから注文をコピーします。
+
+### 1. ソースのテーブルを記述する [#1-describe-the-source-table]
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const ErpOrder = ObjectSchema.create({
+  name: 'erp_order',
+  label: 'ERP Order',
+  sharingModel: 'private',
+  datasource: 'erp',
+  external: {
+    remoteName: 'ERP_ORDERS',
+    // remote column → field; map the source key onto `id`
+    columnMap: { ORDER_NO: 'id', UPDATED_AT: 'changed_at', AMOUNT: 'amount' },
+  },
+  fields: {
+    changed_at: Field.datetime({ label: 'Changed At' }),
+    amount: Field.number({ label: 'Amount' }),
+  },
+});
+```
+
+### 2. ターゲットオブジェクトを宣言する [#2-declare-the-target-object]
+
+`managedBy: 'synced'` により、オブジェクトはメンバーに対して読み取り専用になります。書き込みはすべて同期から行われます。
+
+```ts
+export const OrderCopy = ObjectSchema.create({
+  name: 'order_copy',
+  label: 'Order',
+  sharingModel: 'public_read',
+  managedBy: 'synced',
+  fields: {
+    order_no: Field.text({ label: 'Order No.', required: true }),
+    amount: Field.number({ label: 'Amount' }),
+    source_changed_at: Field.datetime({ label: 'Changed in ERP' }),
+  },
+});
+```
+
+コピーされた行には所有者がいないため、通常は `public_read` を選びます。
+
+### 3. フィールドをマッピングし、スケジュールを設定する [#3-map-the-fields-and-set-the-schedule]
+
+```ts
+import { defineStack, defineJob } from '@objectstack/spec';
+import { defineDatasource } from '@objectstack/spec/data';
+
+const Erp = defineDatasource({
+  name: 'erp',
+  label: 'ERP',
+  driver: 'postgres',
+  schemaMode: 'external',
+  config: { host: 'erp.internal.example.com', port: 5432, database: 'erp', username: 'objectos_readonly' },
+  external: { credentialsRef: 'secret:erp/password' },
+});
+
+export default defineStack({
+  requires: ['automation'], // runs the sync
+  datasources: [Erp],
+  objects: [ErpOrder, OrderCopy],
+  mappings: [
+    {
+      name: 'erp_orders_pull',
+      targetObject: 'order_copy',
+      mode: 'upsert',
+      upsertKey: ['order_no'],
+      fieldMapping: [
+        { source: 'id', target: 'order_no' },
+        { source: 'amount', target: 'amount' },
+        { source: 'changed_at', target: 'source_changed_at' },
+      ],
+      datasourceSource: {
+        object: 'erp_order',
+        watermark: { field: 'changed_at', start: '2026-01-01' },
+        deletePolicy: 'ignore',
+      },
+    },
+  ],
+  jobs: [
+    defineJob({
+      name: 'erp_orders_hourly',
+      schedule: { type: 'cron', expression: '0 * * * *', timezone: 'UTC' },
+      pull: { mapping: 'erp_orders_pull' },
+      retryPolicy: { maxRetries: 2, backoffMs: 60000 },
+    }),
+  ],
+});
+```
+
+- **`upsertKey`** はソースの行をそのコピーと照合します。そのため 2 回目の実行では、行が重複せずに更新されます。
+- **`watermark`** は、何が新しいかを ObjectOS に伝えるフィールドです。最終更新日時のように、値は増える一方でなければならず、マッピングでターゲットにコピーする必要があります。このフィールドが空の行はコピーされません。
+
+### 4. スケジュールされた処理を有効にする [#4-turn-on-scheduled-work]
+
+パッケージのスケジュールされたジョブは、どのデプロイメントでも**デフォルトでオフ**です。オンにします。
+
+```bash
+OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true
+```
+
+デプロイメントが複数の組織に対応している場合は、誰のデータを書き込むかを示すために、ジョブに `organization` も設定します。組織ごとに 1 つのジョブを作成してください。
+
+## 実行ごとに読み取るもの [#what-each-run-reads]
+
+最初の実行は `watermark.start` から始まります。以後の実行は、前回止まったところから続きます。実行が途中で失敗した場合、次の実行は最後に完了した部分から続きます。
+
+毎回 `start` からすべてを読み取るには、`datasourceSource` に `full: true` を追加します。全件の実行は負荷が大きくなりますが、削除された行に気付くことができます。
+
+## ソースで削除された行 [#rows-deleted-at-the-source]
+
+同期がコピーを削除することはありません。隠しフィールド `_sync_deleted_at` を埋めて**印を付ける**ことはできます。コピーは表示されたままなので、削除された行を表示したくない場所では、このフィールドでフィルターしてください。
+
+| ソースの状況 | 設定 |
+|---|---|
+| 削除フラグまたは削除日がある | `deletedField: 'that_field'` |
+| 行を完全に取り除く | `full: true`。なくなった行に印が付く |
+| 削除は重要でない | 例のように `deletePolicy: 'ignore'` |
+
+全件でない同期では、`deletedField` または `deletePolicy: 'ignore'` の設定が必須です。設定しないと `os validate` が拒否します。
+
+## 実行を確認する [#check-the-runs]
+
+実行のたびに `sys_sync_run` に 1 行が残ります。読み取り、作成、更新、拒否された行の数と、失敗した場合の理由が記録されます。行は 30 日間保持されます。
+
+| 結果 | 意味 |
+|---|---|
+| `completed` | 新しいものがなくても、実行が完了した |
+| `degraded` | 検証ルールなどによって、一部の行が拒否された |
+| `failed` | 実行が拒否されたか、停止した。ジョブの `retryPolicy` が適用される |
+
+各コピーは、`_sync_source` や `_sync_pulled_at` などの隠しフィールドに、どこから来たかも記録します。書き込めるのは同期だけです。
+
+## API から同期する [#sync-from-an-api]
+
+マッピングは、データベースの代わりに REST または OpenAPI のコネクターから読み取ることもできます。`datasourceSource` を `connectorSource` に置き換えます。オプションと制限については、フレームワークのドキュメントの[ジョブ：マッピングの取得](https://objectstack.ai/docs/automation/jobs#pulling-a-mapping)を参照してください。
+
+## 次のステップ [#where-to-go-next]
+
+- [データソース](/docs/configure/data-sources)：外部データベースに接続する
+- [外部データソース](https://objectstack.ai/docs/data-modeling/external-datasources)：ソースのテーブルに関するフレームワークのリファレンス
+- [環境変数](/docs/reference/environment-variables)：デプロイメントの設定

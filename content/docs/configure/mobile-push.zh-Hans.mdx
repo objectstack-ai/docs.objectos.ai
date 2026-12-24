@@ -1,0 +1,125 @@
+---
+title: 移动推送
+seoTitle: "移动推送：向 iOS 和 Android 发送通知"
+description: 通过 Apple 和 Google 把 ObjectOS 通知发送到手机，使用你自己的移动应用或托管的中继。
+editions: [community, enterprise]
+translation:
+  source_sha: 28de1c72641114b15788e37c81e64b4c7230c147ee4e8c2c5c7e61e18759a7c9
+  guide_rev: 1
+  mode: auto
+---
+
+除应用内收件箱和邮件之外，ObjectOS 还可以把通知作为推送消息发送到手机。在你开启之前，推送是关闭的。
+
+> **ObjectOS 移动应用尚未发布。** 截至 ObjectStack 19.0，推送能到达的是运行**你自己的**应用的手机，该应用由你构建并签名，通过直连方式接入。托管的中继是为已发布的 ObjectOS 应用准备的。
+
+## 选择传输方式 [#choose-a-transport]
+
+| | 直连 | 中继 |
+|---|---|---|
+| 适用于 | 你自己签名的应用 | ObjectOS 应用 |
+| 凭据 | 你的 Apple 密钥和 Firebase 项目 | 无。使用你的[云连接](/docs/cloud/cloud-connection) |
+| 消息文本 | 随推送发送给 Apple 或 Google | 留在你的服务器上。手机显示“你有一条新通知” |
+| 无法通过互联网访问 ObjectOS Cloud 时 | 可用，只要服务器能访问 Apple 和 Google | 不可用 |
+
+不设置传输方式时，默认使用中继。
+
+## 开启直连推送 [#turn-on-direct-push]
+
+iOS 需要 Apple Developer 签名密钥（`.p8`），Android 需要 Firebase 服务账户，也可以两者都用。
+
+**1. 配置 stack。** 不使用的平台，省略对应的块。
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+  push: {
+    transport: 'direct',
+    apns: {
+      teamId: 'ABCDE12345',
+      keyId: 'KEY1234567',
+      topic: 'com.example.app', // your app's bundle ID
+      environment: 'production', // 'sandbox' for development builds
+      credentialRef: 'APNS_SIGNING_KEY',
+    },
+    fcm: {
+      projectId: 'example-app',
+      credentialRef: 'FCM_SERVICE_ACCOUNT',
+    },
+  },
+});
+```
+
+两部分都是必需的。有 `push` 块而没有 `requires: ['push']` 时，该块会被忽略，服务器会在日志中记录警告。
+
+**2. 提供密钥。** 每个 `credentialRef` 都是环境变量的**名称**，绝不是密钥本身。把 `APNS_SIGNING_KEY` 设为 `.p8` 文件的内容，把 `FCM_SERVICE_ACCOUNT` 设为服务账户 JSON。直接粘贴到配置中的密钥会被拒绝。
+
+**3. 注册设备。** 登录之后，你的应用把它的推送令牌发送给服务器：
+
+```bash
+curl -X POST https://your-host/api/v1/notifications/devices \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "token": "DEVICE_PUSH_TOKEN", "platform": "ios", "vendor": "apns" }'
+```
+
+要停止向某个设备推送，例如在退出登录时，调用 `DELETE /api/v1/notifications/devices/{deviceId}`。
+
+## 使用中继 [#use-the-relay]
+
+声明需要 push，并省略 `push` 块：
+
+```ts
+import { defineStack } from '@objectstack/spec';
+
+export default defineStack({
+  requires: ['push'],
+});
+```
+
+然后按[云连接](/docs/cloud/cloud-connection)中的说明，把服务器连接到 ObjectOS Cloud。推送无需重启即可开始工作。在此之前，通知仍会到达应用内收件箱。
+
+设置了 `OS_CLOUD_URL=off` 的服务器不能使用中继，使用此配置时不会启动。请使用直连方式，或移除 `push`。
+
+## 发送推送 [#send-a-push]
+
+在[流程](/docs/build/automation/flows)中 `notify` 步骤的渠道里添加 `push`：
+
+```ts
+// One flow node
+{
+  id: 'tell_owner',
+  type: 'notify',
+  label: 'Tell the owner',
+  config: {
+    topic: 'crm_case.assigned',
+    recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+    channels: ['inbox', 'push'],
+    title: 'New case: {{ record.subject }}',
+    message: 'A case was assigned to you.',
+    actionUrl: '/crm_case/{{ record.id }}',
+  },
+}
+```
+
+请在列表中保留 `inbox`。这样没有注册设备的人仍能收到消息。
+
+## 如果推送没有到达 [#if-a-push-does-not-arrive]
+
+在 **Setup → Notifications → Delivery Log** 中查找该次投递。
+
+| 你看到的内容 | 可能的原因 |
+|---|---|
+| `transport_not_configured` | 推送未设置，或中继正在等待云连接 |
+| `invalid_recipient` | 此人没有活动的设备。令牌已过期的设备会被自动关闭 |
+| `credential_unresolved` | `credentialRef` 中指定的环境变量未设置 |
+
+推送只要到达某人的至少一台设备，就算已送达。
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [通知](/docs/configure/notifications) —— 通知如何路由
+- [流程](/docs/build/automation/flows) —— 从自动化发送通知
+- [推送服务](https://objectstack.ai/docs/kernel/runtime-services/push-service) —— 完整的框架参考

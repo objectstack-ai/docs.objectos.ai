@@ -1,0 +1,131 @@
+---
+title: 稼働日カレンダー
+seoTitle: "稼働日カレンダー：休日、稼働日、期日"
+description: 勤務時間、休日、振替の稼働日を定義し、期日や承認の期限を稼働時間で数えます。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: c1f54e88036f28111766347b1b11c9a210dfca23460acfe85f7f3c3b72701b22
+  guide_rev: 1
+  mode: auto
+---
+
+**稼働日カレンダー**は、組織がいつ稼働するかを示します。曜日ごとの時間、休日、追加の稼働日です。これにより、期日や承認の期限を、夜間、週末、休日を飛ばして稼働時間で数えられます。
+
+## カレンダーを作成する [#create-a-calendar]
+
+**Setup → Company Settings → Working Calendars** を開き、カレンダーを追加します。
+
+| フィールド | 入力する内容 |
+|---|---|
+| **Code** | 数式や承認で使う名前。例：`cn_standard` |
+| **Time Zone** | 時間が適用されるタイムゾーン。初期値は組織のタイムゾーン |
+| **Default** | 指定がないときに使うカレンダーでオンにする。組織ごとに 1 つ |
+| **Maintained From** / **Maintained Through** | 休日を入力済みの期間 |
+| **Monday** から **Sunday** | 勤務時間。例：`09:00-12:00, 13:00-18:00`。休みの曜日は空のまま |
+
+時間は午前 0 時をまたげません。最も遅い終了時刻は `24:00` です。
+
+## 休日を追加する [#add-holidays]
+
+**Setup → Company Settings → Holidays & Workday Swaps** を開き、日付ごとに 1 行を追加します。
+
+| 種類 | 意味 |
+|---|---|
+| **Day Off** | 終日休み |
+| **Working Day** | その日は稼働日で、時間は **Periods** に従う。振替の稼働日や半日に使う |
+
+**Working Day** には、その日の時間をすべて入力する必要があります。曜日の設定からコピーされることはありません。
+
+1 年分をまとめて入力するには、**Import** で CSV ファイルを使います。
+
+```csv
+calendar,date,kind,periods,note
+cn_standard,2027-01-01,off,,New Year's Day
+cn_standard,2027-01-02,on,"09:00-12:00, 13:00-18:00",Make-up workday
+```
+
+上の日付は形式を示すためのものです。ObjectOS には、どの国の休日も含まれていません。
+
+## 最新の状態に保つ [#keep-it-up-to-date]
+
+**Maintained Through** は、誤った日付を防ぎます。それより後の休日を知ることはできないので、ObjectOS はその日を越えて数えることを拒否します。
+
+毎年、先に新しい休日を入力してから、**Maintained Through** を先に進めます。**Needs Maintenance** のリストには、60 日以内に期限が来るカレンダーが表示されます。
+
+## 期日を数える [#count-due-dates]
+
+3 つの関数が、[数式フィールド](/docs/build/data/formulas)と保存型フィールドの `expression` で使えます。
+
+| 関数 | 求めるもの |
+|---|---|
+| `addWorkingDays(date, n)` | `n` 稼働日後の日付 |
+| `workingDaysBetween(a, b)` | `a` から `b` までの稼働日数。開始日は数えない |
+| `addWorkingHours(time, n)` | `n` 稼働時間後の時刻 |
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data';
+
+export const SupportCase = ObjectSchema.create({
+  name: 'support_case',
+  label: 'Case',
+  sharingModel: 'private',
+  fields: {
+    subject: Field.text({ label: 'Subject', required: true }),
+    opened_on: Field.date({ label: 'Opened On' }),
+    opened_at: Field.datetime({ label: 'Opened At' }),
+    // Calculated each time it is read
+    respond_by: Field.formula({
+      label: 'Respond By',
+      returnType: 'date',
+      expression: 'addWorkingDays(record.opened_on, 3)',
+    }),
+    // Stored on save, so lists and reports can filter on it
+    sla_due: Field.datetime({
+      label: 'SLA Due',
+      expression: 'addWorkingHours(record.opened_at, 8)',
+    }),
+  },
+});
+```
+
+これらはデフォルトのカレンダーを使います。別のカレンダーを指定するには、引用符で囲んだコードを追加します：`addWorkingDays(record.opened_on, 3, 'cn_standard')`。
+
+これらの関数は、フィルター、検証ルール、フローの条件では使えません。`sla_due` のように期日をフィールドに保存し、そのフィールドを比較してください。
+
+> **カレンダーを変更しても、保存された日付は更新されません。** 数式フィールドは変更にすぐ従います。保存型のフィールドは、レコードが再び保存されるまで値を保持します。
+
+## 承認の期限を数える [#count-approval-deadlines]
+
+[承認](/docs/build/automation/approvals)のエスカレーションは、デフォルトで週末も含めてすべての時間を数えます。勤務時間だけを数えるには、`escalation` ブロックに `clock: 'working_time'` を設定します。
+
+```text
+escalation: {
+  enabled: true,
+  timeoutHours: 4,
+  clock: 'working_time',
+  calendar: 'cn_standard',   // optional; the default calendar otherwise
+  action: 'notify',
+  escalateTo: 'approvals_supervisor',
+}
+```
+
+勤務時間が 09:00-12:00 と 13:00-18:00 の場合、金曜日の 17:00 に送った申請がエスカレーションされるのは、金曜日の 21:00 ではなく月曜日の 12:00 です。
+
+期限は毎回計算し直されるので、後から追加した休日によって移動します。
+
+## 日付が表示されない場合 [#if-a-date-is-missing]
+
+ObjectOS が通常の時間で数える方法に切り替えることは決してありません。数えられない場合は次のようになります。
+
+- **数式または保存された日付**は空になり、理由がサーバーのログに記録されます
+- **承認**はエスカレーションされず、「Calendar can't compute」（カレンダーで計算できません）と理由が表示されます。カレンダーを直すと自動的に回復します
+
+次の 3 点を確認してください。組織にデフォルトのカレンダーがあること、数式や承認で使うコードが存在すること、**Maintained Through** が十分に先であることです。
+
+カレンダーを直した後、保存された日付が空のレコードを保存し直してください。
+
+## 次のステップ [#where-to-go-next]
+
+- [数式](/docs/build/data/formulas)：計算フィールド
+- [承認](/docs/build/automation/approvals)：エスカレーションと承認者
+- [ローカライズ](/docs/configure/localization)：組織のタイムゾーン

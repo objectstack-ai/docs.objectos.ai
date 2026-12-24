@@ -1,0 +1,184 @@
+---
+title: 队列与分配规则
+seoTitle: "队列与分配规则：把新记录分派给团队"
+description: 把新的工单、线索和请求送到团队，让成员认领，或逐条交给下一个有空的人。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 10198e9941ed9ef9ff17876d39837a3b9088653044f4a2d1b1409ea54e1f14e6
+  guide_rev: 1
+  mode: auto
+---
+
+新记录到来时往往没有所有者：来自公开表单的工单、来自系统导入的线索。**队列**和**分配规则**决定由谁接手，无需编写自定义代码。
+
+- **队列**是一组具名的人，记录可以在其中等待。
+- **分配规则**说明哪些新记录交给哪个队列或哪个人。
+
+规则可以让记录等待，直到有成员认领它，也可以立即选定一个成员。
+
+两者都适用于记录归属于人的对象（`ownership: 'user'`）。
+
+## 在 Setup 中设置 [#set-them-up-in-setup]
+
+管理员在 **Setup → Routing & Approvals** 下管理本组织自己的队列：
+
+1. 在 **Queues** 中创建一个队列。规则通过它的 **API Name**（例如 `after_sales`）引用它。
+2. 在 **Queue Members** 中添加属于它的成员：用户、团队、岗位或业务单元。
+3. 在 **Assignment Rules** 中创建一条规则。选择对象、可选的条件、要分配给的队列或用户；对于队列，还要选择如何挑选成员。
+
+这些页面需要 `manage_platform_settings` 权限。
+
+## 在包中定义 [#define-them-in-a-package]
+
+要随应用交付队列和规则，请在 stack 中声明它们：
+
+```ts
+import { defineStack } from '@objectstack/spec';
+import { defineQueue } from '@objectstack/spec/security';
+import { defineAssignmentRule } from '@objectstack/spec/automation';
+
+export default defineStack({
+  // …objects and positions
+  queues: [
+    defineQueue({
+      name: 'support_intake',
+      label: 'Support Intake',
+      members: [{ type: 'position', value: 'service_agent' }],
+    }),
+    defineQueue({
+      name: 'escalations',
+      label: 'Escalations',
+      members: [{ type: 'position', value: 'support_lead' }],
+    }),
+  ],
+  assignmentRules: [
+    defineAssignmentRule({
+      name: 'case_intake',
+      object: 'crm_case',
+      entries: [
+        {
+          // Urgent cases wait in the queue until someone claims them.
+          name: 'urgent_to_escalations',
+          criteria: 'record.priority == "urgent"',
+          assignTo: { type: 'queue', value: 'escalations' },
+        },
+        {
+          // Everything else goes to the least busy agent.
+          name: 'everyone_else',
+          assignTo: { type: 'queue', value: 'support_intake' },
+          strategy: 'least_loaded',
+          load: 'record.status != "resolved" && record.status != "closed"',
+        },
+      ],
+    }),
+  ],
+});
+```
+
+在包中声明的队列，其成员只能是岗位，因为包无法知道某个组织有哪些用户或团队。
+
+## 规则如何选择 [#how-a-rule-chooses]
+
+条目按顺序检查，第一个匹配的生效。没有 `criteria` 的条目匹配所有记录。
+
+| `strategy` | 结果 |
+|---|---|
+| 省略 | 记录在队列中等待，没有所有者 |
+| `round_robin` | 成员轮流接手 |
+| `least_loaded` | 交给未结记录最少的成员 |
+
+`least_loaded` 需要 `load`，这是一个说明哪些记录算作未结工作的条件。ObjectOS 不会猜测它，因为每个对象的“未结”含义都不同。
+
+组织在 Setup 中自己的规则先于包中的规则检查，**Order** 最小的最先。
+
+规则有明确的界限：
+
+- 它们只在记录**创建**时运行一次。更新从不触发它们。
+- 它们会跳过已有所有者的记录。某人在控制台中创建或自己导入的记录，属于这个人。
+- 它们从不阻止创建。如果选不出任何人，记录会在队列中等待，或保持没有所有者。
+
+## 认领等待中的记录 [#claim-a-waiting-record]
+
+在列表中开启 **In a queue**，查看等待你处理的记录。该开关出现在使用队列的对象上。打开一条记录并点击 **Claim**，即可成为它的所有者。
+
+如果几个人认领同一条记录，只有一个人会得到它。其他人会看到已有人先认领。
+
+记录等待期间，如果队列成员在该对象上的权限允许读取和编辑，他们就能找到并编辑它。一旦被认领，其他成员的这项访问即告结束，除非另有授权。队列成员身份从不允许删除。
+
+所有者可以清空所有者字段，把记录退回它的队列。把记录移到**另一个**队列需要转移权限（`allowTransfer`）。
+
+### 通过 API 认领 [#claim-through-the-api]
+
+认领就是一次普通的更新，把所有者设为你自己：
+
+```bash
+curl -X PATCH https://your-host/api/v1/data/crm_case/CASE_ID \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "owner_id": "YOUR_USER_ID" }'
+```
+
+如果有人更快，应答可能是 `409`、`404` 或 `403`，取决于时机。请把这三者都视为“已不可用”，并重新加载列表。
+
+## 通知人们有新工作 [#tell-people-about-new-work]
+
+分配规则不发送通知。要告知新的所有者，请添加一个在记录创建之后运行的[流程](/docs/build/automation/flows)：
+
+```ts
+import { defineFlow } from '@objectstack/spec';
+
+export const TellCaseOwner = defineFlow({
+  name: 'crm_case_tell_owner',
+  label: 'Tell the owner of a new case',
+  type: 'autolaunched',
+  status: 'active',
+  nodes: [
+    {
+      id: 'start',
+      type: 'start',
+      label: 'On create',
+      config: {
+        objectName: 'crm_case',
+        triggerType: 'record-after-create',
+        // Someone owns it, and it is not the person who filed it.
+        condition: '!isBlank(record.owner_id) && record.owner_id != record.created_by',
+      },
+    },
+    {
+      id: 'tell_owner',
+      type: 'notify',
+      label: 'Tell the owner',
+      config: {
+        topic: 'crm_case.assigned',
+        recipients: [{ dialect: 'cel', source: 'record.owner_id' }],
+        channels: ['inbox'],
+        title: 'New case: {{ record.subject }}',
+        message: 'A case was assigned to you: "{{ record.subject }}".',
+        actionUrl: '/crm_case/{{ record.id }}',
+      },
+    },
+    { id: 'end', type: 'end', label: 'End' },
+  ],
+  edges: [
+    { id: 'e1', source: 'start', target: 'tell_owner' },
+    { id: 'e2', source: 'tell_owner', target: 'end' },
+  ],
+});
+```
+
+把该流程添加到 stack 的 `flows` 中，并声明 `requires: ['automation', 'triggers']`，这样记录变更才会启动它。
+
+等待中的记录没有所有者，因此这个流程不会就它通知任何人。要播报等待中的记录，请通知负责该队列的团队。队列本身不能作为通知的接收者。
+
+## 在其他地方使用队列 [#use-a-queue-elsewhere]
+
+同一个队列名称还可以用作：
+
+- [审批](/docs/build/automation/approvals)中的**审批人**：`{ type: 'queue', value: 'support_intake' }`
+- [共享规则](/docs/configure/permissions/record-access)的**接收者**，它会把匹配的记录共享给该队列的成员
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [流程](/docs/build/automation/flows) —— 通知和后续步骤
+- [岗位](/docs/configure/permissions/positions) —— 谁持有队列所指定的岗位
+- [队列与分配规则](https://objectstack.ai/docs/automation/queues-and-assignment-rules) —— 完整的框架参考

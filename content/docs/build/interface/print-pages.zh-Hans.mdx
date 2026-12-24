@@ -1,0 +1,146 @@
+---
+title: 打印页面与 PDF
+seoTitle: "打印页面：打印记录并下载为 PDF"
+description: 为记录设计可打印的页面，从浏览器打印，并让用户把它下载为 PDF。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: bd7176753b7629256d49d082686f80c22d9cdf7dfc9443eea55b208256b90aa3
+  guide_rev: 1
+  mode: auto
+---
+
+**打印页面**是为纸张设计的记录页：发票、报价单、送货单。使用它有两种方式：
+
+| | 从浏览器打印 | 下载 PDF |
+|---|---|---|
+| 设置 | 除页面本身外无需设置 | 服务器上的打印服务 |
+| 用户点击 | **Print**，然后是浏览器的打印对话框 | 一个下载文件的按钮 |
+
+## 设计页面 [#design-the-page]
+
+在一个完整的记录页上添加 `print`：
+
+```ts
+import { definePage } from '@objectstack/spec/ui';
+
+export const InvoiceDocument = definePage({
+  name: 'invoice_document',
+  label: 'Invoice',
+  type: 'record',
+  object: 'invoice',
+  kind: 'full',
+  print: {
+    paperSize: 'A4',
+    orientation: 'portrait',
+    repeatHeader: true,
+    pageNumbers: true,
+  },
+  regions: [
+    {
+      name: 'header',
+      components: [{ type: 'element:text', properties: { content: 'ACME Ltd' } }],
+    },
+    { name: 'main', components: [{ type: 'record:details' }] },
+  ],
+});
+```
+
+这个页面没有设置 `isDefault`，因此发票仍保留它平常的记录页。一个对象可以有多个打印页面。
+
+| 键 | 作用 |
+|---|---|
+| `paperSize` | `A4`（默认）、`A5`、`Letter` 或 `Legal` |
+| `orientation` | `portrait`（默认）或 `landscape` |
+| `margins` | 每一侧的页边距，以毫米为单位 |
+| `pageNumbers` | 页码和总页数，位于右下角 |
+| `repeatHeader`、`repeatFooter` | 在每张纸上重复该区域 |
+| `repeatTableHeaders` | 在每张纸上重复列标题。默认开启 |
+| `avoidBreakInside` | 放得下时，让每个块保持在同一张纸上 |
+
+只允许适合打印的块。`os validate` 会指出不适合的块。
+
+> **页面有长表格时，请保持 `avoidBreakInside` 关闭。** 一个表格就是一个块，因此该设置会把整个表格移到下一张纸，在第一张上留下空白。
+
+## 从浏览器打印 [#print-from-the-browser]
+
+打开某条记录的打印页面：
+
+```text
+/apps/APP/OBJECT/record/RECORD_ID/page/PAGE
+```
+
+点击 **Print**。只会打印页面自己的内容，不含周围的菜单。要得到文件，请在浏览器的对话框中选择“另存为 PDF”。
+
+## 下载 PDF [#download-a-pdf]
+
+PDF 由服务器上的打印服务生成，它需要 Chromium 浏览器。该服务由你自己添加到 stack 中。
+
+> **19.0 中的变化：** PDF 直接下载，不存储任何内容。更早的版本会把它附加到记录上。
+
+### 1. 添加服务 [#1-add-the-service]
+
+```bash
+pnpm add @objectstack/service-print
+```
+
+把下面的内容添加到 `objectstack.config.ts` 的 `plugins` 列表中：
+
+```ts
+import { PrintServicePlugin } from '@objectstack/service-print';
+
+export const printService = new PrintServicePlugin();
+```
+
+### 2. 连接浏览器 [#2-connect-a-browser]
+
+设置控制台地址，以及两项浏览器设置中的**一项**：
+
+| 变量 | 值 |
+|---|---|
+| `OS_PRINT_CONSOLE_URL` | 该浏览器访问控制台所用的地址，例如 `http://127.0.0.1:3000/_console` |
+| `OS_PRINT_CHROMIUM_PATH` | 此服务器上 Chromium 的路径 |
+| `OS_PRINT_BROWSER_ENDPOINT` | 远程浏览器的地址。位于另一台主机时请使用 `wss://`，因为用户的会话会经由它传输 |
+
+服务器在启动时检查该浏览器，如果无法使用，会在日志中写明要修复什么。
+
+对于中文、日文或韩文文本，请在浏览器运行的地方安装匹配的字体，例如 `fonts-noto-cjk`。没有它，这些字符会打印成空方框。
+
+### 3. 添加按钮 [#3-add-a-button]
+
+```ts
+import { defineAction } from '@objectstack/spec/ui';
+
+export const DownloadInvoicePdf = defineAction({
+  name: 'invoice_download_pdf',
+  label: 'Download PDF',
+  icon: 'file-text',
+  objectName: 'invoice',
+  type: 'api',
+  target: '/api/v1/print/records',
+  method: 'POST',
+  execution: 'perRecord',
+  recordIdParam: 'recordId',
+  bodyExtra: { app: 'sales', object: 'invoice', page: 'invoice_document' },
+  locations: ['record'],
+});
+```
+
+把 `app` 设为记录地址中的应用名称，即 `/apps/` 之后的部分。文件以该记录命名。
+
+页面以点击者的身份渲染，因此只包含他们有权看到的内容。以他人身份登录的管理员不能打印。
+
+### 如果下载失败 [#if-the-download-fails]
+
+| 应答 | 原因 |
+|---|---|
+| `501` | 此部署中没有打印服务 |
+| `503` | 服务没有可用的浏览器。检查启动日志 |
+| `400` | 该页面不是此对象的记录页，或没有 `print` |
+| `404` | 页面或记录不存在，或用户无权读取该记录 |
+| `504` | 页面渲染超过 30 秒 |
+
+## 接下来去哪里 [#where-to-go-next]
+
+- [页面](/docs/build/interface/pages) —— 页面的区域和块
+- [动作](/docs/build/interface/actions) —— 按钮及其出现的位置
+- [打印页面](https://objectstack.ai/docs/ui/print-pages) —— 完整的框架参考

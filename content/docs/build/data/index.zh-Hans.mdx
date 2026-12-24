@@ -4,7 +4,7 @@ seoTitle: "数据模型：对象、字段和关系"
 description: 对象、字段、关系、校验、索引 —— 向 AI 描述，或者用 TypeScript 编写。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 2bbbe6bb9a91988526bc3dead127d227bea57a127d70f1b036fdbdfa1ca946a8
+  source_sha: 4dc6c91ce221db1d77c4f20b519381921d365d45b6334c5531b7810a270d4e25
   guide_rev: 1
   mode: auto
 ---
@@ -262,8 +262,7 @@ enable: {
 `purge` 不由任何东西派生，直接删除）。注意一个陷阱 —— 一个*只*包含遗留值
 的白名单会被剥离成 `[]`，这会关闭该对象的 API，而不是放宽它。
 
-> **已删除的记录会进入回收站。** 按 id 删除一条记录，会把它连同级联删除的记录一起移入回收站，在保留期结束之前都可以从那里恢复（默认 30 天，或由 `OS_RECYCLE_BIN_RETENTION_DAYS` 设定）。管理员在 **Setup → Audit & Data → Recycle Bin** 中打开它。平台对象（`sys_*`）没有回收站：它们的删除是永久的。
->
+> **已删除的记录会进入回收站。** 按 id 删除一条记录，会把它连同级联删除的记录一起移入回收站，在保留期结束之前都可以从那里恢复（默认 30 天，或由 `OS_RECYCLE_BIN_RETENTION_DAYS` 设定）。管理员在 **Setup → Audit & Data → Recycle Bin** 中打开它。平台对象（`sys_*`）没有回收站：它们的删除是永久的。参见[回收站](/docs/use/recycle-bin)。
 > 回收站没有按对象的开关。`enable.trash` 和对象级的 `softDelete` 在回收站发布之前就已移除，会**在解析时被拒绝**，`enable.mru` 也是如此：请删除这些键。要限制记录的保留时长，请声明 [`lifecycle`](#data-lifecycle-retention) 策略；要留下变更内容的审计轨迹，请使用按字段的 `trackHistory`。
 
 > **同样已从对象表面移除的：**`softDelete`、`versioning`、`search`（改用

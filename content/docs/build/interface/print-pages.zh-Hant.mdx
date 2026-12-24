@@ -1,0 +1,147 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 列印頁面與 PDF
+seoTitle: "列印頁面：列印記錄並下載為 PDF"
+description: 為記錄設計可列印的頁面，從瀏覽器列印，並讓使用者把它下載為 PDF。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: bd7176753b7629256d49d082686f80c22d9cdf7dfc9443eea55b208256b90aa3
+  guide_rev: 1
+  mode: auto
+---
+
+**列印頁面**是為紙張設計的記錄頁：發票、報價單、送貨單。使用它有兩種方式：
+
+| | 從瀏覽器列印 | 下載 PDF |
+|---|---|---|
+| 設定 | 除頁面本身外無需設定 | 伺服器上的列印服務 |
+| 使用者點選 | **Print**，然後是瀏覽器的列印對話方塊 | 一個下載檔案的按鈕 |
+
+## 設計頁面 [#design-the-page]
+
+在一個完整的記錄頁上新增 `print`：
+
+```ts
+import { definePage } from '@objectstack/spec/ui';
+
+export const InvoiceDocument = definePage({
+  name: 'invoice_document',
+  label: 'Invoice',
+  type: 'record',
+  object: 'invoice',
+  kind: 'full',
+  print: {
+    paperSize: 'A4',
+    orientation: 'portrait',
+    repeatHeader: true,
+    pageNumbers: true,
+  },
+  regions: [
+    {
+      name: 'header',
+      components: [{ type: 'element:text', properties: { content: 'ACME Ltd' } }],
+    },
+    { name: 'main', components: [{ type: 'record:details' }] },
+  ],
+});
+```
+
+這個頁面沒有設定 `isDefault`，因此發票仍保留它平常的記錄頁。一個物件可以有多個列印頁面。
+
+| 鍵 | 作用 |
+|---|---|
+| `paperSize` | `A4`（預設）、`A5`、`Letter` 或 `Legal` |
+| `orientation` | `portrait`（預設）或 `landscape` |
+| `margins` | 每一側的頁邊距，以毫米為單位 |
+| `pageNumbers` | 頁碼和總頁數，位於右下角 |
+| `repeatHeader`、`repeatFooter` | 在每張紙上重複該區域 |
+| `repeatTableHeaders` | 在每張紙上重複列標題。預設開啟 |
+| `avoidBreakInside` | 放得下時，讓每個塊保持在同一張紙上 |
+
+只允許適合列印的塊。`os validate` 會指出不適合的塊。
+
+> **頁面有長表格時，請保持 `avoidBreakInside` 關閉。** 一個表格就是一個塊，因此該設定會把整個表格移到下一張紙，在第一張上留下空白。
+
+## 從瀏覽器列印 [#print-from-the-browser]
+
+開啟某條記錄的列印頁面：
+
+```text
+/apps/APP/OBJECT/record/RECORD_ID/page/PAGE
+```
+
+點選 **Print**。只會列印頁面自己的內容，不含周圍的選單。要得到檔案，請在瀏覽器的對話方塊中選擇“另存為 PDF”。
+
+## 下載 PDF [#download-a-pdf]
+
+PDF 由伺服器上的列印服務生成，它需要 Chromium 瀏覽器。該服務由你自己新增到 stack 中。
+
+> **19.0 中的變化：** PDF 直接下載，不儲存任何內容。更早的版本會把它附加到記錄上。
+
+### 1. 新增服務 [#1-add-the-service]
+
+```bash
+pnpm add @objectstack/service-print
+```
+
+把下面的內容新增到 `objectstack.config.ts` 的 `plugins` 列表中：
+
+```ts
+import { PrintServicePlugin } from '@objectstack/service-print';
+
+export const printService = new PrintServicePlugin();
+```
+
+### 2. 連線瀏覽器 [#2-connect-a-browser]
+
+設定控制台地址，以及兩項瀏覽器設定中的**一項**：
+
+| 變數 | 值 |
+|---|---|
+| `OS_PRINT_CONSOLE_URL` | 該瀏覽器訪問控制台所用的地址，例如 `http://127.0.0.1:3000/_console` |
+| `OS_PRINT_CHROMIUM_PATH` | 此伺服器上 Chromium 的路徑 |
+| `OS_PRINT_BROWSER_ENDPOINT` | 遠端瀏覽器的地址。位於另一臺主機時請使用 `wss://`，因為使用者的會話會經由它傳輸 |
+
+伺服器在啟動時檢查該瀏覽器，如果無法使用，會在日誌中寫明要修復什麼。
+
+對於中文、日文或韓文文本，請在瀏覽器執行的地方安裝匹配的字型，例如 `fonts-noto-cjk`。沒有它，這些字元會列印成空方框。
+
+### 3. 新增按鈕 [#3-add-a-button]
+
+```ts
+import { defineAction } from '@objectstack/spec/ui';
+
+export const DownloadInvoicePdf = defineAction({
+  name: 'invoice_download_pdf',
+  label: 'Download PDF',
+  icon: 'file-text',
+  objectName: 'invoice',
+  type: 'api',
+  target: '/api/v1/print/records',
+  method: 'POST',
+  execution: 'perRecord',
+  recordIdParam: 'recordId',
+  bodyExtra: { app: 'sales', object: 'invoice', page: 'invoice_document' },
+  locations: ['record'],
+});
+```
+
+把 `app` 設為記錄地址中的應用名稱，即 `/apps/` 之後的部分。檔案以該記錄命名。
+
+頁面以點選者的身份渲染，因此只包含他們有權看到的內容。以他人身份登入的管理員不能列印。
+
+### 如果下載失敗 [#if-the-download-fails]
+
+| 應答 | 原因 |
+|---|---|
+| `501` | 此部署中沒有列印服務 |
+| `503` | 服務沒有可用的瀏覽器。檢查啟動日誌 |
+| `400` | 該頁面不是此物件的記錄頁，或沒有 `print` |
+| `404` | 頁面或記錄不存在，或使用者無權讀取該記錄 |
+| `504` | 頁面渲染超過 30 秒 |
+
+## 接下來去哪裡 [#where-to-go-next]
+
+- [頁面](/docs/build/interface/pages) —— 頁面的區域和塊
+- [動作](/docs/build/interface/actions) —— 按鈕及其出現的位置
+- [列印頁面](https://objectstack.ai/docs/ui/print-pages) —— 完整的框架參考

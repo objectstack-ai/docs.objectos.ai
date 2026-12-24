@@ -1,0 +1,142 @@
+---
+title: 回收站
+seoTitle: "回收站：撤销、恢复和彻底清除已删除的记录"
+description: 撤销删除，把记录连同一起删除的记录一并恢复，并控制谁可以恢复以及记录保留多久。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: d29c3500b4f5ffd867826af403442b33aa0da41c05e422e6eba6d312a85b6834
+  guide_rev: 1
+  mode: auto
+---
+
+删除业务记录时，ObjectOS 会把它在**回收站**中保留一段有限的时间。恢复它会找回同一条记录，ID、创建人和创建日期都不变，并连同随它一起删除的记录一并找回。
+
+回收站在 ObjectStack 18.4 中推出。在更早版本上删除的记录不在其中。
+
+## 撤销删除 [#undo-a-delete]
+
+删除一条记录后，会有一条消息说明它已移入回收站。如果你有权恢复自己删除的内容，消息中还会有 **Undo** 按钮。点击它，记录就回来了。
+
+如果看不到 **Undo**，或消息已经消失，请让管理员从 Setup 恢复该记录。
+
+> 一次删除多条记录后的消息没有 **Undo**。管理员可以从 Setup 逐条恢复这些记录。
+
+## 从 Setup 恢复 [#restore-from-setup]
+
+打开 **Setup → Audit & Data → Recycle Bin**。页面打开时显示你管理的所有已删除记录，最新的在前。
+
+| 列 | 显示什么 |
+|---|---|
+| **Record** | 已删除的记录，以及随它一起删除的相关记录数量 |
+| **Object** | 它是哪一类记录 |
+| **Deleted by** / **Deleted** | 谁删除了它，以及何时删除 |
+| **Kept until** | 它被彻底移除的日期 |
+
+点击某一行的 **Restore** 即可放回它。在列表中选择一个对象，只查看它的记录。
+
+选定对象后会出现 **Empty recycle bin**（清空回收站）。它会彻底移除该对象的所有已删除记录，并且无法撤销。
+
+如果页面提示你没有可管理的回收站，则你需要[下文的权限](#who-can-restore)。
+
+## 哪些内容会进入回收站 [#what-goes-in-the-bin]
+
+| 删除方式 | 能否恢复？ |
+|---|---|
+| 在自己的页面上、从列表中或通过 API 按 ID 删除的业务记录 | 能 |
+| 随父记录一起删除的子记录 | 能，与父记录一起恢复。不能单独恢复 |
+| 通过 API 按过滤条件删除的记录 | 不能 |
+| 平台记录，例如用户、岗位和设置（`sys_`、`cloud_`、`ai_` 对象） | 不能 |
+| 用永久删除选项删除的记录 | 不能 |
+
+有几样东西不会随记录恢复：
+
+- **密文字段**恢复后为空。请重新输入该值。
+- **自动化不会运行。** 恢复不是创建，因此在记录创建时启动的流程不会触发。
+- **期间更改过的链接**保持现状。如果另一条记录曾指向已删除的记录，后来又改指别处，则以较新的链接为准。
+
+## 恢复被拒绝时 [#when-a-restore-is-refused]
+
+恢复要么把一切都找回，要么什么都不改变。被拒绝时，消息会给出原因：
+
+| 原因 | 怎么办 |
+|---|---|
+| 现在有另一条记录使用相同的唯一值 | 更改那条记录的值，然后恢复 |
+| 父记录也在回收站中 | 先恢复父记录 |
+| 父记录已被永久删除 | 该记录无法再恢复 |
+| 提供该对象的包已被卸载 | 重新安装该包，然后恢复 |
+
+## 谁可以恢复 [#who-can-restore]
+
+有两项权限控制回收站，它们在[权限集](/docs/configure/permissions/permission-sets)中按对象设置：
+
+| 权限 | 允许什么 |
+|---|---|
+| `allowRestoreOwnDeleted` | 恢复你自己删除的记录，包括 **Undo** 按钮 |
+| `manageRecycleBin` | 查看和恢复任何人删除的记录，并彻底移除它们 |
+
+两者都需要对该对象的读取权限。`modifyAllRecords` 包含两者，`manageRecycleBin` 包含 `allowRestoreOwnDeleted`。删除权限两者都不包含，因此请单独授予恢复权限：
+
+```ts
+import { definePermissionSet } from '@objectstack/spec';
+
+export const SalesRep = definePermissionSet({
+  name: 'sales_rep',
+  label: 'Sales Rep',
+  objects: {
+    crm_account: {
+      allowRead: true,
+      allowEdit: true,
+      allowDelete: true,
+      allowRestoreOwnDeleted: true,
+    },
+  },
+});
+```
+
+回收站同样遵守字段权限：你在正常记录上看不到的字段，在已删除的记录中也不会显示。
+
+## 记录保留多久 [#how-long-records-are-kept]
+
+默认为 **30 天**。在自管理部署上，用环境变量更改它：
+
+```bash
+OS_RECYCLE_BIN_RETENTION_DAYS=90
+```
+
+该值必须是正整数。使用其他任何值时，删除会被拒绝，直到你改正它。
+
+日期在删除记录时就已确定，因此新的设置只适用于之后的删除。**Kept until** 列始终显示实际适用的日期。
+
+回收站不能代替备份。如何从更大的损失中恢复，参见[备份](/docs/operate/backup)。
+
+## 使用 API [#use-the-api]
+
+保留了记录的删除会返回 `recycleBinEntryId`。如果没有它，则这次删除是永久的。
+
+```bash
+# Delete a record; the answer carries recycleBinEntryId
+curl -X DELETE https://your-host/api/v1/data/crm_account/acc_123 \
+  -H "Authorization: Bearer $TOKEN"
+
+# Restore it
+curl -X POST https://your-host/api/v1/data/crm_account/recycle-bin/ENTRY_ID/restore \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+| 请求 | 作用 | 权限 |
+|---|---|---|
+| `GET /api/v1/data/recycle-bin` | 列出你管理的所有对象的条目 | `manageRecycleBin` |
+| `GET /api/v1/data/{object}/recycle-bin` | 列出一个对象的条目 | `manageRecycleBin` |
+| `POST /api/v1/data/{object}/recycle-bin/{entryId}/restore` | 恢复一个条目 | 自己的需要 `allowRestoreOwnDeleted`，他人的需要 `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin/{entryId}` | 彻底移除一个条目 | `manageRecycleBin` |
+| `DELETE /api/v1/data/{object}/recycle-bin` | 清空该对象的回收站 | `manageRecycleBin` |
+
+被拒绝的恢复会应答 `409`，并带有 `RESTORE_UNIQUE_VALUE_TAKEN`、`RESTORE_PARENT_IN_RECYCLE_BIN`、`RESTORE_PARENT_PURGED` 或 `RESTORE_PACKAGE_UNINSTALLED` 之一。
+
+## 接下来去哪里 [#where-to-go-next]
+
+| 我想…… | 阅读 |
+|---|---|
+| 日常处理记录 | [使用记录](/docs/use/records) |
+| 授予恢复权限 | [权限集](/docs/configure/permissions/permission-sets) |
+| 防范更大的数据损失 | [备份](/docs/operate/backup) |
