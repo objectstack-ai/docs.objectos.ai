@@ -6,9 +6,9 @@ editions: [enterprise]
 ---
 
 **ObjectOS Enterprise** is ObjectOS under a commercial license, running on
-infrastructure you operate: the in-product AI, AI governance, hierarchy
-security, SCIM on by default, air-gapped operation and official support on
-your own servers. It is one edition, with every feature included, licensed
+infrastructure you operate: the in-product AI, AI governance, audit log
+export and streaming, hierarchy security, SCIM on by default, customer-managed
+keys, air-gapped operation and official support on your own servers. It is one edition, with every feature included, licensed
 per AI user with a minimum of 25. See
 [Compare Editions](/docs/editions/compare) for the full list and
 [License & Pricing](/docs/editions/license) for the contract.
@@ -18,17 +18,19 @@ per AI user with a minimum of 25. See
 ObjectOS Enterprise is sold by contract:
 [contact sales](mailto:sales@objectos.ai). Your license comes with
 registry credentials for the licensed Enterprise image, and each release's
-notes name the exact image digest to run.
+notes name the exact image digest to run. The current release is **18.6.0**;
+[Enterprise Releases](/docs/deploy/enterprise-releases) says what it contains
+and which ObjectStack version it embeds.
 
 ## 2. Deploy
 
 The deployment guides start at [Deployment](/docs/deploy), which walks the
 three decisions every deployment makes. Then pick your shape:
 
-- [Docker](/docs/deploy/docker) — the supported stack: pull, verify, license,
-  run, scale, upgrade.
-- [Kubernetes](/docs/deploy/kubernetes) — the properties any orchestrator
-  must preserve.
+- [Docker](/docs/deploy/docker) — the Compose stack: pull, verify, license,
+  run, upgrade.
+- [Kubernetes](/docs/deploy/kubernetes#the-helm-chart) — the Helm chart in the
+  deploy bundle.
 - [Air-gapped](/docs/deploy/air-gapped) — air-gap as a license mode, and the
   combinations refused at startup.
 
