@@ -4,13 +4,13 @@ seoTitle: "审计日志：每一次变更、登录和事件"
 description: 阅读审计轨迹和诊断日志，它们记录了你的部署上的每一次变更、每一次登录和每一个发出的事件。
 editions: [community, enterprise]
 translation:
-  source_sha: 221436892c84aa007aa858c73c7a723b53ec84c94421ebbaf9a3ffc6dacdc217
+  source_sha: 31f53f8b2fc36162dd62afbed1f6f9bc0956998ddc42c42b2cf6222727c5092f
   guide_rev: 1
   mode: auto
 ---
 
 审计日志是你的部署上所发生之事的记录：谁、在什么时候、从哪里改了什么。本页
-是 **Setup → Diagnostics** 下各诊断界面的深入参考。关于日志、指标和请求身份的
+是 Setup 中各相关日志的深入参考。关于日志、指标和请求身份的
 运维概览，参见[可观测性](/docs/operate/observability)。
 
 > 这些界面需要 `manage_platform_settings` 权限。
@@ -25,7 +25,7 @@ translation:
 
 ## 审计日志 [#audit-logs]
 
-位于 **Setup → Diagnostics → Audit Logs**（`sys_audit_log`）。该对象是**只读**的。你可以过滤、分组和查看行，但无论在 Setup 中还是通过数据 API，
+位于 **Setup → Audit & Data → Audit Log**（`sys_audit_log`）。该对象是**只读**的。你可以过滤、分组和查看行，但无论在 Setup 中还是通过数据 API，
 都无法编辑或删除它们。
 
 ### 每个读者能看到什么 [#what-each-reader-is-served]
@@ -93,12 +93,11 @@ translation:
 `old_value`/`new_value` 告诉你*如何*改动；`actor`、`ip_address` 和 `user_agent`
 告诉你*谁*改的，以及*从哪里*改的。
 
-> 对于受监管的环境，请在存储层增加保护 —— 在数据库层把表设为只追加，
-> 并定义保留策略。
+> 审计行按小时封存到签名的检查点中，`os audit verify` 会报告任何在平台之外被更改或移除的行。封存能检测到更改，但不能阻止更改：如果法规有此要求，还应在数据库层把表设为只追加，并定义保留策略。
 
 ## 通知事件 [#notification-events]
 
-位于 **Setup → Diagnostics → Notification Events**（`sys_notification`）。这是
+位于 **Setup → Notifications → Notification Events**（`sys_notification`）。这是
 **通知系统的入口日志** —— 每次 `emit()` 一行，在任何投递决策之前写入。用它来诊断
 一条通知为什么到达或没有到达收件箱；之后的路由和物化过程记录在
 [通知](/docs/configure/notifications)中。
@@ -127,7 +126,7 @@ translation:
 
 ## 会话 [#sessions]
 
-位于 **Setup → Diagnostics → Sessions**。会话列出活动的和最近的登录会话，因此你
+位于 **Setup → Login & Security → Active Sessions**。会话列出活动的和最近的登录会话，因此你
 可以调查某个用户的活动或撤销其访问。审查登录事件时，把它与 `Auth` 审计视图搭配
 使用。
 

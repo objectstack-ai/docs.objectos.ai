@@ -1,0 +1,186 @@
+---
+title: Okta での SSO
+seoTitle: "Okta でのシングルサインオン（OIDC と SAML 2.0）"
+description: OIDC または SAML 2.0 で Okta を ObjectOS に接続します。Okta と Setup → SSO Providers に貼り付ける正確な URL と値、サインインに必要な Okta のポリシー、ドメイン検証、グループから権限セットへのマッピングを説明します。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: eac91885b8d8ae8c5272ed3a8bca459d11bc0be9b5ba747442ae940470d892ce
+  guide_rev: 1
+  mode: auto
+---
+
+このガイドでは、Okta の組織を ObjectOS に接続し、Okta のアカウントでサインインできるようにします。両方のプロトコルを扱っているので、どちらかを選び、そのセクションに従ってください。ObjectOS 側の作業はすべて、コンソールの **Setup → Login & Security → SSO Providers** で行います（このページの役割と、コードで OAuth プロバイダーを設定する場合との違いは、[認証](/docs/configure/authentication#setup--sso-providers)を参照してください）。
+
+以下の手順と値は、実際の Okta の組織と ObjectOS Enterprise でエンドツーエンドに検証済みです。Microsoft Entra ID には専用のガイドがあります：[Microsoft Entra ID での SSO](/docs/configure/sso-entra-id)。
+
+## OIDC か SAML か [#oidc-or-saml]
+
+| | OIDC | SAML 2.0 |
+|---|---|---|
+| 使う場面 | 新しく始める場合。推奨です。 | 組織の IdP の標準が SAML だけを許可している場合。 |
+| Okta の署名キーのローテーション | 自動で取り込まれます。ObjectOS での変更は不要です。 | **Edit SAML Settings** で新しい証明書を貼り付けます（[証明書のローテーション](#certificate-rotation-saml)を参照）。 |
+| グループ → 権限セット | 対応 | 対応 |
+
+メールドメインごとに登録するプロバイダーは **1 つ**にします。ユーザーは、サインインページで入力したメールアドレスのドメインによってプロバイダーに振り分けられます。
+
+## 始める前に [#before-you-start]
+
+- **SSO を有効にした ObjectOS。** セルフホストのデプロイメントでは、`.env` に `OS_SSO_ENABLED=true` を設定して再起動します（`docker compose up -d`）。ObjectOS Cloud の場合は、[ObjectOS Cloud の場合](#on-objectos-cloud)を参照してください。
+- ObjectOS の**プラットフォーム管理者アカウント**。プロバイダーの登録、ドメインの検証、グループのマッピングは、プラットフォーム管理者の操作です。
+- TXT レコードを 1 つ公開するための、**メールドメインの DNS へのアクセス**（[メールドメインを検証する](#verify-your-email-domain)を参照）。
+- **Okta の管理者アカウント。**
+- **ObjectOS の公開された `https://` アドレス。** このガイドでは `https://objectos.example.com` と表記します。すべての箇所で自分のアドレスに置き換えてください。
+
+### Okta に貼り付ける URL [#the-urls-you-paste-in-okta]
+
+それぞれの URL は、ObjectOS でプロバイダーに付ける **Provider ID** で終わります。このガイドでは `okta-oidc` と `okta-saml` を使います。別の ID を選ぶ場合は、これらの URL でも同じ ID を使ってください。両側が完全に一致している必要があります。
+
+| Okta のフィールド | 値 |
+|---|---|
+| OIDC：**Sign-in redirect URIs** | `https://objectos.example.com/api/v1/auth/sso/callback/okta-oidc` |
+| SAML：**Single sign-on URL**（ACS URL） | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/acs/okta-saml` |
+| SAML：**Audience URI (SP Entity ID)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/metadata?providerId=okta-saml` |
+
+SAML のエンティティ ID は、ObjectOS の SP メタデータのアドレスでもあります。プロバイダーを登録した後にブラウザで開くと、Okta に設定されているべきエンティティ ID と ACS URL を確認できます。
+
+## オプション A：OIDC [#option-a-oidc]
+
+### Okta での作業 [#in-okta]
+
+1. **Applications → Applications → Create App Integration** を開きます。**OIDC - OpenID Connect** と **Web Application** を選びます。
+2. 新しいアプリで次のように設定します。
+   - **Sign-in redirect URIs**：上の表の OIDC の URL。
+   - **Client authentication**：**Client secret**。
+   - **Assignments**：サインインさせるグループ（または人）を割り当てます。
+
+   保存してから、**Client ID** と **Client secret** をコピーします。
+3. **Security → API → Authorization Servers → `default`** を開きます。
+   - **Claims → Add Claim**（グループを権限セットにマッピングする場合のみ）：Name は `groups`、Include in token type は **ID Token** と **Always**、Value type は **Groups**、Filter は **Matches regex** `.*`（または、マッピングするグループだけに一致する、より狭いフィルター）。
+   - **Access Policies → Add Policy**：手順 1 のアプリに割り当て、**Authorization Code** のグラントを許可するルールを付けます。
+
+   > **このポリシーは必須です。** アプリ用のアクセスポリシーがない認可サーバーでは、Okta は本人をサインインさせた後に *You are not allowed to access this app*（このアプリへのアクセスは許可されていません）と応答するので、サインインが ObjectOS に届くことはありません。
+
+4. **サインオンのポリシー。** 多要素認証と、そのほかのサインインのルールはすべて Okta に残ります。ObjectOS が SSO のサインインに独自の第 2 要素を加えることはありません。アプリは、割り当てられた**認証ポリシー**（**Security → Authentication Policies**）を使います。新しいアプリには通常、組織のデフォルトが適用され、2 つの要素が求められる場合があります。実際の利用者にはそれで問題ありません。第 2 要素を登録していないアカウントでテストするときは、**Password** だけを許可するルール 1 つの別のポリシーを作成し、組織が使うアプリではなく、テスト用のアプリに割り当ててください。
+
+### ObjectOS での作業 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SSO Provider** で設定します。
+
+| フィールド | 値 |
+|---|---|
+| Provider ID | `okta-oidc`（リダイレクト URI の末尾と同じ ID） |
+| Issuer URL | `https://YOUR-OKTA-DOMAIN/oauth2/default` |
+| Email Domain | ユーザーのメールアドレスのドメイン。例：`acme.com` |
+| Client ID / Client Secret | 手順 2 の値 |
+| Map: Groups claim | `groups`（グループをマッピングしない場合は空のまま） |
+
+ほかのフィールドはすべて空のままにします。ObjectOS は、発行者のディスカバリードキュメントから Okta のエンドポイントを読み取ります。クライアントシークレットは暗号化して保存され、再び表示されることはありません。置き換えるには **Edit OIDC Settings** を使います。
+
+次は、[メールドメインを検証](#verify-your-email-domain)してから[サインイン](#signing-in)します。
+
+## オプション B：SAML 2.0 [#option-b-saml-20]
+
+### Okta での作業 [#in-okta]
+
+1. **Applications → Applications → Create App Integration** を開きます。**SAML 2.0** を選びます。
+2. **Configure SAML** で次のように設定します。
+   - **Single sign-on URL**：上の表の ACS URL。**Use this for Recipient URL and Destination URL** にチェックを入れます。
+   - **Audience URI (SP Entity ID)**：上の表の SP エンティティ ID。
+   - **Name ID format**：`EmailAddress`。**Application username**：`Email`。
+   - **Attribute Statements**（形式は **Basic**、名前は表記のとおり）：
+
+     | Name | Value |
+     |---|---|
+     | `email` | `user.email` |
+     | `givenName` | `user.firstName` |
+     | `surname` | `user.lastName` |
+
+   - **Group Attribute Statements**（グループをマッピングする場合のみ）：Name は `groups`、Filter は **Matches regex** `.*`（またはより狭いフィルター）。
+
+   これらは ObjectOS がデフォルトで読み取る属性名なので、ObjectOS 側でのマッピングは不要です。`givenName` と `surname` がないと、新しいアカウントの名前はメールアドレスになります。Okta のアプリがすでに別の名前（たとえば単一の `name` 属性）を送っている場合は、代わりに ObjectOS でマッピングします。登録フォームの **Map: Display name attribute**、またはプロバイダーの **Edit Attribute Mapping** を使います。
+3. **Assignments**：サインインさせるグループ（または人）を割り当てます。
+4. **Sign On** タブ → **View SAML setup instructions** を開きます。**Identity Provider Single Sign-On URL**、**Identity Provider Issuer**、**X.509 Certificate** をコピーします。
+
+### ObjectOS での作業 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SAML Provider** で設定します。
+
+| フィールド | 値 |
+|---|---|
+| Provider ID | `okta-saml`（ACS URL とエンティティ ID の末尾と同じ ID） |
+| IdP Entity ID | Okta の **Identity Provider Issuer**（`http://www.okta.com/exk…` のような形） |
+| Email Domain | ユーザーのメールアドレスのドメイン |
+| IdP SSO URL | Okta の **Identity Provider Single Sign-On URL** |
+| IdP Signing Certificate | X.509 証明書 |
+| NameID Format | 空のまま |
+| Map: Groups attribute | `groups`（グループをマッピングしない場合は空のまま） |
+
+Okta が上記の属性名を送る場合、ほかの **Map:** フィールドは空のままにします。その後、SP エンティティ ID の URL をブラウザで開き、表示されるエンティティ ID と ACS URL が Okta のアプリのものと一致することを確認します。
+
+次は、[メールドメインを検証](#verify-your-email-domain)してから[サインイン](#signing-in)します。
+
+### IdP 起点のサインインはオフのままにする [#leave-idp-initiated-sign-in-off]
+
+Okta のダッシュボードのタイルからのサインイン（IdP 起点のサインイン）は、新しいプロバイダーではすべてオフになっており、このガイドでもオフのままにします。ユーザーは ObjectOS のサインインページから始めます。オフの場合、Okta のタイルをクリックしても誰もサインインしません。[objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) の修正を含むリリースが出るまで、SAML プロバイダーでは **Allow IdP-Initiated Sign-In**（**Edit Sign-In Options** の下）をオフのままにしてください。要求されていない SAML 応答は ObjectOS が行った要求に結び付けられず、NameID がメールアドレスでない応答は 2 つ目のアカウントを作成する可能性があります。
+
+### 証明書のローテーション（SAML） [#certificate-rotation-saml]
+
+Okta が新しい署名証明書に切り替わると、ObjectOS はその証明書を受け取るまで、それで署名されたサインインを拒否します。停止時間なしでローテーションする手順は次のとおりです。
+
+1. Okta で新しい証明書を作成しますが、古い証明書は有効なままにします。
+2. ObjectOS で、プロバイダーに対して **Edit SAML Settings** を実行します。**New IdP Signing Certificate** に新しい証明書を貼り付け、**Keep trusting the current certificate** をオンにします。これで ObjectOS はどちらも受け付けます。
+3. Okta で、新しい証明書を有効な証明書にします。
+4. 古い証明書を外すために、新しい証明書を指定し、**Keep trusting the current certificate** はオフにして、**Edit SAML Settings** をもう一度実行します。
+
+証明書を変更するためにプロバイダーを削除して登録し直さないでください。プロバイダーを削除すると、それを通じてサインインする全員の関連付けが解除されます。
+
+## メールドメインを検証する [#verify-your-email-domain]
+
+プロバイダーは、メールアドレスがそのドメインにある全員を振り分けます。そのため ObjectOS は、プロバイダーが誰かをサインインさせる前に、そのドメインを管理している証明を求めることができます。
+
+- **ObjectOS Enterprise** ではデフォルトで必要です。ドメインが検証されるまで、そのプロバイダーを通じたサインインはすべて *Provider domain has not been verified* として拒否されます。`.env` の `OS_SSO_DOMAIN_VERIFICATION=false` でこの要件をオフにできます。起動のたびに、どちらの状態が適用されるかを示す `[sso]` の行が 1 行ログに記録されます。
+- **ObjectOS Cloud** では常に必要で、オフにはできません。
+- **ObjectOS Community** では、`OS_SSO_DOMAIN_VERIFICATION=true` を設定しない限り不要です。
+
+検証の手順は次のとおりです。
+
+1. **Setup → Login & Security → SSO Providers** で、プロバイダーに対して **Request Domain Verification** を実行します。DNS の TXT レコードが一度だけ表示されます。名前は `_better-auth-token-okta-oidc.acme.com`（Provider ID とドメイン）、値はワンタイムのトークンです。両方をコピーしてください。この要求は 7 日間有効です。
+2. その TXT レコードを、ドメインの DNS プロバイダーで公開します。
+3. プロバイダーに対して **Verify Domain** を実行します。レコードが解決されると、**Domain Verified** がオンになります。ObjectOS からまだレコードが見えない場合は、DNS が伝播するのを待ってからもう一度実行してください。
+
+ObjectOS は自身のサーバーからレコードを検索するので、そのサーバーの DNS リゾルバーからレコードが見える必要があります。プロバイダーのメールドメインを変更すると、検証は取り消されます。
+
+## Okta のグループを権限セットにマッピングする [#map-okta-groups-to-permission-sets]
+
+プロバイダーにグループのクレーム（OIDC）またはグループの属性（SAML）があると、サインインのたびに、本人の Okta のグループにマッピングされた[権限セット](/docs/configure/permissions/permission-sets)が付与されます。
+
+1. `/_console/apps/setup/sys_idp_group_mapping` で **IdP Group Mappings** のリストを開き（Setup のメニューにエントリはありません）、**Map SSO Group** を選びます。
+2. **SSO Provider ID**：`okta-oidc`（または `okta-saml`）。
+3. **Group Display Name**：Okta のグループの名前。Okta が送るとおりに正確に入力します。Okta は ID ではなくグループ名を送るので、**Group External ID** は空のままにします。
+4. **Permission Set**：グループのメンバーが受け取る権限セット。
+
+マッピングは、各メンバーの**次回の**サインインで適用されます。グループに追加された人は次にサインインしたときにセットを受け取り、外された人は次のサインインでセットを失います。グループが付与できるのは通常の権限セットだけです。管理者のセットは拒否されるので、IdP のグループが誰かを管理者にすることは決してありません。Okta でグループの名前を変更した場合は、新しい名前でマッピングを保存し直してください。
+
+## サインイン [#signing-in]
+
+ユーザーは ObjectOS のサインインページからサインインします。仕事用のメールアドレスを入力して **Sign in with SSO** を選ぶと、Okta に移動します。
+
+- **招待されていない人。** デフォルトのサインアップ設定（[誰がサインアップできるか](/docs/configure/authentication#who-may-sign-up-objectstack-173)）では、アカウントも招待もない人による最初の SSO サインインは拒否され、アカウントは作成されません。先に招待するか（**Setup → Users → Invite User**）、プロバイダーに対して **Edit Sign-In Options** を実行し、**Allow Just-in-Time Provisioning** をオンにしてください。オンにすると、最初の SSO サインインでアカウントが作成され、Users のリストに **IdP-Provisioned** と表示されます。
+- **同じメールアドレスの既存のアカウント**で、このプロバイダーに一度も関連付けられていないものは拒否されます（`account_not_linked`）。これにより、ID プロバイダーが自ら作成していないアカウントを乗っ取ることを防ぎます。
+- **サインアウト**で終了するのは ObjectOS のセッションだけです。Okta のセッションは残るので、同じブラウザでの次の **Sign in with SSO** は、パスワードなしでそのまま入れます。共用のコンピューターでは、Okta からもサインアウトしてください（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。
+- **サインインが拒否されたとき**、理由が異なる場合でも、サインインページに*サインインのリンクは期限切れか、すでに使用されています*という趣旨の表示が出ることがあります（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。本当の理由は、ページの **Technical details** とサーバーのログにあります。
+
+## ObjectOS Cloud の場合 [#on-objectos-cloud]
+
+ObjectOS Cloud では、自社の ID プロバイダーによるサインインは、それを含むプランの機能です。現在は Enterprise で、ObjectOS Cloud では招待制です（[プラン](/docs/cloud/plans-and-seats#enterprise)を参照）。そのプランでは次のようになります。
+
+- **環境**のコンソール（`https://YOUR-ENVIRONMENT-DOMAIN/_console`）の **Setup → Login & Security → SSO Providers** で、環境の管理者として設定します。上記のすべての URL で、`objectos.example.com` を環境のドメインに置き換えてください。
+- **ドメイン検証は必須**で、オフにはできません。誰かがサインインする前にドメインを検証してください。
+- 少なくとも 1 つのプロバイダーを登録すると、サインインページの **Continue with ObjectOS Cloud** の隣に **Sign in with SSO** が表示されます。
+
+## 既知の制限 [#known-limitations]
+
+| 制限 | 対処 | 追跡先 |
+|---|---|---|
+| IdP 起点の SAML サインインは 2 つ目のアカウントを作成することがあり、ジャストインタイムで作成されたアカウントのメールアドレスは、プロバイダーの検証済みドメインと照合されません | **Allow IdP-Initiated Sign-In** をオフのままにし、本人が編集できない属性からメールアドレスをマッピングする | [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) |
+| サインアウトしても Okta のセッションが残る。一部の拒否で、サインインのリンクが期限切れと表示される | 共用のコンピューターでは Okta からサインアウトし、**Technical details** を確認する | [objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087) |

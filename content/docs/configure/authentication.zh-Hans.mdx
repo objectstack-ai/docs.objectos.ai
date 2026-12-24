@@ -1,10 +1,10 @@
 ---
 title: 认证
 seoTitle: "认证：OAuth、OIDC/SSO 和设备流程"
-description: 配置登录、会话、OAuth、OIDC/SSO 以及设备流程。
+description: 配置登录、会话、OAuth、OIDC/SSO、在 Setup 中注册的 SSO 提供商（OIDC 和 SAML 2.0），以及设备流程。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: f5ecbdd5472f71c9839f722534cf88e4aba12301b053b26ef38e7fa713fc91f3
+  source_sha: 84861309d65da3db4217b71d7017ecb1b5b0d0840900724c2ababade6b034c5d
   guide_rev: 1
   mode: auto
 ---
@@ -19,7 +19,7 @@ ObjectOS 使用由 Better Auth 驱动的 ObjectStack 认证插件。认证是项
 - 会话管理；
 - 密码重置和邮箱验证；
 - Google、GitHub、Microsoft、Apple 等社交 OAuth Provider；
-- Okta、Entra ID、Keycloak、Ping 等企业级 OIDC/SSO；
+- 通过你的身份提供商（Okta、Entra ID、Keycloak、Ping ……）进行企业级单点登录，使用 OIDC 或 SAML 2.0，由管理员在 [Setup → SSO Providers](#setup--sso-providers) 中注册；
 - 双因素认证；
 - Passkey/WebAuthn；
 - 魔法链接；
@@ -28,8 +28,7 @@ ObjectOS 使用由 Better Auth 驱动的 ObjectStack 认证插件。认证是项
 
 ## 谁可以注册（ObjectStack 17.3+） [#who-may-sign-up-objectstack-173]
 
-自助注册**默认关闭**。谁可以自己创建账户由一个设置决定，即
-**Setup → Authentication → Audience**：
+自助注册**默认关闭**。谁可以自己创建账户由一个设置决定，即 **Setup → Login & Security → Sign-in Methods** 的 **Audience** 分组：
 
 | 受众 | 谁可以注册 |
 |---|---|
@@ -57,8 +56,7 @@ SSO 在每种设置下都可用（参见[用户](/docs/configure/users#add-peopl
 > 意味着 `invite_only`，而且升级时不会有任何失败 —— 依赖开放注册的部署只是不再
 > 接受注册。要保留它，请选择 `open`（并配一个自助注册权限集）。
 
-受众与**成员策略**是两个不同的决定（**Setup → Authentication → Membership**，
-或 `OS_AUTH_MEMBERSHIP_POLICY` —— 参见
+受众与**成员策略**是两个不同的决定（同一页面的 **Membership** 分组，或 `OS_AUTH_MEMBERSHIP_POLICY` —— 参见
 [环境变量](/docs/reference/environment-variables#multi-organization-deployments)）。
 受众决定某人*能否*成为用户；成员策略决定新用户加入*哪个组织*。
 
@@ -108,7 +106,9 @@ Provider 回调 URL 取决于 Provider 类型。ObjectStack 暴露了两条不�
 | Provider 类型 | 回调路径 |
 |---|---|
 | 内置社交（Google、GitHub、Microsoft、Apple ……） | `/api/v1/auth/callback/<provider>` |
-| 通用 OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping ……） | `/api/v1/auth/oauth2/callback/<provider>` |
+| 在代码中配置的通用 OIDC / OAuth2（Okta、Entra ID、Keycloak、Ping ……） | `/api/v1/auth/oauth2/callback/<provider>` |
+
+在 **Setup → SSO Providers** 中注册的 SSO 提供商使用第三组路径，列在[该节](#setup--sso-providers)中。
 
 示例：
 
@@ -121,9 +121,9 @@ https://crm.example.com/api/v1/auth/oauth2/callback/entra
 
 在 ObjectOS 中启用 Provider 前，先在身份提供方的应用注册中配置匹配的 redirect URI。
 
-## 企业级 OIDC/SSO [#enterprise-oidcsso]
+## 在配置中设置企业级 OIDC/SSO [#enterprise-oidcsso-in-configuration]
 
-OIDC Provider 注册为通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/callback/<provider>` 路径。典型配置需要：
+本节讲的是由应用包或部署的配置所声明的 OIDC Provider（通用 OAuth2 途径，`genericOAuth`）。它们注册为通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/callback/<provider>` 路径。若要改为让管理员从控制台添加身份提供商而无需更改配置，请使用 [Setup → SSO Providers](#setup--sso-providers)。典型配置需要：
 
 | 字段 | 说明 |
 |---|---|
@@ -135,6 +135,33 @@ OIDC Provider 注册为通用 OAuth2 Provider，使用 `/api/v1/auth/oauth2/call
 | Scopes | 通常为 `openid email profile` |
 
 对客户部署，优先使用 OIDC discovery URL，而不是手工配置 authorization/token/userinfo 端点。
+
+## Setup → SSO Providers [#setup--sso-providers]
+
+平台管理员在 **Setup → Login & Security → SSO Providers** 中连接组织自己的身份提供商，使用 **OIDC** 或 **SAML 2.0**，无需改动配置。它与上文在配置时声明的提供商是不同的途径：它的提供商保存在数据库中，在控制台中添加和更改，并使用自己的回调路径。每个身份提供商使用一种途径，不要两种都用。
+
+| | 配置（`genericOAuth`，见上文） | Setup → SSO Providers |
+|---|---|---|
+| 谁添加提供商 | 编辑包或部署配置的人 | 平台管理员，在控制台中 |
+| 协议 | OIDC / OAuth2 | OIDC 和 SAML 2.0 |
+| OIDC 回调 | `/api/v1/auth/oauth2/callback/<provider>` | `/api/v1/auth/sso/callback/<provider id>` |
+| SAML ACS URL | — | `/api/v1/auth/sso/saml2/sp/acs/<provider id>` |
+| SAML SP 实体 ID | — | `/api/v1/auth/sso/saml2/sp/metadata?providerId=<provider id>` |
+| 人们如何到达提供商 | 由应用的配置决定 | **Sign in with SSO**：人们输入工作邮箱，按其域名路由 |
+| 域名验证、即时创建账户、组 → 权限集映射 | — | 按提供商设置 |
+
+开启 SSO 之后该页面才会出现：在自托管部署上是 `OS_SSO_ENABLED=true`；在 ObjectOS Cloud 上，是包含与你的身份提供商单点登录的套餐。平台管理员从列表中：
+
+- 注册提供商 —— **Register SSO Provider**（OIDC）或 **Register SAML Provider** —— 并指定它的 **Provider ID**（上述 URL 的最后一段）以及由它负责登录的人员的**邮箱域名**；
+- 用 **Request Domain Verification** 和 **Verify Domain** 证明域名归属（一条 DNS TXT 记录）。ObjectOS Enterprise 和 ObjectOS Cloud 要求先完成这一步，提供商才能让任何人登录；在 Enterprise 上，`OS_SSO_DOMAIN_VERIFICATION=false` 可以关闭它；
+- 设置 **Edit Sign-In Options**：**Allow Just-in-Time Provisioning**（在首次登录时创建账户，而不是要求邀请）、**Allow IdP-Initiated Sign-In**，以及仅限 OIDC 的 **Read Claims From the ID Token Only**；
+- 之后用 **Edit OIDC Settings**、**Edit SAML Settings**（例如更换签名证书）、**Edit Attribute Mapping** 和 **Edit Groups Claim** 调整提供商；
+- 在 **IdP Group Mappings** 列表上用 **Map SSO Group** 把身份提供商的组映射到权限集。Setup 的菜单中没有该列表的入口；请打开 `/_console/apps/setup/sys_idp_group_mapping`。
+
+分步指南，给出两侧需要粘贴的确切值：
+
+- [使用 Okta 的 SSO](/docs/configure/sso-okta) —— OIDC 和 SAML 2.0；
+- [使用 Microsoft Entra ID 的 SSO](/docs/configure/sso-entra-id) —— OIDC 和 SAML 2.0。
 
 ## 平台 SSO [#platform-sso]
 

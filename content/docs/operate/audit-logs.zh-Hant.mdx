@@ -5,13 +5,13 @@ seoTitle: "審計日誌：每一次變更、登入和事件"
 description: 閱讀審計軌跡和診斷日誌，它們記錄了你的部署上的每一次變更、每一次登入和每一個發出的事件。
 editions: [community, enterprise]
 translation:
-  source_sha: 221436892c84aa007aa858c73c7a723b53ec84c94421ebbaf9a3ffc6dacdc217
+  source_sha: 31f53f8b2fc36162dd62afbed1f6f9bc0956998ddc42c42b2cf6222727c5092f
   guide_rev: 1
   mode: auto
 ---
 
 審計日誌是你的部署上所發生之事的記錄：誰、在什麼時候、從哪裡改了什麼。本頁
-是 **Setup → Diagnostics** 下各診斷介面的深入參考。關於日誌、指標和請求身份的
+是 Setup 中各相關日誌的深入參考。關於日誌、指標和請求身份的
 運維概覽，參見[可觀測性](/docs/operate/observability)。
 
 > 這些介面需要 `manage_platform_settings` 許可權。
@@ -26,7 +26,7 @@ translation:
 
 ## 審計日誌 [#audit-logs]
 
-位於 **Setup → Diagnostics → Audit Logs**（`sys_audit_log`）。該物件是**只讀**的。你可以過濾、分組和檢視行，但無論在 Setup 中還是通過資料 API，
+位於 **Setup → Audit & Data → Audit Log**（`sys_audit_log`）。該物件是**只讀**的。你可以過濾、分組和檢視行，但無論在 Setup 中還是通過資料 API，
 都無法編輯或刪除它們。
 
 ### 每個讀者能看到什麼 [#what-each-reader-is-served]
@@ -94,12 +94,11 @@ translation:
 `old_value`/`new_value` 告訴你*如何*改動；`actor`、`ip_address` 和 `user_agent`
 告訴你*誰*改的，以及*從哪裡*改的。
 
-> 對於受監管的環境，請在儲存層增加保護 —— 在資料庫層把表設為只追加，
-> 並定義保留策略。
+> 審計行按小時封存到簽名的檢查點中，`os audit verify` 會報告任何在平臺之外被更改或移除的行。封存能檢測到更改，但不能阻止更改：如果法規有此要求，還應在資料庫層把表設為只追加，並定義保留策略。
 
 ## 通知事件 [#notification-events]
 
-位於 **Setup → Diagnostics → Notification Events**（`sys_notification`）。這是
+位於 **Setup → Notifications → Notification Events**（`sys_notification`）。這是
 **通知系統的入口日誌** —— 每次 `emit()` 一行，在任何投遞決策之前寫入。用它來診斷
 一條通知為什麼到達或沒有到達收件箱；之後的路由和物化過程記錄在
 [通知](/docs/configure/notifications)中。
@@ -128,7 +127,7 @@ translation:
 
 ## 會話 [#sessions]
 
-位於 **Setup → Diagnostics → Sessions**。會話列出活動的和最近的登入會話，因此你
+位於 **Setup → Login & Security → Active Sessions**。會話列出活動的和最近的登入會話，因此你
 可以調查某個使用者的活動或撤銷其訪問。審查登入事件時，把它與 `Auth` 審計檢視搭配
 使用。
 

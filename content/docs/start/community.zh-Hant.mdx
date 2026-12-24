@@ -5,7 +5,7 @@ seoTitle: "用 os start 或 os init 在本地執行 ObjectOS Community"
 description: "在開源執行時 ObjectOS Community 上從零到一個執行中的應用：一個 CLI、一條命令，無需賬戶，也無需 Docker。"
 editions: [community]
 translation:
-  source_sha: bed9cbcbd6c31277a094254f03451896401e0a13835b0e02db7d6b843c39122b
+  source_sha: c0a7957d92a1b9ee0fa9efa07d8cc3c748a53f93baa27f02e93835fb84ac7f75
   guide_rev: 1
   mode: auto
 ---
@@ -117,8 +117,7 @@ AI 會提出一個計劃，你批准，後設資料就上線了 —— REST 端�
 審計日誌記錄、許可權關卡。不需要編輯檔案，也不需要重啟。完整的詞彙參見
 [構建 → AI Builder](/docs/build/ai-builder)。
 
-> **在 IDE 裡手寫程式碼？** 執行 `npx skills add objectstack-ai/objectstack/skills`，
-> 教會 Claude Code / Cursor / Copilot / Codex 如何針對真實的 Zod 模式編寫
+> **在 IDE 裡手寫程式碼？** 安裝 ObjectStack Skills，教會 Claude Code / Cursor / Copilot / Codex 如何針對真實的 Zod 模式編寫
 > ObjectStack 後設資料 —— 也就是 ObjectOS 執行的本體。參見
 > [構建 → IDE 技能](/docs/build/ai-skills)。
 
@@ -272,10 +271,9 @@ export default task;
 - **生成的列表、表單和記錄頁** —— 腳手架還沒有宣告任何應用，所以 Console
   中沒有指向它們的連結；直接開啟
   `http://localhost:3000/_console/apps/setup/my_app_task`。
-- **許可權集編輯器中的 Task 一行** —— Setup → Permission Sets，開啟一個
-  許可權集，*Design in Studio*：為該許可權集設定建立、讀取、編輯和刪除。
+- **許可權集編輯器中的 Task 一行** —— Setup → Access & Sharing → Positions and Permissions，在 Studio 中開啟一個許可權集：為該許可權集設定建立、讀取、編輯和刪除。
 - **審計日誌記錄** —— 每一次建立、更新和刪除，列在
-  Setup → Audit Logs 下。
+  Setup → Audit & Data → Audit Log 下。
 
 ```bash
 curl -c cookies.txt -H 'Content-Type: application/json' \

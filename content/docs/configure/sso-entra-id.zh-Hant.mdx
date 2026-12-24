@@ -1,0 +1,195 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 使用 Microsoft Entra ID 的 SSO
+seoTitle: "使用 Microsoft Entra ID 單點登入（OIDC 和 SAML 2.0）"
+description: 用 OIDC 或 SAML 2.0 把 Microsoft Entra ID（Azure AD）接入 ObjectOS —— 在 Entra 和 Setup → SSO Providers 中要貼上的確切 URL、claim 和值，沒有郵箱的使用者，MFA，Entra ID Free 上的分配，域名驗證和組對映。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 4c787910ba1ec3c047c5edbfd603691ab453b20292b140501e146095f7d9600b
+  guide_rev: 1
+  mode: auto
+---
+
+本指南把一個 Microsoft Entra ID 租戶接入 ObjectOS，讓人們用自己的 Microsoft 工作賬戶登入。它涵蓋兩種協議：選擇一種，然後按對應的一節操作。ObjectOS 一側的所有操作都在控制台的 **Setup → Login & Security → SSO Providers** 中進行（該頁面是什麼、它與在程式碼中配置 OAuth 提供商有何不同，參見[身份認證](/docs/configure/authentication#setup--sso-providers)）。
+
+以下步驟和值已在真實的 Entra ID 租戶（開啟了 Entra 多因素認證）和 ObjectOS Enterprise 上端到端驗證；其中 OIDC 步驟是在已釋出的 ObjectOS Enterprise 4.4.0 上驗證的。Okta 有自己的指南：[使用 Okta 的 SSO](/docs/configure/sso-okta)。
+
+## OIDC 還是 SAML [#oidc-or-saml]
+
+兩者都可用於 Entra ID，包括組對映。
+
+| | OIDC（應用註冊） | SAML 2.0（企業應用程式） |
+|---|---|---|
+| 在 Entra 中的設定位置 | **App registrations** | **Enterprise applications**，非庫應用 |
+| 沒有郵箱的使用者 | 把郵箱對映到 `preferred_username`（見下文） | 把 UPN 作為郵箱傳送（見下文） |
+| 組 → 許可權集 | 支援 | 支援 |
+| 簽名證書輪換 | 自動獲取 | 用 **Edit SAML Settings** 貼上新證書 |
+
+每個郵箱域名只註冊**一個**提供商。人們會按其在登入頁面輸入的郵箱地址的域名路由到提供商。
+
+## 開始之前 [#before-you-start]
+
+- **已開啟 SSO 的 ObjectOS。** 在自託管部署上，在 `.env` 中設定 `OS_SSO_ENABLED=true` 並重啟（`docker compose up -d`）。Entra ID 不需要其他設定 —— 尤其**不要**把 `graph.microsoft.com` 新增到 `OS_TRUSTED_ORIGINS`。在 ObjectOS Cloud 上，參見[在 ObjectOS Cloud 上](#on-objectos-cloud)。
+- ObjectOS 中的**平臺管理員賬戶**。註冊提供商、驗證其域名和對映組都是平臺管理員的操作。
+- **你的郵箱域名的 DNS 訪問許可權**，用於釋出一條 TXT 記錄（參見[驗證你的郵箱域名](#verify-your-email-domain)）。
+- **能夠建立應用程式的 Entra 角色**，例如 Application Administrator，以及你的 **Tenant ID**（Entra 管理中心 → **Overview**）。
+- **ObjectOS 的公開 `https://` 地址。** 本指南把它寫作 `https://objectos.example.com`；請在各處替換為你自己的地址。
+
+### 在 Entra 中貼上的 URL [#the-urls-you-paste-in-entra]
+
+每個 URL 都以你在 ObjectOS 中給該提供商設定的 **Provider ID** 結尾。本指南使用 `entra-oidc` 和 `entra-saml`；如果你選擇其他 ID，在這些 URL 中也要使用它們。兩側必須完全一致。
+
+| Entra 欄位 | 值 |
+|---|---|
+| OIDC：**Redirect URI**（平臺 **Web**） | `https://objectos.example.com/api/v1/auth/sso/callback/entra-oidc` |
+| SAML：**Reply URL (Assertion Consumer Service URL)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/acs/entra-saml` |
+| SAML：**Identifier (Entity ID)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/metadata?providerId=entra-saml` |
+
+SAML 識別符號同時也是 ObjectOS 的 SP 後設資料地址：提供商註冊之後，在瀏覽器中開啟它，即可核對 Entra 應有的實體 ID 和回覆 URL。
+
+## 多因素認證與分配 [#multi-factor-authentication-and-assignment]
+
+多因素認證、條件訪問和其他所有登入規則都留在 Entra ID 中：ObjectOS 不會給 SSO 登入另加第二因素。
+
+- **MFA 註冊。** 開啟了**安全預設值**的租戶（新租戶的預設狀態）會讓每個人在首次登入時、到達 ObjectOS 之前註冊一種驗證器方式。請告訴人們，在首次 SSO 登入時會看到這一提示。
+- **誰可以登入。** 在企業應用程式上，把 **Properties → Assignment required?** 設為 **Yes**，會把登入限制為在 **Users and groups** 下分配的使用者和組。在 **Entra ID Free** 上，你只能逐個分配使用者；分配**組**需要 Entra ID P1 或 P2。
+
+## 方案 A：OIDC [#option-a-oidc]
+
+### 在 Entra 中 [#in-entra]
+
+1. **App registrations → New registration。** 為它命名（例如 “ObjectOS”），選擇誰可以使用它（通常是 **Accounts in this organizational directory only**），並在 **Redirect URI** 下選擇 **Web**，貼上上表中的 OIDC URL。
+2. **Certificates & secrets → New client secret。** 立即複製該金鑰的 **Value** —— Entra 只顯示一次。從 **Overview** 複製 **Application (client) ID**。
+3. **API permissions。** 確認 Microsoft Graph 的委託許可權 `openid`、`profile` 和 `email` 已存在；如果你的租戶要求，請授予管理員同意。
+4. **Token configuration**（僅當你要把組對映到許可權集時）：**Add groups claim** → **Security groups**，併為 **ID** 令牌保留 **Group ID**。此後 Entra 會在 `groups` claim 中傳送每個組的物件 ID。
+
+### 在 ObjectOS 中 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SSO Provider**：
+
+| 欄位 | 值 |
+|---|---|
+| Provider ID | `entra-oidc` —— 與重定向 URI 末尾的 ID 相同 |
+| Issuer URL | `https://login.microsoftonline.com/YOUR-TENANT-ID/v2.0` |
+| Email Domain | 你的人員的郵箱地址的域名，例如 `acme.com` |
+| Client ID / Client Secret | 第 2 步得到的值 |
+| Map: Groups claim | `groups` —— 如果不對映組，則留空 |
+
+其他欄位都留空，除非你的部分使用者沒有郵箱（見下一節）。ObjectOS 會從 issuer 的發現文件讀取 Entra 的端點，包括 Entra 位於 `graph.microsoft.com` 的 userinfo 端點；對於 Entra issuer，它信任該端點，無需任何配置。組從 ID 令牌中讀取，因此組對映無需更多設定即可工作。
+
+### 沒有郵箱的使用者 [#users-without-a-mailbox]
+
+對於沒有郵箱的使用者（**mail** 屬性為空），Entra 不會發送 `email` claim —— 這在沒有 Exchange 許可證的純雲賬戶中很常見。這樣的登入會被拒絕，原因是 `email_claim_missing`。如果你有任何使用者沒有郵箱，請在人們開始登入之前，在提供商上設定兩項：
+
+1. **Map: Email claim** = `preferred_username`（在登錄檔單上；對於現有提供商，是 **Edit Attribute Mapping** → **Email attribute**）。Entra 的 `preferred_username` 是使用者主體名稱，例如 `jane@acme.com`。
+2. 開啟 **Read Claims From the ID Token Only**（在登錄檔單上；對於現有提供商，是 **Edit Sign-In Options**）。Entra 的 userinfo 端點不返回 `preferred_username`，因此該 claim 必須來自 ID 令牌。
+
+兩項都設定後，有郵箱和沒有郵箱的人都以其使用者主體名稱作為郵箱登入。郵箱決定一次登入屬於哪個 ObjectOS 賬戶，因此請在人們登入之前選定對映，而不要事後更改。
+
+下一步：[驗證你的郵箱域名](#verify-your-email-domain)，然後[登入](#signing-in)。
+
+## 方案 B：SAML 2.0 [#option-b-saml-20]
+
+### 在 Entra 中 [#in-entra]
+
+1. **Enterprise applications → New application → Create your own application。** 為它命名（例如 “ObjectOS”），並選擇 **Integrate any other application you don't find in the gallery (Non-gallery)**。
+2. **Single sign-on → SAML → Basic SAML Configuration**：
+   - **Identifier (Entity ID)**：上表中的 SAML 識別符號。
+   - **Reply URL (Assertion Consumer Service URL)**：上表中的 SAML 回覆 URL。
+3. **Attributes & Claims**：保留預設的 claim。有兩項可選的更改：
+   - **組**（僅當你要把組對映到許可權集時）：**Add a group claim** → **Security groups**，源屬性為 **Group ID**。保留該 claim 的預設名稱。
+   - **沒有郵箱的使用者**：`http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` claim 由 `user.mail` 填充，而這樣的使用者沒有該值。ObjectOS 從 **Map: Email attribute** 所指的屬性讀取郵箱，當響應不攜帶它時，則改從 NameID 讀取。要給這些使用者一個自己的郵箱屬性，請把該 claim 的源屬性從 `user.mail` 改為 `user.userprincipalname`。
+4. **SAML Certificates**：下載 **Certificate (Base64)**。在 **Set up ObjectOS** 下，複製 **Login URL** 和 **Microsoft Entra Identifier**。
+5. **Users and groups**：分配應當能夠登入的人（參見[分配](#multi-factor-authentication-and-assignment)）。
+
+### 在 ObjectOS 中 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SAML Provider**：
+
+| 欄位 | 值 |
+|---|---|
+| Provider ID | `entra-saml` —— 與回覆 URL 和識別符號末尾的 ID 相同 |
+| IdP Entity ID | **Microsoft Entra Identifier**：`https://sts.windows.net/YOUR-TENANT-ID/` |
+| Email Domain | 你的人員的郵箱地址的域名 |
+| IdP SSO URL | **Login URL**：`https://login.microsoftonline.com/YOUR-TENANT-ID/saml2` |
+| IdP Signing Certificate | 證書檔案的內容 |
+| NameID Format | 留空 |
+| Map: Email attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` |
+| Map: First name attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname` |
+| Map: Last name attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname` |
+| Map: Display name attribute | `http://schemas.microsoft.com/identity/claims/displayname` |
+| Map: Groups attribute | `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups` —— 如果不對映組，則留空 |
+
+Entra 用這些 URI 命名它的 claim，而 ObjectOS 預設讀取 `email`、`givenName` 和 `surname`，因此正是這些 **Map:** 欄位讓賬戶的郵箱和姓名正確。沒有它們，新賬戶會以郵箱地址命名。之後可以用提供商上的 **Edit Attribute Mapping** 更改它們。
+
+然後在瀏覽器中開啟 SAML 識別符號的 URL，核對它顯示的實體 ID 和回覆 URL 與 Entra 應用程式中的一致。
+
+下一步：[驗證你的郵箱域名](#verify-your-email-domain)，然後[登入](#signing-in)。
+
+### 保持 IdP 發起的登入關閉 [#keep-idp-initiated-sign-in-off]
+
+從 **My Apps** 發起登入（IdP 發起的登入）對每個新提供商都是關閉的。對於 Entra SAML 提供商，請保持 **Allow IdP-Initiated Sign-In**（在 **Edit Sign-In Options** 下）關閉，直到某個版本包含 [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) 的修復。來自 Entra 的 IdP 發起的響應攜帶一個不透明的持久 NameID，開啟該選項時，ObjectOS 會建立**第二個**賬戶，其郵箱就是該識別符號 —— 並授予它對映的許可權集。即使域名已驗證也會如此。請讓人們改從 ObjectOS 登入頁面開始；關閉該選項時，點選 My Apps 磁貼不會讓任何人登入。
+
+### 證書輪換（SAML） [#certificate-rotation-saml]
+
+當 Entra 切換到新的簽名證書時，在 ObjectOS 獲得該證書之前，它會拒絕用該證書籤名的登入。不停機輪換的步驟：
+
+1. 在 Entra 的 **SAML Certificates** 下新增新證書，但保持當前證書處於活動狀態。
+2. 在 ObjectOS 中，對該提供商執行 **Edit SAML Settings**：在 **New IdP Signing Certificate** 中貼上新證書，並開啟 **Keep trusting the current certificate**。此時 ObjectOS 兩者都接受。
+3. 在 Entra 中，把新證書設為活動狀態。
+4. 再次執行 **Edit SAML Settings**，填入新證書但不開啟 **Keep trusting the current certificate**，以移除舊證書。
+
+不要為了更換證書而刪除並重新註冊提供商：刪除提供商會解除每個通過它登入的人的關聯。
+
+## 驗證你的郵箱域名 [#verify-your-email-domain]
+
+提供商會路由郵箱地址屬於其域名的所有人，因此在提供商讓任何人登入之前，ObjectOS 可以要求你證明自己控制該域名：
+
+- **ObjectOS Enterprise** 預設要求。在域名通過驗證之前，通過該提供商的每次登入都會被拒絕，提示 *Provider domain has not been verified*。在 `.env` 中設定 `OS_SSO_DOMAIN_VERIFICATION=false` 可關閉這項要求；每次啟動都會記錄一行 `[sso]` 日誌，說明當前處於哪種狀態。
+- **ObjectOS Cloud** 始終要求，且無法關閉。
+- **ObjectOS Community** 不要求，除非你設定 `OS_SSO_DOMAIN_VERIFICATION=true`。
+
+驗證步驟：
+
+1. 在 **Setup → Login & Security → SSO Providers** 中，對該提供商執行 **Request Domain Verification**。它會顯示一次 DNS TXT 記錄：名稱是 `_better-auth-token-entra-oidc.acme.com`（你的 Provider ID 和域名），值是一次性令牌。把兩者都複製下來；該請求 7 天內有效。
+2. 在你的域名的 DNS 服務商處釋出該 TXT 記錄。
+3. 對該提供商執行 **Verify Domain**。記錄可以解析時，**Domain Verified** 會變為開啟。如果 ObjectOS 還看不到該記錄，請等待 DNS 傳播後再執行一次。
+
+請驗證你的人員郵箱地址所在的域名（例如 `acme.com`），而不是租戶的 `onmicrosoft.com` 域名，後者你無法釋出記錄。ObjectOS 從它自己的伺服器查詢該記錄，因此該伺服器的 DNS 解析器必須能看到它。更改提供商的郵箱域名會清除其驗證狀態。
+
+## 把 Entra 的組對映到許可權集 [#map-entra-groups-to-permission-sets]
+
+提供商上有組 claim（OIDC）或組屬性（SAML）時，每次登入都會授予對映到此人 Entra 組的[許可權集](/docs/configure/permissions/permission-sets)：
+
+1. 在 `/_console/apps/setup/sys_idp_group_mapping` 開啟 **IdP Group Mappings** 列表（Setup 的選單中沒有它的入口），選擇 **Map SSO Group**。
+2. **SSO Provider ID**：`entra-oidc`（或 `entra-saml`）。
+3. **Group External ID**：該組的 **Object ID**（Entra 管理中心 → **Groups** → 該組 → **Overview**）。Entra 傳送的是組的物件 ID 而不是名稱，因此把 **Group Display Name** 留空。在 Entra 中重新命名組不影響對映。
+4. **Permission Set**：該組成員獲得的許可權集。
+
+對映在每個成員**下一次**登入時生效：被加入該組的人在下次登入時獲得許可權集，被移出的人在下次登入時失去它。不在該組中的成員不會從中得到任何東西。組只能授予普通許可權集 —— 管理員許可權集會被拒絕，因此 IdP 組永遠不會讓任何人成為管理員。
+
+當某人所屬的組多到令牌放不下時，Entra 會發送一個指向 Microsoft Graph 的引用來代替這些組，這次登入就不會從組中授予任何東西。如果你的租戶屬於這種情況，請讓應用程式在其組 claim 中只發出 **Groups assigned to the application**。
+
+## 登入 [#signing-in]
+
+人們從 ObjectOS 登入頁面登入：輸入工作郵箱地址並選擇 **Sign in with SSO**，隨後會被帶到 Microsoft。
+
+- **未受邀的人。** 在預設的註冊設定下（[誰可以註冊](/docs/configure/authentication#who-may-sign-up-objectstack-173)），沒有賬戶也沒有邀請的人首次進行 SSO 登入會被拒絕，提示 *Your account isn't set up for this system yet. Ask your administrator to invite you.*（你的賬戶尚未在此係統中設定，請讓管理員邀請你），並且不會建立賬戶。可以先邀請人們（**Setup → Users → Invite User**），或者對該提供商執行 **Edit Sign-In Options** 並開啟 **Allow Just-in-Time Provisioning**：此後他們的首次 SSO 登入會建立賬戶，在 Users 列表中顯示為 **IdP-Provisioned**。
+- **郵箱相同但從未關聯到該提供商的現有賬戶**會被拒絕（`account_not_linked`）。這可以防止身份提供商接管並非由它建立的賬戶。
+- **退出登入**只結束 ObjectOS 會話。Microsoft 會話仍然保留，因此在同一瀏覽器上下一次 **Sign in with SSO** 會直接進入，無需密碼。在共用電腦上，請同時退出 Microsoft 賬戶（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。
+- **登入被拒絕時**，登入頁面可能會提示*登入連結已過期或已被使用*，即使原因並非如此 —— 例如，在設定上述郵箱對映之前，沒有郵箱的使用者登入時（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。真正的原因，例如 `email_claim_missing`，在頁面的 **Technical details** 和伺服器日誌中。
+
+## 在 ObjectOS Cloud 上 [#on-objectos-cloud]
+
+在 ObjectOS Cloud 上，通過你自己的身份提供商登入屬於包含此功能的套餐 —— 目前是 Enterprise，ObjectOS Cloud 僅通過邀請開通它（參見[套餐](/docs/cloud/plans-and-seats#enterprise)）。在這樣的套餐上：
+
+- 以環境管理員的身份，在你的**環境**的控制台（`https://YOUR-ENVIRONMENT-DOMAIN/_console`）中的 **Setup → Login & Security → SSO Providers** 下配置。在上面的每個 URL 中，把 `objectos.example.com` 替換為環境的域名。一個 Entra 應用程式可以列出多個識別符號和回覆 URL，因此同一個應用程式可以同時服務於自託管部署和 Cloud 環境。
+- **必須進行域名驗證**，且無法關閉：請在任何人登入之前驗證域名。
+- 至少註冊了一個提供商之後，**Sign in with SSO** 會出現在登入頁面上，位於 **Continue with ObjectOS Cloud** 旁邊。
+
+## 已知限制 [#known-limitations]
+
+| 限制 | 應對辦法 | 跟蹤 |
+|---|---|---|
+| IdP 發起的 SAML 登入會建立第二個賬戶；即時建立的賬戶的郵箱不會與提供商已驗證的域名核對 | 保持 **Allow IdP-Initiated Sign-In** 關閉；從人們自己無法編輯的屬性對映郵箱 | [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) |
+| 退出登入會保留 Microsoft 會話；某些拒絕會提示登入連結已過期 | 在共用電腦上退出 Microsoft；檢視 **Technical details** | [objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087) |

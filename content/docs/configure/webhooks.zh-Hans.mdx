@@ -4,7 +4,7 @@ seoTitle: "Webhooks：至少一次投递、HMAC、重试"
 description: ObjectOS 通过持久化 outbox 发出的出站 webhook —— 至少一次投递、HMAC 签名、有界重试，以及接收方必须处理的事项。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 2ee03cd61fb199bf53a062ec6aaa901ef3542135e0616c669c40ac4d7a1c57fd
+  source_sha: 29ee87a30252a0b0373240845a9dc3e58d9161751fb5f8eb8c3ec3809d5789f8
   guide_rev: 1
   mode: auto
 ---
@@ -20,14 +20,14 @@ Webhooks 是一项可选能力。部署的 ObjectOS 镜像必须包含 `@objects
 | 对象 | 用途 |
 |---|---|
 | `sys_webhook` | Webhook 订阅（目标 URL、事件过滤器、secret、状态） |
-| `sys_webhook_delivery` | 投递日志（URL、响应码、尝试次数、重试时间戳） |
+| `sys_http_delivery` | 投递日志（URL、响应码、尝试次数、重试时间戳） |
 
 ## 投递语义 [#delivery-semantics]
 
 - **至少一次。** 投递在发生瞬时失败后可能被重试；接收方必须是幂等的。
 - **持久化。** 投递记录会在 ObjectOS 重启后保留，因为它们存储在业务数据库中。
 - **分区。** 每个 dispatcher worker 认领 outbox 的一个分区，使部署能够横向扩展投递而不会重复投递。
-- **有界重试。** 失败的投递会以退避策略重试，直至达到可配置的上限；耗尽重试的记录会保留在 `sys_webhook_delivery` 中以供检查。
+- **有界重试。** 失败的投递会以退避策略重试，直至达到可配置的上限；耗尽重试的记录会保留在 `sys_http_delivery` 中以供检查。
 
 ## 签名 [#signing]
 
@@ -61,15 +61,25 @@ function verify(body, signatureHeader, secret) {
 ## 对接收方的要求 [#receiver-expectations]
 
 - 在数秒内返回 `2xx`。`408`、`429` 或 `5xx` 响应（或超时/传输错误）是可重试的，会以退避策略重试。任何其他 `4xx` 都被视为永久性失败，并在不再重试的情况下转入 `dead`。
-- 在看到 `2xx` 之前，dispatcher **不会**将投递标记为成功，因此失败的接收方会使该记录保留在 `sys_webhook_delivery` 中，以供检查或重新投递。
+- 在看到 `2xx` 之前，dispatcher **不会**将投递标记为成功，因此失败的接收方会使该记录保留在 `sys_http_delivery` 中，以供检查或重新投递。
 - 保持幂等——基于 `X-Objectstack-Delivery` 请求头（delivery id）或你自己在载荷中的 event id 去重。
+
+## 私有地址会被拒绝 [#private-addresses-are-refused]
+
+投递只能到达公网地址。环回、私有和链路本地地址会被拒绝，判断依据是实际建立连接的地址，并且对每次重定向都会判断。该投递在第一次尝试时就进入 `dead`，错误以 `EGRESS_REFUSED` 开头，并且不会重试。
+
+要到达你自己网络中的接收方，请把它列入 `OS_EGRESS_ALLOWED_TARGETS`：以逗号分隔的主机名、IP 地址或 CIDR 块，不带协议、端口或路径。链路本地地址和云元数据地址永远不能列入。
+
+```bash
+OS_EGRESS_ALLOWED_TARGETS=hooks.internal,10.0.0.0/8
+```
 
 ## 失败处理 [#failure-handling]
 
 出错时：
 
-1. 检查 `sys_webhook_delivery` 中的记录——`status`、`response_code`、`response_body` 与 `attempts` 均有记录。
-2. 确认从 ObjectOS 到接收方的出站网络可达。
+1. 检查 `sys_http_delivery` 中的记录——`status`、`response_code`、`response_body` 与 `attempts` 均有记录。
+2. 确认从 ObjectOS 到接收方的出站网络可达。`EGRESS_REFUSED` 错误表示该地址是私有地址；参见[私有地址](#private-addresses-are-refused)。
 3. 如果接收方永久变更了，更新订阅 URL 并从 Setup 重新投递该记录。
 4. 用于事件复盘：审计日志（`sys_audit_log`）记录订阅编辑，但不记录载荷——载荷保留在 outbox 中。
 

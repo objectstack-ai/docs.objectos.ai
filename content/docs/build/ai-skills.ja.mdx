@@ -3,26 +3,29 @@ title: IDE スキル（Claude Code / Cursor / Copilot）
 description: ObjectStack のスキルをインストールすると、Claude Code、Cursor、Copilot、Codex などのコーディングエージェントが、正しい ObjectStack メタデータ（ObjectOS が実行するオントロジー）を作成できるようになります。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 1c4b67992500eaa86e4fac4a8e9f8065f54259b7f639e19d1346d5d317b5fc1f
+  source_sha: 1d7a15d60129ddba391e01a68c7312f1dd942dac27684e07111e2ff0de9e6f41
   guide_rev: 1
   mode: auto
 ---
 
 [AI Builder](./ai-builder) は ObjectOS の中にあり、テナントのデータベースと対話します。しかし、`*.object.ts` を手で編集しているとき、フローを設計しているとき、Cursor に CEL の述語を書かせるときなど、同じドメイン知識を IDE の中で使いたいこともあります。
 
-ObjectStack には、コーディングアシスタントにあらゆる種類の ObjectStack メタデータ（ObjectOS が実行するオントロジー）の作成方法を教える **9 つのファーストパーティのエージェントスキル**が付属します。これらはオープンな [`skills`](https://www.npmjs.com/package/skills) エコシステム（Vercel Labs）を通じて配布され、**Claude Code、Cursor、Copilot、Codex、Gemini CLI、Windsurf、Cline、Continue、Roo、Goose、Kiro、opencode** をはじめとする約 50 のエージェントで動作します。
+ObjectStack には、コーディングアシスタントにあらゆる種類の ObjectStack メタデータ（ObjectOS が実行するオントロジー）の作成方法を教える **14 のエージェントスキル**が付属します。これらは npm パッケージ [`@objectstack/skills`](https://www.npmjs.com/package/@objectstack/skills) として、ほかのすべての `@objectstack/*` パッケージと同じバージョンで提供され、オープンな [`skills`](https://www.npmjs.com/package/skills) CLI（Vercel Labs）がエージェントにコピーします。**Claude Code、Cursor、Copilot、Codex、Gemini CLI、Windsurf、Cline、Continue、Roo、Goose、Kiro、opencode** をはじめとする約 50 のエージェントで動作します。
 
 ## インストール [#install]
 
-`@objectstack/*` パッケージを使う任意のプロジェクトで：
+`npm create objectstack@latest` で作成したプロジェクトには、スキルがすでに含まれています。`@objectstack/*` パッケージを使うそれ以外のプロジェクトでは、`@objectstack/spec` と同じバージョンでこのパッケージを追加し、エージェントのスキルディレクトリにコピーします。
 
 ```bash
-npx skills add objectstack-ai/objectstack/skills
+pnpm add -D "@objectstack/skills@$(node -p "require('@objectstack/spec/package.json').version")"
+npx skills@1.7.2 experimental_sync --agent claude-code --copy -y
 ```
 
-CLI は設定済みのエージェント（`.claude/`、`.cursor/`、`.github/copilot/`、`AGENTS.md` など）を検出し、スキルを適切な場所に書き込みます。いつでも再実行して最新バージョンを取得できます。
+`--agent` の後には自分のエージェントの名前を指定します。`--copy` は残してください。付けないと CLI は `node_modules` へのリンクを書き込みますが、リポジトリのクローンにはそれがありません。
 
-> `package.json` の変更もグローバルインストールも不要です。スキルはリポジトリにコミットされる普通の Markdown ファイルなので、チーム全体と CI のエージェントが同じ指示を共有します。
+> スキルは普通の Markdown ファイルです。`skills-lock.json` とともにコミットすれば、チーム全体と CI のエージェントが同じ指示を共有します。
+
+手元に `os` CLI しかない場合は、`os skills install` が同じカタログを `.claude/skills/` にコピーし、`os skills status` がそれが一致しているかどうかを示します。
 
 ## 得られるもの [#what-you-get]
 
@@ -37,6 +40,11 @@ CLI は設定済みのエージェント（`.claude/`、`.cursor/`、`.github/co
 | `objectstack-api` | REST エンドポイント、認証プロバイダー、リアルタイムチャネル、エラーエンベロープ、バッチ/バージョニングの契約 |
 | `objectstack-i18n` | 翻訳バンドル、ロケールのフォールバック、カバレッジ |
 | `objectstack-formula` | CEL 式：数式フィールド、検証/共有/表示の述語、条件 |
+| `objectstack-upgrade` | プロジェクトをより新しい ObjectStack のバージョンに移行する |
+| `objectstack-ask` | アプリのデータから質問に答える |
+| `objectstack-mcp-build` | MCP 接続を通じてアプリを構築する |
+| `objectstack-project` | プロジェクトの計画、テスト、納品の進め方 |
+| `objectui` | ObjectUI エンジンで画面を構築する |
 
 各スキルは**スコープを認識**しています。いつ自分を読み込み、いつ兄弟スキルに任せるべきかをエージェントに伝えるので、Claude がプラットフォームのスキルでオブジェクトをモデル化しようとしたり、データのスキルで CEL 式を書こうとしたりすることはありません。
 
@@ -52,7 +60,7 @@ skills/objectstack-data/
 └── rules/                # optional deep-dive rules
 ```
 
-`SKILL.md` のフロントマターは、`skills add` がスキルを適切なエージェントのサーフェスに振り分けるために読むものです。
+`SKILL.md` のフロントマターは、スキルをいつ読み込むかをエージェントに伝えます。
 
 ```yaml
 ---
@@ -82,7 +90,7 @@ metadata:
 
 ## 更新 [#updating]
 
-スキルは `@objectstack/spec` のバージョンに従います。spec パッケージをアップグレードした後は `npx skills add objectstack-ai/objectstack/skills` を再実行し、エージェントを最新の Zod スキーマ、CEL ヘルパー、メタデータの語彙に合わせてください。
+スキルは ObjectStack のバージョンとともに変わります。アップグレードするときは、ほかの `@objectstack/*` パッケージとともに `@objectstack/skills` も上げ、上の `experimental_sync` コマンドをもう一度実行して、変更された内容をコミットします。
 
 ## 関連 [#related]
 

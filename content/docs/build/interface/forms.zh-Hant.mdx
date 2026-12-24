@@ -1,0 +1,179 @@
+---
+# @generated zh-Hant from zh-Hans -- do not edit. Edit the English source, then regenerate: pnpm --filter @objectos/docs gen:zh-hant
+title: 表單
+seoTitle: "表單：建立與編輯、區塊、提交之後"
+description: 用一份扁平欄位集編排建立與編輯表單，無漂移地把欄位分組成區塊，並控制提交後的去向。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 189c702f20040422d1dae265fffc800bc3bfb3c81866862f9f687acfd04707d7
+  guide_rev: 1
+  mode: auto
+---
+
+**表單是物件欄位的一個投影 —— 不是第二份欄位列表。** 欄位在物件上只宣告一次，建立表單和編輯表單都由它們編排而成。資料語義（型別、驗證、預設值、欄位級安全）從不放在表單上，所以表單不可能漂移到對資料"說謊"。
+
+本頁講的是這種編排 —— 建立與編輯、分組、排序 —— 以及表單提交之後做什麼。你自己編寫的表單（用於公開連結或動作）宣告為 `form` 項：參見[檢視 → 表單](/docs/build/interface/views#forms)。
+
+## 建立表單 ≠ 編輯表單 [#create-form--edit-form]
+
+新建記錄的表單應該只問幾個要點；編輯表單則分割槽塊展示完整記錄。**別寫兩份表單。** 兩者都來自物件，建立表單省略什麼，由每個欄位上已有的意圖指明：
+
+| 欄位訊號 | 對建立表單的影響 |
+|:--|:--|
+| `required: true` | **必須**出現在建立表單上；同時寫 `showOnCreate: false` 會被拒絕 |
+| `showOnCreate: false` | 從建立表單中**省略**；仍出現在編輯表單、記錄頁和列表中 |
+| `readonly` / 公式 / 彙總 / 自動編號 / 系統寫入 | **絕不**出現在建立表單上 —— 你設定不了它 |
+| 有 `defaultValue` | 它會自動填充，因此很適合設為 `showOnCreate: false` |
+| `hidden` | 預設處處不顯示 |
+| `group` | 欄位屬於哪個區塊，前提是物件在 `fieldGroups` 中聲明瞭該分組 |
+| *宣告順序* | **就是**預設顯示順序 —— 沒有 `field.order` |
+
+### 在建立表單中省略某個欄位 [#leave-a-field-out-of-create]
+
+標記新記錄不應詢問的欄位：
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data'
+
+export const Contact = ObjectSchema.create({
+  name: 'showcase_contact',
+  label: 'Contact',
+  fields: {
+    name:    Field.text({ label: 'Full name', required: true, group: 'contact' }),
+    email:   Field.email({ label: 'Email', required: true, group: 'contact' }),
+    company: Field.text({ label: 'Company', group: 'work' }),
+    // Edit-time only: the create form does not ask for it.
+    notes:   Field.text({ label: 'Notes', maxLength: 4000, group: 'notes', showOnCreate: false }),
+  },
+  fieldGroups: [
+    { key: 'contact', label: 'Contact' },
+    { key: 'work',    label: 'Work' },
+    { key: 'notes',   label: 'Notes' },
+  ],
+})
+```
+
+新建表單繪製 Contact 和 Work 區塊；編輯表單繪製全部三個。在 Studio 中，欄位的 **Show on create** 開關寫入的是同一個鍵。
+
+新建和編輯不會載入你自己的任何表單。沒有哪個鍵能把表單繫結到它們：`addRecord.formView` 以及檢視容器的 `form` / `formViews` 已被移除，而沒有任何東西開啟的 `form` 項不會改變建立或編輯。
+
+| 你的真實需求 | 用 |
+|:--|:--|
+| 建立時少問幾個欄位 | 在應跳過的欄位上設 `showOnCreate: false` |
+| 區塊與宣告順序不同 | `fieldGroups`，併為每個分組寫它自己的 `fields` 列表 |
+| 欄位或區塊只在某些時候出現 | 欄位或分組上的 `visibleWhen` |
+| 嚮導，或帶有自己文案的錄入流程 | 由 `type: 'form'` 動作開啟的 [`form` 項](/docs/build/interface/views#forms) |
+
+因為建立表單的欄位是編輯表單欄位的子集，*順序和分組也相同*，"快速建立 4 個欄位 → 儲存 → 落到完整記錄頁"在視覺上是連續的。
+
+### 對話方塊還是頁面 [#dialog-or-page]
+
+表單在哪裡開啟是另一個選擇，在物件上用 `editMode` 設定：`'modal'`（預設）在當前檢視之上的對話方塊中開啟建立和編輯表單，`'page'` 則給每個表單一個可收藏的獨立頁面，適合較長的表單。
+
+## 欄位分組與順序 [#field-grouping-and-order]
+
+模型是一份扁平欄位集。表格顯示扁平的列。表單需要區塊。這不矛盾 —— 是同一份扁平集合透過不同的鏡頭：
+
+| 鏡頭 | 欄位形態 | 原因 |
+|:--|:--|:--|
+| 物件定義 | 扁平 | 模型描述*存在哪些資料* |
+| 表格 / Grid | 扁平的列 | 表格是記錄 × 欄位的矩陣 |
+| 表單 / 記錄頁 | 分組區塊 | 人閱讀單條記錄時需要分塊 |
+
+分組概念有**兩個**。保持區分：
+
+**1. 語義分組 —— `fieldGroups` + `field.group`（在物件上）。** 欄位的邏輯歸屬。它隨模型走，併為建立表單、編輯表單和記錄頁提供它們的區塊：
+
+```ts
+// Keys of an object; its name and label are omitted.
+fieldGroups: [
+  { key: 'contact', label: 'Contact' },
+  { key: 'status',  label: 'Status' },
+],
+fields: {
+  name:  Field.text({ label: 'Full name', group: 'contact' }),
+  email: Field.email({ label: 'Email',    group: 'contact' }),
+  stage: Field.select({
+    label: 'Stage',
+    group: 'status',
+    options: [
+      { label: 'Lead', value: 'lead' },
+      { label: 'Customer', value: 'customer' },
+    ],
+  }),
+}
+```
+
+`fieldGroups` 是真正建立區塊的那一半，按它列出的順序建立。沒有任何條目宣告的 `group` 不會建立區塊：該欄位會與未分組的欄位一起繪製，`os lint` 會報告它（`field-group-undeclared`）。分組還可以列出自己的 `fields` 來設定它們的順序，在記錄頁上佔用一或兩個 `columns`，並用 `visibleWhen` 隱藏自己。
+
+**2. 佈局分組 —— `sections`（在 `form` 項上）。** 你所編寫的某個表單的顯式編排：哪些欄位、哪個區塊、幾個 `columns`、可否摺疊。它只適用於該表單：
+
+```ts
+import { defineForm } from '@objectstack/spec'
+
+export const ContactIntakeForm = defineForm({
+  name: 'showcase_contact.intake',
+  object: 'showcase_contact',
+  type: 'simple',
+  sections: [
+    { name: 'contact', label: 'Contact', columns: 2, fields: ['name', 'email', 'phone'] },
+    { name: 'status',  label: 'Status',  columns: 2, fields: ['stage'] },
+  ],
+})
+```
+
+**順序就是你書寫的順序。** 沒有 `field.order` —— 物件上欄位的宣告順序就是處處的預設顯示順序，而 `sections`（以及其中的欄位）是有序列表。
+
+> **"group" 陷阱。** 表格檢視的 `groupByField` 按欄位的*值*給**記錄（行）** 分組 —— 所有 `stage = qualified` 的行歸到一起。表單區塊在視覺上給**欄位（列）** 分組。同一個詞，兩條互不相關的軸。表格分組永遠不會給你的表單分割槽。
+
+## 提交之後會發生什麼 [#what-happens-after-submit]
+
+給`form` 項加 `submitBehavior` 來控制提交後的體驗：
+
+```ts
+// Keys of a form; its other keys are omitted.
+submitBehavior: {
+  kind: 'thank-you',
+  title: 'Thanks!',
+  message: 'A specialist will reach out within 24 hours.',
+}
+```
+
+| `kind` | 行為 |
+|:--|:--|
+| `thank-you` | 用一塊確認面板替換表單（`title`、`message`） |
+| `redirect` | 在 `delayMs`（預設 0）之後跳轉到 `url`，即應用內的一個路徑 |
+| `continue` | 重置表單以填寫下一份 —— 自助終端、批次錄入 |
+| `next-record` | 前進到佇列中的下一條記錄（內部模式） |
+
+省略它時，公開表單顯示致謝面板，內部表單則開啟它剛剛建立的記錄。
+
+`redirect` 的 `url` 必須是以單個 `/` 開頭的相對路徑。它可以用 `{{record.field_name}}` 攜帶已提交記錄的欄位（`/records/{{record.id}}`）。像 `https://example.com/thanks` 這樣的絕對地址會被拒絕，因此表單無法把訪問者送到另一個網站。
+
+公開表單和內部表單都支援 `?prefill_<field>=<value>` URL 引數 —— 從郵件連結或活動頁預填表單。預填是體驗捷徑，不是許可權繞過：值仍要經過驗證，公開表單還要過服務端欄位白名單。
+
+```
+/_console/f/contact-us?prefill_company=Acme&prefill_email=ada@example.com
+/_console/forms/lead.quick_create?prefill_lead_source=event_booth_2026
+```
+
+## 記錄詳情由角色驅動，而非表單繫結 [#record-detail-is-driven-by-roles-not-a-form-binding]
+
+沒有哪個物件級鍵能把表單釘到記錄詳情屏上。詳情渲染由物件的跨介面**語義角色**派生：`nameField`（顯示名）、`highlightFields`（最重要欄位組成的條帶）、`stageField`（生命週期階段）、以及 `fieldGroups` + `Field.group`（表單、彈窗與詳情頁共享的分割槽）。當記錄頁需要的定製佈局超出這些角色所能派生的範圍時，給物件指定一個自定義[頁面](/docs/build/interface/pages)。
+
+## 反模式 [#anti-patterns]
+
+- **兩份完整手寫的欄位列表**（`contact_create_form` + `contact_edit_form`）。必然漂移。
+- **在表單上覆述欄位型別 / 驗證 / 選項。** 資料語義只屬於物件。
+- **編寫 `form` 項來塑造建立或編輯表單。** 兩者都不會載入它；請使用 `fieldGroups` 和 `showOnCreate`。
+- **為了遷就表單給資料模型加結構性巢狀。** 模型保持扁平；分組交給表單。
+
+## 下一步 [#where-to-go-next]
+
+| 頁面 | 原因 |
+|:--|:--|
+| [檢視](/docs/build/interface/views) | 宣告 `form` 項、表單型別、公開表單分享 |
+| [資料模型](/docs/build/data) | 欄位 —— 以及它們的意圖 —— 宣告的地方 |
+| [動作](/docs/build/interface/actions) | 啟動表單的 `type: 'form'` 動作 |
+| [頁面](/docs/build/interface/pages) | 超越派生布局的自定義記錄頁 |
+| [許可權](/docs/configure/permissions) | 表單遵守的欄位級安全 |

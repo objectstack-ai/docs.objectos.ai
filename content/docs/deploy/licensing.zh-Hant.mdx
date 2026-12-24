@@ -5,7 +5,7 @@ seoTitle: "Enterprise 許可：獲取、校驗、續訂"
 description: ObjectOS Enterprise 許可證如何簽發、如何線上或物理隔離地校驗、如何在啟動橫幅中報告以及如何續訂，Enterprise 許可證解鎖什麼，以及許可證結束時會發生什麼。
 editions: [enterprise]
 translation:
-  source_sha: ac61dab070a06a8da8235c99c63944e3328833a5063691128fb11afd178edac6
+  source_sha: a417afa3460acb209a74e3455b79281db4df4da070a2f344b5f73dd8dcdd3ba1
   guide_rev: 1
   mode: auto
 ---
@@ -61,8 +61,7 @@ ObjectOS Enterprise 只有一個版本。除非你的合同明確列出了功能
 
 每一行的含義，以及它的邊界：
 
-- **產品內 AI。** "ask" Agent 是包含在內、受支援的 Agent。AI Builder 以**預覽**
-  形式提供，不屬於合同範圍，啟動橫幅也這樣標註它。平臺管理員把 AI 席位分配給
+- **產品內 AI。** "ask" Agent 是包含在內、受支援的 Agent。AI Builder（管理員在助手中構建）以**預覽**形式提供，不屬於合同範圍：在運維人員設定 `OS_AI_ADMIN_SKILL=on` 之前，它是關閉的。平臺管理員把 AI 席位分配給
   使用者，許可證決定有多少個（[分配 AI 席位](#assigning-ai-seats)）。你自帶模型和
   金鑰。
 - **AI 治理。** 產品內建 AI 每次工具呼叫的審計記錄（誰讓 AI 做了什麼，它觸及了

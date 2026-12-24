@@ -1,0 +1,238 @@
+---
+title: AI ツールを接続する（MCP）
+description: Claude Code、Claude Desktop、または任意の MCP クライアントを ObjectOS アプリに向け、エージェントにあなたの権限モデルのもとでデータを扱わせます。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 0f06f0eb0bee96c4c5a9bb7c7754d12d2b4a91d61135dfc8f0dc7f11316cd743
+  guide_rev: 1
+  mode: auto
+---
+
+すべての ObjectOS デプロイメントは、すでに MCP サーバーです。ランタイムは **`/api/v1/mcp`** で [Model Context Protocol](https://modelcontextprotocol.io) を提供しています。デフォルトで有効で、インストールするプラグインも設定の手順もありません。オブジェクトと公開したアクションは、定義した瞬間に型付きのツールになります。残っている作業は、クライアントを接続して動作を確かめることだけです。
+
+> この機能をオフにするには `OS_MCP_SERVER_ENABLED=false` を設定します。するとエンドポイントは 404 を返し、**Setup → Apps & AI → Connect an AI Assistant** のページもあわせて消えます。
+
+> **ObjectOS Cloud では、環境ごとにスイッチがあります：** 新しい環境の MCP エンドポイントは**オン**で始まり、オーナーまたは管理者はいつでもオフにでき、すべてのプランにリクエストの上限があります。[ObjectOS Cloud の場合](#on-objectos-cloud)を参照してください。
+
+このページは、*外部の* AI ツールをアプリに接続することについて扱います。サーバー側の AI スタック（チャットのプロバイダー、埋め込み、RAG、コードでの MCP サーバープラグインの明示的な登録）については、[AI サービス](/docs/configure/ai)を参照してください。
+
+## Claude Code（コマンド 1 つ） [#claude-code-one-command]
+
+対話型のクライアントは OAuth を使います。各デプロイメントが独自の OAuth 2.1 認可サーバーなので、管理者が発行した認証情報を受け渡す必要はありません。最初のツールの呼び出しでブラウザのログインが開き、**あなた自身として**接続します。
+
+```bash
+# local dev server
+claude mcp add --transport http my-app http://localhost:3000/api/v1/mcp
+
+# a deployed instance
+claude mcp add --transport http my-app https://your-deployment.example.com/api/v1/mcp
+```
+
+> ローカルの開発サーバーでは、これを入力する必要すらありません。16.0 以降、`os dev` の起動時のバナーに、MCP エンドポイント、エージェントスキルの URL、そしてそのまま貼り付けられる `claude mcp add` コマンドが表示されます。
+
+ヘッドレスで使う場合（CI、コンテナ）は、OAuth を使わずに代わりに [API キー](#headless-api-keys)を付けます。
+
+```bash
+claude mcp add --transport http my-app https://your-deployment.example.com/api/v1/mcp \
+  --header "x-api-key: osk_..."
+```
+
+## Claude Desktop と claude.ai [#claude-desktop-and-claudeai]
+
+**Settings → Connectors → Add custom connector** を開き、MCP の URL（`https://your-deployment.example.com/api/v1/mcp`）を貼り付けます。初回の利用時に、同じブラウザのログインを経ます。
+
+## 任意の MCP クライアント（`.mcp.json`） [#any-mcp-client-mcpjson]
+
+`mcpServers` マップを読むクライアントも同じように接続します。API キーを使う場合：
+
+```json
+{
+  "mcpServers": {
+    "objectstack": {
+      "type": "http",
+      "url": "https://your-deployment.example.com/api/v1/mcp",
+      "headers": { "x-api-key": "osk_..." }
+    }
+  }
+}
+```
+
+## ヘッドレス：API キー [#headless-api-keys]
+
+**Connect an AI Assistant** ページの **New API key** でキーを発行します。このページにはクライアントごとの接続手順も表示されます。サインインしているユーザーは誰でもアカウントメニューから開けます。管理者には **Setup → Apps & AI** にもあります。または、サインイン済みのセッションから REST で発行します。
+
+```bash
+curl -b cookies.txt -X POST https://your-deployment.example.com/api/v1/keys
+# → { "success": true, "data": { "key": "osk_...", "expires_at": "..." } }
+#   the key is shown once; store it in your secret manager
+```
+
+すべてのリクエストで、同等な 3 つの形式のいずれかで送ります。
+
+| ヘッダー | 例 |
+|---|---|
+| `x-api-key` | `x-api-key: osk_...` |
+| `Authorization: ApiKey` | `Authorization: ApiKey osk_...` |
+| `Authorization: Bearer` | `Authorization: Bearer osk_...`（`osk_` プレフィックスで認識されます） |
+
+キーは、別の日付（最長 1 年先）を指定しない限り、作成から 90 日で期限切れになり、90 日間使わないと機能しなくなります。[キーの有効期限](/docs/configure/api-access#keys-expire)を参照してください。
+
+> OAuth には TLS が必要です。プレーンな HTTP のデプロイメント（`localhost` を除く）は **API キーのみ**にフォールバックします。ブラウザログインの経路は、安全でない状態で動かすことを許すのではなく、無効になります。
+
+長期間の連携では、キーを最小限の権限セットを持つ専用のサービスユーザーに結び付けてください。[Service accounts & API keys](/docs/configure/users#service-accounts--api-keys) を参照してください。
+
+## stdio トランスポート（16.0） [#the-stdio-transport-160]
+
+ランタイムは HTTP のほかに、サーバーを子プロセスとして起動するホストのために、**stdio** で MCP を提供できます。16.0（ADR-0101）以降、stdio は独自のスイッチを持ち、常に実在のアイデンティティのもとで実行されます。
+
+- **`OS_MCP_STDIO_ENABLED=true`** で stdio の自動起動が有効になります（デフォルトは**オフ**）。`OS_MCP_SERVER_ENABLED` が制御するのは、今は HTTP の画面だけです。`OS_MCP_SERVER_ENABLED=true` で stdio も起動していた旧来の動作は、1 リリースの間、非推奨の警告付きで引き続き機能します。
+- stdio には **`OS_MCP_STDIO_API_KEY=osk_...` が必要です**。キーは HTTP や REST と同じ検証 + 認可の連鎖で解決されるので、オブジェクトの権限、レコードアクセス、フィールドレベルのセキュリティ、テナントのスコープは、`/api/v1/mcp` とまったく同じように stdio の呼び出しにも適用されます。また、キーは読み取りのたびに再解決されるので、失効させると即座に有効になります。
+- このトランスポートは**安全側に倒れて失敗します**。解決できるキーなしに自動起動を有効にすると起動を拒否し、スコープなしのフォールバックや `system` によるすり抜けは意図的に用意されていません。完全な権限が必要なら、プラットフォーム管理者または専用のサービスアイデンティティでキーを発行してください。
+
+## エージェントが得るもの [#what-the-agent-gets]
+
+メタデータから生成される、中核のツールです。
+
+| ツール | 働き |
+|---|---|
+| `list_objects` / `describe_object` | どんなオブジェクトがあり、どんなフィールドを持つかを調べます |
+| `query_records` / `get_record` | データを読みます（リストのクエリは、デフォルトで 1 ページあたり 50 行が上限です） |
+| `validate_expression` | 数式を保存する*前に*、実際のオブジェクトのスキーマに照らして検査します（16.0）。エラー（素のフィールド参照、候補付きの不明なフィールド）、警告（型の健全性、日付の等価比較の落とし穴）、スコープ内のフィールド / 関数の一覧、推論された結果の型を返します。読み取り専用で、`data:read` のスコープで、`sys_*` では安全側に倒れて失敗します |
+| `aggregate_records` | グループ化した集計（アクティブなドライバーがサポートしている場合に登録されます） |
+| `create_record` / `update_record` / `delete_record` | データを書き込みます |
+| `delete_records` | 1 つのオブジェクトの多数のレコードを削除する。1 回の呼び出しで最大 200 件 |
+| `list_actions` / `run_action` | 業務アクションを名前で見つけて呼び出します |
+| `resume_run` | 画面で一時停止したフローのアクションを、画面の値を送信して完了させる |
+
+知っておくべき公開のルールが 2 つあります。
+
+- **オブジェクトは自動的に公開されます。** ただし `sys_*` のシステムオブジェクトは、安全側に倒れてブロックされます。
+- **アクションには作成者のオプトインが必要です。** `ai: { exposed: true }` と 40 文字以上の `ai.description` を指定し、アクションが UI なしで呼び出せる（本体または登録済みのハンドラーを持つ `script`、または `flow`）必要があります。
+
+## 権限の強制 [#permission-enforcement]
+
+- **すべての呼び出しは呼び出し元として実行されます。** MCP のブリッジは REST のリクエストと同じ実行コンテキストを解決するので、オブジェクトの権限、[レコードアクセス](/docs/configure/permissions/record-access)、[フィールドレベルのセキュリティ](/docs/configure/permissions/field-level-security)は、UI で人に適用されるのとまったく同じようにエージェントに適用されます。結果が少なかったり書き込みが拒否されたりするのは、たいていは接続が壊れているのではなく、ガバナンスが*機能している*ということです。
+- **OAuth のスコープはツールの集合を絞り込みます。** トークンは `data:read`、`data:write`、`actions:execute` のスコープを持ち、付与されたスコープの外にあるツールは、そのセッションでは登録すらされません。API キーとセッションの呼び出し元は完全な集合を得ますが、やはり呼び出しごとに権限がチェックされます。4 つ目のスコープ `metadata:write` は、ブラウザのサインインにビルドツールを提供し、API キーには決して提供しません。[エージェントで構築する](#build-with-an-agent)を参照してください。
+- **アクションの本体は、呼び出されると信頼されたアプリのコードとして実行されます**（`ai.exposed` のゲートと `requiredPermissions` は*呼び出し*時にチェックされます）。アクションを書くことはコードレビューに値する行為として扱ってください。それが本当のセキュリティの境界です。
+- **確認を求めるアクションは人が確認します。** `ai: { requiresConfirmation: true }` を宣言するアクションは、エージェントが代わりに動作している本人が確認した後にだけ実行されます。クライアントが本人に尋ねられる場合はクライアントで、そうでなければアプリで確認し、呼び出しはそこで答えを待ちます。エージェントが代わりに確認することはできません。`run_action` と `resume_run` は `confirm` を伴う呼び出しを拒否し、AI サービスアカウントによるこうしたアクションは無条件に拒否されます。
+- **削除には `confirm: true` が必要です。** `delete_record` は、それがない呼び出しを拒否します。削除された業務レコードはごみ箱に入ります。
+
+## 接続を確認する [#verify-the-connection]
+
+稼働中のスキーマでしか答えられないことをエージェントに尋ねます。
+
+```text
+What objects does this app have, and what fields does the main one carry?
+```
+
+`list_objects` と `describe_object` が呼び出されるはずです。エージェントの自然な作業パターンは `list_objects` → `describe_object` → `query_records` → `run_action` です。4 つすべてが動けば、接続は完全に機能しています。
+
+> エージェントは、アプリの**スキルファイル**があると目に見えてうまく動きます。`GET /api/v1/mcp/skill` からダウンロードするか、スキルとガイド付きの `/objectstack:connect` コマンドを同梱した[公式の Claude プラグイン](https://github.com/objectstack-ai/claude-plugin)（`claude plugin marketplace add objectstack-ai/claude-plugin`）をインストールしてください。
+
+## エージェントで構築する [#build-with-an-agent]
+
+エージェントは**アプリを構築する**こともできます。レコードだけでなく、オブジェクト、ビュー、ページ、ダッシュボード、フロー、アクション、権限セットを作成し、変更します。構築したものはすべて、人が公開するまで**ドラフト**です。
+
+**`metadata:write` を要求します。** ビルドツールは、付与に `metadata:write` スコープを含むブラウザのサインインにだけ提供されます。クライアントがスコープを名前で要求する場合は、これを追加してください。これなしでサインインした場合は、接続し直してください。API キーでビルドツールが開くことは決してありません。このスコープはツールを開くだけです。すべての呼び出しはあなたとして実行され、[AI Builder](/docs/build/ai-builder) と同じく `manage_metadata` 権限が必要です。権限がなければ、ツールは一覧に表示されません。
+
+| ツール | 機能 |
+|---|---|
+| `list_metadata_items` | 1 つのメタデータの種類の項目を、ドラフトも含めて一覧する。`contract: true` を付けると、その種類のスキーマも返す |
+| `get_metadata_item` | 公開済みまたはドラフトの、1 つの項目の完全な定義を読み取る |
+| `save_metadata_draft` | 1 つの項目をドラフトとして保存し、その公開判定を返す |
+| `list_drafts` | 保留中のドラフトを、それぞれの公開判定とともに一覧する |
+| `delete_metadata_draft` | 保留中のドラフトを 1 つ破棄する。公開済みのバージョンには影響しない |
+
+**保存のたびにパッケージを指定します。** `save_metadata_draft` は、ドラフトの入り先となる `package` を受け取ります。指定のない保存は拒否され、拒否のメッセージに書き込めるパッケージが列挙されます。パッケージを作成するツールはありません。先に [Studio](/docs/build/packages#from-the-ui) で作成してください。
+
+**保存のたびに判定されます。** 応答には、公開したときの結果が含まれます。`verdict.refusals` は、ドラフトが違反している各ルール、その場所、直し方を示します。エージェントは項目を修正し、違反がなくなるまで保存し直します。
+
+**どの環境でも、保存はすべてドラフトです。** 本番も含みます。公開するビルドツールはありません。何かを作成したとエージェントが伝えたら、それはドラフトを作ったということです。公開されるとアプリに表示されます。
+
+**人が Studio → Changes で公開します。** Studio でパッケージとその **Changes** ビュー（`/_console/studio/<package>/data`）を開き、エージェントが保存したものをレビューし、公開するか破棄します。
+
+[`objectstack-mcp-build` スキル](/docs/build/ai-skills)は、この作業の順序をエージェントに教えます。
+
+## ObjectOS Cloud の場合 [#on-objectos-cloud]
+
+ここまでの内容はすべて、エンドポイントが有効になった ObjectOS Cloud の環境に当てはまります。異なるのは 3 点です。スイッチ、上限、そして接続の詳細がある場所です。
+
+### AI エージェントのアクセスを有効にする [#turn-on-ai-agent-access]
+
+環境のデータを外部の AI クライアントに公開するのは組織の判断なので、すべてのプランで、環境ごとにスイッチがあります（[cloud#1248](https://github.com/objectstack-ai/cloud/issues/1248) で決定）。**新しい環境はオンで始まり**、オーナーまたは管理者はいつでも[オフにできます](#turn-it-off)（[cloud#3628](https://github.com/objectstack-ai/cloud/issues/3628) で決定）。それより前に作成された環境は元のスイッチを保つので、古い環境はまだオフの場合があります。
+
+以下の手順が必要なのは、エンドポイントがオフの環境だけです。古い環境か、オフにされた環境です。
+
+1. クラウドコンソールで、環境のページとその **Settings** タブを開きます。**Access and sign-in** の下にある **AI agent access (MCP)** の行は **Now: off** と表示されています。
+2. **Enable AI Agent Access** を選び、確認します。これが表示されるのは組織のオーナーと管理者だけです。
+3. 数秒待ちます。環境は再デプロイなしに自動で変更を取り込みます。その後、行は **Now: on** と表示され、環境の **Overview** にも同じ状態が表示されます。
+
+有効になると、環境自身のコンソール内に **Connect an AI Assistant** が現れます。同じページを開く場所が 2 つあります。サインインしているすべてのユーザー向けの **Account → AI Assistant** と、Manage Platform Settings を持つユーザー向けの **Setup → Apps & AI** です。そのページには、環境のエンドポイントの URL（環境のアドレスの後に `/api/v1/mcp`）、クライアントごとの接続カード、スキルファイル、API キーの発行機能が表示されます。
+
+### 接続する [#connect]
+
+対話型のクライアントは、上で説明したブラウザのサインインを使います。するとエージェントは、あなた自身の権限、行レベルセキュリティ、フィールドアクセスの範囲内で、**あなた**として動作します。ヘッドレスのクライアント（CI、スクリプト）は、**Connect an AI Assistant** の **New API key** で発行した [API キー](#headless-api-keys)を使います。キーは発行した人として動作し、ほかの誰かのために発行することは決してできません。
+
+### 上限 [#limits]
+
+各環境のエンドポイントが受け付けるリクエストの数は決まっており、それに接続しているすべてのエージェントで共有されます（[cloud#3203](https://github.com/objectstack-ai/cloud/issues/3203) で決定）。
+
+| プラン | 1 分あたり | UTC の 1 日あたり |
+|---|---|---|
+| Free | 20 | 1,000 |
+| Team 以上 | 120 | 1 日の上限なし |
+
+上限を超えると、エンドポイントは `Retry-After` とコード `RATE_LIMIT_EXCEEDED` とともに `429` で応答します。メッセージには、どの上限に達したか、いつリセットされるかが示されます。何がリクエストとして数えられるか、そしてそれと並ぶドラフトと作成の書き込みの上限は、[ストレージと上限](/docs/cloud/storage-and-limits#mcp-limits)にあります。
+
+[エージェントでの構築](#build-with-an-agent)には、さらに 2 つの上限があります。
+
+| | Free | Team 以上 |
+|---|---|---|
+| MCP 経由の構築の書き込み（環境ごと、UTC の 1 日ごと） | 200 | 2,000 |
+| 環境ごとの未公開のドラフト（作成方法を問わず） | 500 | 500 |
+
+読み取りは書き込みとして数えられません。環境がどの種類のフローを実行するかは、その[プラン](/docs/cloud/plans-and-seats)にもよります。
+
+スイッチはプランの変更を越えて保持されるので、ダウングレードやアップグレードによってオンやオフになることはありません。
+
+### オフにする [#turn-it-off]
+
+同じ行の **Disable AI Agent Access** は、数秒以内に環境がエンドポイントを提供するのを止め、ブラウザのサインインと API キーのどちらも含めて、接続しているすべてのエージェントを切断します。それ以外のものは何も失効させません。
+
+- **API キーは REST API では引き続き機能します。** キーそのものを廃止するには、**Account → Developer → API Keys**（自分のもの）または **Setup → Integrations & Developer → API Keys**（全員のもの、Manage Platform Settings が必要）から削除してください。
+- **ブラウザのサインインは失効しません**が、そのトークンを受け付けるのは MCP エンドポイントだけなので、オフの間は何にも届きません。
+
+### ObjectOS Cloud の場合：トラブルシューティング [#on-objectos-cloud-troubleshooting]
+
+| 症状 | 原因 |
+|---|---|
+| 環境の **Settings** に **AI agent access (MCP)** の行がない | それが見えるのは組織のオーナーと管理者だけです |
+| **Connect an AI Assistant** が **Account → AI Assistant** にも **Setup → Apps & AI** にもない | AI エージェントのアクセスがオフです（古い環境か、オフにされた環境）。[オンにしてください](#turn-on-ai-agent-access)。たった今オンにした場合は、再読み込みしてください |
+| **Connect an AI Assistant** が **Account → AI Assistant** の下にしかない | その環境で Manage Platform Settings を持っていません。Account のエントリでも同じページが開きます |
+| クライアントから `429` が返る | 環境のエージェントが上限を超えました。`Retry-After` の秒数だけ待ち、同じ呼び出しを繰り返しているエージェントがないか確認してください |
+| 接続にビルドツールがない | サインインで `metadata:write` が付与されなかったか、クライアントが API キーを使っています。ブラウザのサインインで接続し直し、付与してください |
+| ビルドツールが `PERMISSION_DENIED` を返す | その環境で `manage_metadata` と `studio.access` を持っていません |
+| エージェントが構築したものがアプリに表示されない | それはドラフトです。Studio → **Changes** で公開してください |
+| ビルドツールが、ビルドの書き込みまたはドラフトを示して `RATE_LIMIT_EXCEEDED` を返す | その日のビルドの書き込みまたはドラフトの上限を使い切りました。UTC の翌日まで待つか、ドラフトを公開または破棄してください |
+
+## トラブルシューティング [#troubleshooting]
+
+| 症状 | 原因 → 対処 |
+|---|---|
+| `/api/v1/mcp` で `404` | この機能が無効です。`OS_MCP_SERVER_ENABLED` の設定を外してください（デフォルトは有効） |
+| `501 Not Implemented` | MCP プラグインがこのビルドに含まれていません。スタックのプラグインを確認してください |
+| stdio を有効にすると起動が拒否される | stdio は安全側に倒れて失敗します（16.0）。`OS_MCP_STDIO_API_KEY` に解決できる `osk_` キーを設定するか、`OS_MCP_STDIO_ENABLED` をオフにしてください |
+| すべての呼び出しで `401` | 匿名、または無効な認証情報です。対話型のクライアント：ブラウザのログインを完了してください。ヘッドレス：`osk_` キーとヘッダーの綴りを確認してください |
+| `403 insufficient_scope` | OAuth のトークンに、そのツール群のスコープがありません（例：`data:write` なしの書き込み）。接続し直してスコープを付与してください |
+| アクションが `list_actions` にない | `ai.exposed` が `true` でない、`ai.description` が 40 文字より短い、種類がヘッドレスで呼び出せない（`url` / `modal` / `form` は決して現れません）、`sys_*` オブジェクトを対象にしている、または呼び出し元が `requiredPermissions` を満たしていない |
+| 読み取りの行が少ない / 書き込みが拒否される | 設計どおりの動作です。呼び出し元の権限とレコードアクセスが適用されています。UI で同じユーザーとして確認してください |
+
+## 次に進む [#where-to-go-next]
+
+| タスク | ページ |
+|---|---|
+| AI プロバイダー、埋め込み、MCP サーバーのプラグインを設定する | [AI サービス](/docs/configure/ai) |
+| サービスユーザーと API キーを作成する | [ユーザーと組織](/docs/configure/users) |
+| エージェントが何を見てよいかを理解する | [権限](/docs/configure/permissions) |
+| REST API とキーの管理 | [API アクセス](/docs/configure/api-access) |
+| 特定のユーザーのアクセスを確認する | [アクセスの管理](/docs/configure/permissions/managing-access) |

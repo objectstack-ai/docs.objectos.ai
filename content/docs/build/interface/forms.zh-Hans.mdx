@@ -1,0 +1,178 @@
+---
+title: 表单
+seoTitle: "表单：创建与编辑、区块、提交之后"
+description: 用一份扁平字段集编排创建与编辑表单，无漂移地把字段分组成区块，并控制提交后的去向。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 189c702f20040422d1dae265fffc800bc3bfb3c81866862f9f687acfd04707d7
+  guide_rev: 1
+  mode: auto
+---
+
+**表单是对象字段的一个投影 —— 不是第二份字段列表。** 字段在对象上只声明一次，创建表单和编辑表单都由它们编排而成。数据语义（类型、验证、默认值、字段级安全）从不放在表单上，所以表单不可能漂移到对数据"说谎"。
+
+本页讲的是这种编排 —— 创建与编辑、分组、排序 —— 以及表单提交之后做什么。你自己编写的表单（用于公开链接或动作）声明为 `form` 项：参见[视图 → 表单](/docs/build/interface/views#forms)。
+
+## 创建表单 ≠ 编辑表单 [#create-form--edit-form]
+
+新建记录的表单应该只问几个要点；编辑表单则分区块展示完整记录。**别写两份表单。** 两者都来自对象，创建表单省略什么，由每个字段上已有的意图指明：
+
+| 字段信号 | 对创建表单的影响 |
+|:--|:--|
+| `required: true` | **必须**出现在创建表单上；同时写 `showOnCreate: false` 会被拒绝 |
+| `showOnCreate: false` | 从创建表单中**省略**；仍出现在编辑表单、记录页和列表中 |
+| `readonly` / 公式 / 汇总 / 自动编号 / 系统写入 | **绝不**出现在创建表单上 —— 你设置不了它 |
+| 有 `defaultValue` | 它会自动填充，因此很适合设为 `showOnCreate: false` |
+| `hidden` | 默认处处不显示 |
+| `group` | 字段属于哪个区块，前提是对象在 `fieldGroups` 中声明了该分组 |
+| *声明顺序* | **就是**默认显示顺序 —— 没有 `field.order` |
+
+### 在创建表单中省略某个字段 [#leave-a-field-out-of-create]
+
+标记新记录不应询问的字段：
+
+```ts
+import { ObjectSchema, Field } from '@objectstack/spec/data'
+
+export const Contact = ObjectSchema.create({
+  name: 'showcase_contact',
+  label: 'Contact',
+  fields: {
+    name:    Field.text({ label: 'Full name', required: true, group: 'contact' }),
+    email:   Field.email({ label: 'Email', required: true, group: 'contact' }),
+    company: Field.text({ label: 'Company', group: 'work' }),
+    // Edit-time only: the create form does not ask for it.
+    notes:   Field.text({ label: 'Notes', maxLength: 4000, group: 'notes', showOnCreate: false }),
+  },
+  fieldGroups: [
+    { key: 'contact', label: 'Contact' },
+    { key: 'work',    label: 'Work' },
+    { key: 'notes',   label: 'Notes' },
+  ],
+})
+```
+
+新建表单绘制 Contact 和 Work 区块；编辑表单绘制全部三个。在 Studio 中，字段的 **Show on create** 开关写入的是同一个键。
+
+新建和编辑不会加载你自己的任何表单。没有哪个键能把表单绑定到它们：`addRecord.formView` 以及视图容器的 `form` / `formViews` 已被移除，而没有任何东西打开的 `form` 项不会改变创建或编辑。
+
+| 你的真实需求 | 用 |
+|:--|:--|
+| 创建时少问几个字段 | 在应跳过的字段上设 `showOnCreate: false` |
+| 区块与声明顺序不同 | `fieldGroups`，并为每个分组写它自己的 `fields` 列表 |
+| 字段或区块只在某些时候出现 | 字段或分组上的 `visibleWhen` |
+| 向导，或带有自己文案的录入流程 | 由 `type: 'form'` 动作打开的 [`form` 项](/docs/build/interface/views#forms) |
+
+因为创建表单的字段是编辑表单字段的子集，*顺序和分组也相同*，"快速创建 4 个字段 → 保存 → 落到完整记录页"在视觉上是连续的。
+
+### 对话框还是页面 [#dialog-or-page]
+
+表单在哪里打开是另一个选择，在对象上用 `editMode` 设定：`'modal'`（默认）在当前视图之上的对话框中打开创建和编辑表单，`'page'` 则给每个表单一个可收藏的独立页面，适合较长的表单。
+
+## 字段分组与顺序 [#field-grouping-and-order]
+
+模型是一份扁平字段集。表格显示扁平的列。表单需要区块。这不矛盾 —— 是同一份扁平集合透过不同的镜头：
+
+| 镜头 | 字段形态 | 原因 |
+|:--|:--|:--|
+| 对象定义 | 扁平 | 模型描述*存在哪些数据* |
+| 表格 / Grid | 扁平的列 | 表格是记录 × 字段的矩阵 |
+| 表单 / 记录页 | 分组区块 | 人阅读单条记录时需要分块 |
+
+分组概念有**两个**。保持区分：
+
+**1. 语义分组 —— `fieldGroups` + `field.group`（在对象上）。** 字段的逻辑归属。它随模型走，并为创建表单、编辑表单和记录页提供它们的区块：
+
+```ts
+// Keys of an object; its name and label are omitted.
+fieldGroups: [
+  { key: 'contact', label: 'Contact' },
+  { key: 'status',  label: 'Status' },
+],
+fields: {
+  name:  Field.text({ label: 'Full name', group: 'contact' }),
+  email: Field.email({ label: 'Email',    group: 'contact' }),
+  stage: Field.select({
+    label: 'Stage',
+    group: 'status',
+    options: [
+      { label: 'Lead', value: 'lead' },
+      { label: 'Customer', value: 'customer' },
+    ],
+  }),
+}
+```
+
+`fieldGroups` 是真正创建区块的那一半，按它列出的顺序创建。没有任何条目声明的 `group` 不会创建区块：该字段会与未分组的字段一起绘制，`os lint` 会报告它（`field-group-undeclared`）。分组还可以列出自己的 `fields` 来设定它们的顺序，在记录页上占用一或两个 `columns`，并用 `visibleWhen` 隐藏自己。
+
+**2. 布局分组 —— `sections`（在 `form` 项上）。** 你所编写的某个表单的显式编排：哪些字段、哪个区块、几个 `columns`、可否折叠。它只适用于该表单：
+
+```ts
+import { defineForm } from '@objectstack/spec'
+
+export const ContactIntakeForm = defineForm({
+  name: 'showcase_contact.intake',
+  object: 'showcase_contact',
+  type: 'simple',
+  sections: [
+    { name: 'contact', label: 'Contact', columns: 2, fields: ['name', 'email', 'phone'] },
+    { name: 'status',  label: 'Status',  columns: 2, fields: ['stage'] },
+  ],
+})
+```
+
+**顺序就是你书写的顺序。** 没有 `field.order` —— 对象上字段的声明顺序就是处处的默认显示顺序，而 `sections`（以及其中的字段）是有序列表。
+
+> **"group" 陷阱。** 表格视图的 `groupByField` 按字段的*值*给**记录（行）** 分组 —— 所有 `stage = qualified` 的行归到一起。表单区块在视觉上给**字段（列）** 分组。同一个词，两条互不相关的轴。表格分组永远不会给你的表单分区。
+
+## 提交之后会发生什么 [#what-happens-after-submit]
+
+给`form` 项加 `submitBehavior` 来控制提交后的体验：
+
+```ts
+// Keys of a form; its other keys are omitted.
+submitBehavior: {
+  kind: 'thank-you',
+  title: 'Thanks!',
+  message: 'A specialist will reach out within 24 hours.',
+}
+```
+
+| `kind` | 行为 |
+|:--|:--|
+| `thank-you` | 用一块确认面板替换表单（`title`、`message`） |
+| `redirect` | 在 `delayMs`（默认 0）之后跳转到 `url`，即应用内的一个路径 |
+| `continue` | 重置表单以填写下一份 —— 自助终端、批量录入 |
+| `next-record` | 前进到队列中的下一条记录（内部模式） |
+
+省略它时，公开表单显示致谢面板，内部表单则打开它刚刚创建的记录。
+
+`redirect` 的 `url` 必须是以单个 `/` 开头的相对路径。它可以用 `{{record.field_name}}` 携带已提交记录的字段（`/records/{{record.id}}`）。像 `https://example.com/thanks` 这样的绝对地址会被拒绝，因此表单无法把访问者送到另一个网站。
+
+公开表单和内部表单都支持 `?prefill_<field>=<value>` URL 参数 —— 从邮件链接或活动页预填表单。预填是体验捷径，不是权限绕过：值仍要经过验证，公开表单还要过服务端字段白名单。
+
+```
+/_console/f/contact-us?prefill_company=Acme&prefill_email=ada@example.com
+/_console/forms/lead.quick_create?prefill_lead_source=event_booth_2026
+```
+
+## 记录详情由角色驱动，而非表单绑定 [#record-detail-is-driven-by-roles-not-a-form-binding]
+
+没有哪个对象级键能把表单钉到记录详情屏上。详情渲染由对象的跨界面**语义角色**派生：`nameField`（显示名）、`highlightFields`（最重要字段组成的条带）、`stageField`（生命周期阶段）、以及 `fieldGroups` + `Field.group`（表单、弹窗与详情页共享的分区）。当记录页需要的定制布局超出这些角色所能派生的范围时，给对象指定一个自定义[页面](/docs/build/interface/pages)。
+
+## 反模式 [#anti-patterns]
+
+- **两份完整手写的字段列表**（`contact_create_form` + `contact_edit_form`）。必然漂移。
+- **在表单上复述字段类型 / 验证 / 选项。** 数据语义只属于对象。
+- **编写 `form` 项来塑造创建或编辑表单。** 两者都不会加载它；请使用 `fieldGroups` 和 `showOnCreate`。
+- **为了迁就表单给数据模型加结构性嵌套。** 模型保持扁平；分组交给表单。
+
+## 下一步 [#where-to-go-next]
+
+| 页面 | 原因 |
+|:--|:--|
+| [视图](/docs/build/interface/views) | 声明 `form` 项、表单类型、公开表单分享 |
+| [数据模型](/docs/build/data) | 字段 —— 以及它们的意图 —— 声明的地方 |
+| [动作](/docs/build/interface/actions) | 启动表单的 `type: 'form'` 动作 |
+| [页面](/docs/build/interface/pages) | 超越派生布局的自定义记录页 |
+| [权限](/docs/configure/permissions) | 表单遵守的字段级安全 |

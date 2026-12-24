@@ -4,7 +4,7 @@ seoTitle: "数式フィールド、動的デフォルト、CEL のロジック"
 description: 計算フィールド、動的デフォルト、条件付きロジック。メタデータが考える必要のあるあらゆる場所で、ひとつの CEL 式言語を使います。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 4c94691d64eaae42bb49bfe69035aae77414eb5038b32c992efce1b2768c0aa1
+  source_sha: e58c7fb84654bf6eb26f623bb1e560a2612934aee1ba38f28e909d675d6b08f1
   guide_rev: 1
   mode: auto
 ---
@@ -17,7 +17,7 @@ translation:
 | **動的デフォルト**（``defaultValue: cel`...` ``） | コンパイル時ではなく挿入時に評価する |
 | **フィールドの述語**（`visibleWhen`、`readonlyWhen`、`requiredWhen`） | 条件に応じてフィールドを表示 / ロック / 必須にする |
 | **[検証ルール](/docs/build/data/validation-rules)**（`condition`） | 無効なレコードに印を付ける |
-| **[ビュー](/docs/build/interface/views)**（`visibleOn`、`conditionalFormatting`） | 条件付きのセクションと行のスタイル |
+| **[ビュー](/docs/build/interface/views)**（`visibleWhen`、`conditionalFormatting`） | 条件付きのセクションと行のスタイル |
 | **[フロー](/docs/build/automation/flows)**（判断、フックの条件） | レコードの状態で分岐する |
 
 このページでは、ビルダーが数式を*使う*方法を扱います。演算子、標準ライブラリ、`Expression` エンベロープなどの言語全体は [CEL リファレンス](/docs/reference/cel)にあります。
@@ -203,6 +203,6 @@ AI Builder は CEL を出力し、`returnType` を推論して付け、式は出
 | [CEL リファレンス](/docs/reference/cel) | 言語全体：演算子、標準ライブラリ、式のエンベロープ |
 | [データモデル](/docs/build/data) | 数式フィールドが置かれる場所 |
 | [検証ルール](/docs/build/data/validation-rules) | 不正な書き込みをブロックする CEL の条件 |
-| [ビュー](/docs/build/interface/views) | `visibleOn` と `conditionalFormatting` の CEL |
+| [ビュー](/docs/build/interface/views) | `visibleWhen` と `conditionalFormatting` の CEL |
 | [フロー](/docs/build/automation/flows) | 判断とフックの条件の CEL |
 | [フィールドの種類](/docs/reference/field-types) | `formula`、`summary`、`autonumber` など |

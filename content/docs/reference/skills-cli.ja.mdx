@@ -4,7 +4,7 @@ seoTitle: "skills CLI：コーディングエージェントにスキルをイ�
 description: ObjectStack のスキルをコーディングエージェントにインストールする npx コマンドです。ObjectOS での使いどころ、いくつかの例、そして objectstack.ai にある完全なスキルリファレンスを紹介します。
 editions: [community, cloud, enterprise]
 translation:
-  source_sha: 26df3bfe697fc1dcc37dc143c85b53c43d842b6b8a5801ad85e00738000a6399
+  source_sha: 70d4ce134710395c850d5015a8a4818606cc56b47f31aa9715b919ef2b04073b
   guide_rev: 1
   mode: auto
 ---
@@ -16,26 +16,29 @@ translation:
 ## ObjectOS での使いどころ [#where-objectos-uses-it]
 
 - **IDE でアプリを手作業で作成する。** ブラウザ内の [AI Builder](/docs/build/ai-builder) は ObjectOS の中でメタデータを書いてくれます。リポジトリで作業する場合は、スキルが自分のコーディングエージェントに同じ語彙を与えます。[構築 → IDE スキル](/docs/build/ai-skills)を参照してください。
-- **エージェントを最新に保つ。** スキルは、それが説明するスキーマと並んで [objectstack リポジトリ](https://github.com/objectstack-ai/objectstack/tree/main/skills)にあるため、アップグレード後に再インストールすればエージェントが最新の状態になります。
+- **エージェントを最新に保つ。** スキルは、それが説明するスキーマと並んで [objectstack リポジトリ](https://github.com/objectstack-ai/objectstack/tree/main/skills)にあり、同じバージョンで [`@objectstack/skills`](https://www.npmjs.com/package/@objectstack/skills) として公開されるため、アップグレードすればエージェントも最新の状態になります。
 
 ## 例 [#examples]
 
-現在のプロジェクトにスキルを**インストール**します。CLI はプロジェクトが使っているエージェントを検出し、それぞれのネイティブ形式（`.claude/skills/`、`.cursor/rules/`、`AGENTS.md` など）で書き込みます。
+現在のプロジェクトに、使用している `@objectstack/spec` のバージョンでスキルを**インストール**します。最初のコマンドがパッケージを追加し、2 つ目がそれを `node_modules` からエージェントのスキルディレクトリにコピーします。
 
 ```bash
-npx skills add objectstack-ai/objectstack/skills
+pnpm add -D "@objectstack/skills@$(node -p "require('@objectstack/spec/package.json').version")"
+npx skills@1.7.2 experimental_sync --agent claude-code --copy -y
 ```
 
-再現可能な CI のために**バージョンを固定**します。
+ほかの `@objectstack/*` パッケージとともに**更新**します。`@objectstack/skills` のバージョンを上げてから、2 つ目のコマンドをもう一度実行します。
+
+`os` CLI で、**パッケージなしでインストール**します。
 
 ```bash
-npx skills add https://github.com/objectstack-ai/objectstack/tree/<commit-sha>/skills
+os skills install                  # copy the catalog into .claude/skills/
+os skills status                   # compare it with the version you run
 ```
 
 インストールされているものを**確認・管理**します。
 
 ```bash
-npx skills detect                  # show which agents the CLI will write to
 npx skills list                    # list installed skills
 npx skills remove <name>           # remove a skill
 ```

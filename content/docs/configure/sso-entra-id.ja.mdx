@@ -1,0 +1,194 @@
+---
+title: Microsoft Entra ID での SSO
+seoTitle: "Microsoft Entra ID でのシングルサインオン（OIDC と SAML 2.0）"
+description: OIDC または SAML 2.0 で Microsoft Entra ID（Azure AD）を ObjectOS に接続します。Entra と Setup → SSO Providers に貼り付ける正確な URL、クレーム、値、メールボックスのないユーザー、MFA、Entra ID Free での割り当て、ドメイン検証、グループのマッピングを説明します。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: 4c787910ba1ec3c047c5edbfd603691ab453b20292b140501e146095f7d9600b
+  guide_rev: 1
+  mode: auto
+---
+
+このガイドでは、Microsoft Entra ID のテナントを ObjectOS に接続し、Microsoft の職場アカウントでサインインできるようにします。両方のプロトコルを扱っているので、どちらかを選び、そのセクションに従ってください。ObjectOS 側の作業はすべて、コンソールの **Setup → Login & Security → SSO Providers** で行います（このページの役割と、コードで OAuth プロバイダーを設定する場合との違いは、[認証](/docs/configure/authentication#setup--sso-providers)を参照してください）。
+
+以下の手順と値は、Entra の多要素認証を有効にした実際の Entra ID のテナントと ObjectOS Enterprise でエンドツーエンドに検証済みです。OIDC の手順は、リリース済みの ObjectOS Enterprise 4.4.0 で検証しました。Okta には専用のガイドがあります：[Okta での SSO](/docs/configure/sso-okta)。
+
+## OIDC か SAML か [#oidc-or-saml]
+
+どちらも、グループのマッピングを含めて Entra ID で使えます。
+
+| | OIDC（アプリの登録） | SAML 2.0（エンタープライズアプリケーション） |
+|---|---|---|
+| Entra での設定場所 | **App registrations** | **Enterprise applications**（ギャラリー以外） |
+| メールボックスのないユーザー | メールアドレスを `preferred_username` にマッピングする（下記） | UPN をメールアドレスとして送る（下記） |
+| グループ → 権限セット | 対応 | 対応 |
+| 署名証明書のローテーション | 自動で取り込まれます | **Edit SAML Settings** で新しい証明書を貼り付けます |
+
+メールドメインごとに登録するプロバイダーは **1 つ**にします。ユーザーは、サインインページで入力したメールアドレスのドメインによってプロバイダーに振り分けられます。
+
+## 始める前に [#before-you-start]
+
+- **SSO を有効にした ObjectOS。** セルフホストのデプロイメントでは、`.env` に `OS_SSO_ENABLED=true` を設定して再起動します（`docker compose up -d`）。Entra ID にほかの設定は不要です。特に、`graph.microsoft.com` を `OS_TRUSTED_ORIGINS` に追加**しないでください**。ObjectOS Cloud の場合は、[ObjectOS Cloud の場合](#on-objectos-cloud)を参照してください。
+- ObjectOS の**プラットフォーム管理者アカウント**。プロバイダーの登録、ドメインの検証、グループのマッピングは、プラットフォーム管理者の操作です。
+- TXT レコードを 1 つ公開するための、**メールドメインの DNS へのアクセス**（[メールドメインを検証する](#verify-your-email-domain)を参照）。
+- Application Administrator のような、**アプリケーションを作成できる Entra のロール**と、自社の **Tenant ID**（Entra 管理センター → **Overview**）。
+- **ObjectOS の公開された `https://` アドレス。** このガイドでは `https://objectos.example.com` と表記します。すべての箇所で自分のアドレスに置き換えてください。
+
+### Entra に貼り付ける URL [#the-urls-you-paste-in-entra]
+
+それぞれの URL は、ObjectOS でプロバイダーに付ける **Provider ID** で終わります。このガイドでは `entra-oidc` と `entra-saml` を使います。別の ID を選ぶ場合は、これらの URL でも同じ ID を使ってください。両側が完全に一致している必要があります。
+
+| Entra のフィールド | 値 |
+|---|---|
+| OIDC：**Redirect URI**（プラットフォームは **Web**） | `https://objectos.example.com/api/v1/auth/sso/callback/entra-oidc` |
+| SAML：**Reply URL (Assertion Consumer Service URL)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/acs/entra-saml` |
+| SAML：**Identifier (Entity ID)** | `https://objectos.example.com/api/v1/auth/sso/saml2/sp/metadata?providerId=entra-saml` |
+
+SAML の識別子は、ObjectOS の SP メタデータのアドレスでもあります。プロバイダーを登録した後にブラウザで開くと、Entra に設定されているべきエンティティ ID と応答 URL を確認できます。
+
+## 多要素認証と割り当て [#multi-factor-authentication-and-assignment]
+
+多要素認証、条件付きアクセス、そのほかのサインインのルールはすべて Entra ID に残ります。ObjectOS が SSO のサインインに独自の第 2 要素を加えることはありません。
+
+- **MFA の登録。** **セキュリティの既定値群**が有効なテナント（新しいテナントのデフォルト）では、各ユーザーは最初のサインイン時に、ObjectOS に到達する前に認証方法の登録を求められます。最初の SSO サインインでこの画面が出ることを、ユーザーに伝えておいてください。
+- **サインインできる人。** エンタープライズアプリケーションで **Properties → Assignment required?** を **Yes** にすると、**Users and groups** で割り当てたユーザーとグループだけがサインインできます。**Entra ID Free** では、ユーザーを 1 人ずつしか割り当てられません。**グループ**の割り当てには Entra ID P1 または P2 が必要です。
+
+## オプション A：OIDC [#option-a-oidc]
+
+### Entra での作業 [#in-entra]
+
+1. **App registrations → New registration** を開きます。名前を付け（たとえば「ObjectOS」）、使える人を選び（通常は **Accounts in this organizational directory only**）、**Redirect URI** で **Web** を選んで、上の表の OIDC の URL を貼り付けます。
+2. **Certificates & secrets → New client secret** を開きます。シークレットの **Value** をすぐにコピーしてください。Entra が表示するのは一度だけです。**Overview** から **Application (client) ID** をコピーします。
+3. **API permissions** で、Microsoft Graph の委任されたアクセス許可 `openid`、`profile`、`email` があることを確認し、テナントで必要な場合は管理者の同意を与えます。
+4. **Token configuration**（グループを権限セットにマッピングする場合のみ）：**Add groups claim** → **Security groups** を選び、**ID** トークンでは **Group ID** のままにします。Entra は、各グループのオブジェクト ID を `groups` クレームで送るようになります。
+
+### ObjectOS での作業 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SSO Provider** で設定します。
+
+| フィールド | 値 |
+|---|---|
+| Provider ID | `entra-oidc`（リダイレクト URI の末尾と同じ ID） |
+| Issuer URL | `https://login.microsoftonline.com/YOUR-TENANT-ID/v2.0` |
+| Email Domain | ユーザーのメールアドレスのドメイン。例：`acme.com` |
+| Client ID / Client Secret | 手順 2 の値 |
+| Map: Groups claim | `groups`（グループをマッピングしない場合は空のまま） |
+
+メールボックスのないユーザーがいる場合（次のセクション）を除き、ほかのフィールドは空のままにします。ObjectOS は、`graph.microsoft.com` にある Entra の userinfo エンドポイントも含めて、発行者のディスカバリードキュメントから Entra のエンドポイントを読み取ります。Entra の発行者については、設定なしでそのエンドポイントを信頼します。グループは ID トークンから読み取られるので、グループのマッピングは追加の設定なしで機能します。
+
+### メールボックスのないユーザー [#users-without-a-mailbox]
+
+Entra は、メールボックスのない（**mail** 属性が空の）ユーザーについて `email` クレームを送りません。Exchange のライセンスがないクラウド専用アカウントではよくあることです。そのようなサインインは、`email_claim_missing` を原因として拒否されます。メールボックスのないユーザーがいる場合は、サインインが始まる前に、プロバイダーで次の 2 つを設定してください。
+
+1. **Map: Email claim** = `preferred_username`（登録フォーム、または既存のプロバイダーの **Edit Attribute Mapping** → **Email attribute**）。Entra の `preferred_username` はユーザープリンシパル名で、たとえば `jane@acme.com` です。
+2. **Read Claims From the ID Token Only** をオンにする（登録フォーム、または既存のプロバイダーの **Edit Sign-In Options**）。Entra の userinfo エンドポイントは `preferred_username` を返さないので、このクレームは ID トークンから取得する必要があります。
+
+両方を設定すると、メールボックスの有無にかかわらず、全員がユーザープリンシパル名をメールアドレスとしてサインインします。サインインがどの ObjectOS アカウントに属するかはメールアドレスで決まるので、後から変更するのではなく、サインインが始まる前にマッピングを決めてください。
+
+次は、[メールドメインを検証](#verify-your-email-domain)してから[サインイン](#signing-in)します。
+
+## オプション B：SAML 2.0 [#option-b-saml-20]
+
+### Entra での作業 [#in-entra]
+
+1. **Enterprise applications → New application → Create your own application** を開きます。名前を付け（たとえば「ObjectOS」）、**Integrate any other application you don't find in the gallery (Non-gallery)** を選びます。
+2. **Single sign-on → SAML → Basic SAML Configuration** で次のように設定します。
+   - **Identifier (Entity ID)**：上の表の SAML の識別子。
+   - **Reply URL (Assertion Consumer Service URL)**：上の表の SAML の応答 URL。
+3. **Attributes & Claims**：デフォルトのクレームのままにします。任意の変更が 2 つあります。
+   - **グループ**（グループを権限セットにマッピングする場合のみ）：**Add a group claim** → **Security groups**、ソース属性は **Group ID**。クレームの名前はデフォルトのままにします。
+   - **メールボックスのないユーザー**：`http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` クレームは `user.mail` から設定されますが、そのようなユーザーにはこの値がありません。ObjectOS は **Map: Email attribute** の属性からメールアドレスを読み取り、応答に含まれない場合は代わりに NameID から読み取ります。これらのユーザーに独自のメール属性を持たせるには、クレームのソース属性を `user.mail` ではなく `user.userprincipalname` に設定します。
+4. **SAML Certificates**：**Certificate (Base64)** をダウンロードします。**Set up ObjectOS** で、**Login URL** と **Microsoft Entra Identifier** をコピーします。
+5. **Users and groups**：サインインさせる人を割り当てます（[割り当て](#multi-factor-authentication-and-assignment)を参照）。
+
+### ObjectOS での作業 [#in-objectos]
+
+**Setup → Login & Security → SSO Providers → Register SAML Provider** で設定します。
+
+| フィールド | 値 |
+|---|---|
+| Provider ID | `entra-saml`（応答 URL と識別子の末尾と同じ ID） |
+| IdP Entity ID | **Microsoft Entra Identifier**：`https://sts.windows.net/YOUR-TENANT-ID/` |
+| Email Domain | ユーザーのメールアドレスのドメイン |
+| IdP SSO URL | **Login URL**：`https://login.microsoftonline.com/YOUR-TENANT-ID/saml2` |
+| IdP Signing Certificate | 証明書ファイルの内容 |
+| NameID Format | 空のまま |
+| Map: Email attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` |
+| Map: First name attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname` |
+| Map: Last name attribute | `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname` |
+| Map: Display name attribute | `http://schemas.microsoft.com/identity/claims/displayname` |
+| Map: Groups attribute | `http://schemas.microsoft.com/ws/2008/06/identity/claims/groups`（グループをマッピングしない場合は空のまま） |
+
+Entra はクレームにこれらの URI の名前を付けますが、ObjectOS はデフォルトで `email`、`givenName`、`surname` を読み取ります。そのため、アカウントのメールアドレスと名前を正しくするのが **Map:** フィールドです。これらがないと、新しいアカウントの名前はメールアドレスになります。後からプロバイダーの **Edit Attribute Mapping** で変更できます。
+
+その後、SAML の識別子の URL をブラウザで開き、表示されるエンティティ ID と応答 URL が Entra のアプリケーションのものと一致することを確認します。
+
+次は、[メールドメインを検証](#verify-your-email-domain)してから[サインイン](#signing-in)します。
+
+### IdP 起点のサインインはオフのままにする [#keep-idp-initiated-sign-in-off]
+
+**My Apps** からのサインイン（IdP 起点のサインイン）は、新しいプロバイダーではすべてオフです。[objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) の修正を含むリリースが出るまで、Entra の SAML プロバイダーでは **Allow IdP-Initiated Sign-In**（**Edit Sign-In Options** の下）をオフのままにしてください。Entra からの IdP 起点の応答は、不透明で永続的な NameID を運びます。このオプションがオンだと、ObjectOS はその識別子をメールアドレスとする **2 つ目の**アカウントを作成し、マッピングされた権限セットを付与します。これはドメインが検証済みでも起こります。代わりに ObjectOS のサインインページから始めてもらってください。オプションがオフなら、My Apps のタイルをクリックしても誰もサインインしません。
+
+### 証明書のローテーション（SAML） [#certificate-rotation-saml]
+
+Entra が新しい署名証明書に切り替わると、ObjectOS はその証明書を受け取るまで、それで署名されたサインインを拒否します。停止時間なしでローテーションする手順は次のとおりです。
+
+1. Entra の **SAML Certificates** で新しい証明書を追加しますが、現在の証明書は有効なままにします。
+2. ObjectOS で、プロバイダーに対して **Edit SAML Settings** を実行します。**New IdP Signing Certificate** に新しい証明書を貼り付け、**Keep trusting the current certificate** をオンにします。これで ObjectOS はどちらも受け付けます。
+3. Entra で、新しい証明書を有効にします。
+4. 古い証明書を外すために、新しい証明書を指定し、**Keep trusting the current certificate** はオフにして、**Edit SAML Settings** をもう一度実行します。
+
+証明書を変更するためにプロバイダーを削除して登録し直さないでください。プロバイダーを削除すると、それを通じてサインインする全員の関連付けが解除されます。
+
+## メールドメインを検証する [#verify-your-email-domain]
+
+プロバイダーは、メールアドレスがそのドメインにある全員を振り分けます。そのため ObjectOS は、プロバイダーが誰かをサインインさせる前に、そのドメインを管理している証明を求めることができます。
+
+- **ObjectOS Enterprise** ではデフォルトで必要です。ドメインが検証されるまで、そのプロバイダーを通じたサインインはすべて *Provider domain has not been verified* として拒否されます。`.env` の `OS_SSO_DOMAIN_VERIFICATION=false` でこの要件をオフにできます。起動のたびに、どちらの状態が適用されるかを示す `[sso]` の行が 1 行ログに記録されます。
+- **ObjectOS Cloud** では常に必要で、オフにはできません。
+- **ObjectOS Community** では、`OS_SSO_DOMAIN_VERIFICATION=true` を設定しない限り不要です。
+
+検証の手順は次のとおりです。
+
+1. **Setup → Login & Security → SSO Providers** で、プロバイダーに対して **Request Domain Verification** を実行します。DNS の TXT レコードが一度だけ表示されます。名前は `_better-auth-token-entra-oidc.acme.com`（Provider ID とドメイン）、値はワンタイムのトークンです。両方をコピーしてください。この要求は 7 日間有効です。
+2. その TXT レコードを、ドメインの DNS プロバイダーで公開します。
+3. プロバイダーに対して **Verify Domain** を実行します。レコードが解決されると、**Domain Verified** がオンになります。ObjectOS からまだレコードが見えない場合は、DNS が伝播するのを待ってからもう一度実行してください。
+
+レコードを公開できないテナントの `onmicrosoft.com` ドメインではなく、ユーザーのメールアドレスのドメイン（たとえば `acme.com`）を検証してください。ObjectOS は自身のサーバーからレコードを検索するので、そのサーバーの DNS リゾルバーからレコードが見える必要があります。プロバイダーのメールドメインを変更すると、検証は取り消されます。
+
+## Entra のグループを権限セットにマッピングする [#map-entra-groups-to-permission-sets]
+
+プロバイダーにグループのクレーム（OIDC）またはグループの属性（SAML）があると、サインインのたびに、本人の Entra のグループにマッピングされた[権限セット](/docs/configure/permissions/permission-sets)が付与されます。
+
+1. `/_console/apps/setup/sys_idp_group_mapping` で **IdP Group Mappings** のリストを開き（Setup のメニューにエントリはありません）、**Map SSO Group** を選びます。
+2. **SSO Provider ID**：`entra-oidc`（または `entra-saml`）。
+3. **Group External ID**：グループの **Object ID**（Entra 管理センター → **Groups** → 該当のグループ → **Overview**）。Entra は名前ではなくグループのオブジェクト ID を送るので、**Group Display Name** は空のままにします。Entra でグループの名前を変更しても、マッピングには影響しません。
+4. **Permission Set**：グループのメンバーが受け取る権限セット。
+
+マッピングは、各メンバーの**次回の**サインインで適用されます。グループに追加された人は次にサインインしたときにセットを受け取り、外された人は次のサインインでセットを失います。グループに属さないメンバーは、そこから何も受け取りません。グループが付与できるのは通常の権限セットだけです。管理者のセットは拒否されるので、IdP のグループが誰かを管理者にすることは決してありません。
+
+トークンに収まらないほど多くのグループに属している人の場合、Entra はグループの代わりに Microsoft Graph への参照を送り、そのサインインではグループから何も付与されません。テナントがこれに当てはまる場合は、アプリケーションのグループのクレームで **Groups assigned to the application** だけを出力するようにしてください。
+
+## サインイン [#signing-in]
+
+ユーザーは ObjectOS のサインインページからサインインします。仕事用のメールアドレスを入力して **Sign in with SSO** を選ぶと、Microsoft に移動します。
+
+- **招待されていない人。** デフォルトのサインアップ設定（[誰がサインアップできるか](/docs/configure/authentication#who-may-sign-up-objectstack-173)）では、アカウントも招待もない人による最初の SSO サインインは *Your account isn't set up for this system yet. Ask your administrator to invite you.*（アカウントがまだこのシステムに設定されていません。管理者に招待を依頼してください）として拒否され、アカウントは作成されません。先に招待するか（**Setup → Users → Invite User**）、プロバイダーに対して **Edit Sign-In Options** を実行し、**Allow Just-in-Time Provisioning** をオンにしてください。オンにすると、最初の SSO サインインでアカウントが作成され、Users のリストに **IdP-Provisioned** と表示されます。
+- **同じメールアドレスの既存のアカウント**で、このプロバイダーに一度も関連付けられていないものは拒否されます（`account_not_linked`）。これにより、ID プロバイダーが自ら作成していないアカウントを乗っ取ることを防ぎます。
+- **サインアウト**で終了するのは ObjectOS のセッションだけです。Microsoft のセッションは残るので、同じブラウザでの次の **Sign in with SSO** は、パスワードなしでそのまま入れます。共用のコンピューターでは、Microsoft アカウントからもサインアウトしてください（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。
+- **サインインが拒否されたとき**、理由が異なる場合でも、サインインページに*サインインのリンクは期限切れか、すでに使用されています*という趣旨の表示が出ることがあります。たとえば、上記のメールのマッピングを設定する前の、メールボックスのないユーザーの場合です（[objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087)）。`email_claim_missing` のような本当の理由は、ページの **Technical details** とサーバーのログにあります。
+
+## ObjectOS Cloud の場合 [#on-objectos-cloud]
+
+ObjectOS Cloud では、自社の ID プロバイダーによるサインインは、それを含むプランの機能です。現在は Enterprise で、ObjectOS Cloud では招待制です（[プラン](/docs/cloud/plans-and-seats#enterprise)を参照）。そのプランでは次のようになります。
+
+- **環境**のコンソール（`https://YOUR-ENVIRONMENT-DOMAIN/_console`）の **Setup → Login & Security → SSO Providers** で、環境の管理者として設定します。上記のすべての URL で、`objectos.example.com` を環境のドメインに置き換えてください。1 つの Entra アプリケーションに複数の識別子と応答 URL を登録できるので、同じアプリケーションをセルフホストのデプロイメントと Cloud の環境の両方に使えます。
+- **ドメイン検証は必須**で、オフにはできません。誰かがサインインする前にドメインを検証してください。
+- 少なくとも 1 つのプロバイダーを登録すると、サインインページの **Continue with ObjectOS Cloud** の隣に **Sign in with SSO** が表示されます。
+
+## 既知の制限 [#known-limitations]
+
+| 制限 | 対処 | 追跡先 |
+|---|---|---|
+| IdP 起点の SAML サインインは 2 つ目のアカウントを作成する。ジャストインタイムで作成されたアカウントのメールアドレスは、プロバイダーの検証済みドメインと照合されない | **Allow IdP-Initiated Sign-In** をオフのままにし、本人が編集できない属性からメールアドレスをマッピングする | [objectstack#32146](https://github.com/objectstack-ai/objectstack/issues/32146) |
+| サインアウトしても Microsoft のセッションが残る。一部の拒否で、サインインのリンクが期限切れと表示される | 共用のコンピューターでは Microsoft からサインアウトし、**Technical details** を確認する | [objectstack#32087](https://github.com/objectstack-ai/objectstack/issues/32087) |

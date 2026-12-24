@@ -1,0 +1,95 @@
+---
+title: 系统设置
+seoTitle: "系统设置：品牌、解析顺序、密钥"
+description: 通过清单（manifest）和共享的 K/V 存储配置租户与用户设置。
+editions: [community, cloud, enterprise]
+translation:
+  source_sha: cde3cbb4ad22dc36cbc2906b2e52b73b97d49bae9a2ca007ff48491d0c225a8a
+  guide_rev: 1
+  mode: auto
+---
+
+ObjectStack 包含一个用于运行时和插件设置的设置服务。
+当应用工件需要设置能力时，ObjectOS 会通过 Setup 暴露这些设置。
+
+## 设置模型 [#settings-model]
+
+设置由代码声明，并以值的形式存储：
+
+| 层级 | 用途 |
+|---|---|
+| Settings Manifest | 定义字段、标签、默认值、校验、可见性以及动作 |
+| `sys_setting` | 存储租户/用户的 K/V 值 |
+| Resolver | 读取生效的值 |
+| Console UI | 渲染标准的设置页面 |
+
+对于普通配置，插件不应创建一次性的设置表。
+它们应当声明设置清单，并让 ObjectOS 一致地渲染和存储这些值。
+
+## 解析顺序 [#resolution-order]
+
+每项设置都声明一个作用域（`global`、`tenant` 或 `user`）。
+解析器按从最高到最低的优先级遍历这个层叠结构，第一个已设置的值生效：
+
+```text
+Environment override (locked)
+Global setting
+Tenant setting
+User setting
+Manifest default
+```
+
+环境覆盖是锁定的。如果某个值是通过环境变量设置的，Setup 会将其
+显示为由主机托管，并拒绝运行时编辑。链路中更上层的任何锁定值也会锁定
+生效的值，因此更低层的作用域无法将其遮盖。
+
+## 常见设置领域 [#common-settings-areas]
+
+面向客户的设置通常包括：
+
+| 领域 | 示例 |
+|---|---|
+| Email | SMTP 主机、提供商 API key、发件地址、测试邮件 |
+| Branding | 产品名称、Logo URL、强调色 |
+| Storage | 本地文件系统或对象存储凭据 |
+| AI providers | 模型提供商、API key、预算上限 |
+| SSO | OIDC 提供商设置以及测试连接 |
+
+## 品牌 [#branding]
+
+位于 **Setup → Company Settings → Branding**。这些设置控制控制台和登录页面显示的名称、Logo 和颜色。留空的设置会回退到部署自己的品牌。当多个组织共用一个部署时（`group` 或 `isolated` 租户模式），不提供该页面，由运维人员用环境变量设置品牌。
+
+| 设置 | 说明 |
+|---|---|
+| `Product name` | 控制台中、登录页面上、浏览器标题中以及登录邮件中的名称。它不是你的组织名称，组织名称在 Organization 记录上 |
+| `Accent colour` | 浏览器和已安装应用的主题色。每个应用保留自己的颜色 |
+| `Logo URL` | 显示在登录页面、加载画面和主页页头上 |
+
+> **Feature Flags** 页面已在 ObjectStack 18.4 中移除：它的开关不会改变任何东西。
+
+## 机密信息 [#secrets]
+
+密码和凭据字段应由设置服务加密，或以环境托管的值提供。当配置了机密提供商时，
+设置服务会将密文存储在 `sys_secret` 中，并在 `sys_setting` 中只保留一个句柄。
+不要将机密信息存储在工件、compose 文件或 Git 中。
+
+## 测试动作 [#test-actions]
+
+设置清单可以声明标准的动作按钮，例如：
+
+- 发送测试邮件；
+- 测试 SSO discovery；
+- 验证对象存储凭据；
+- 校验 webhook 目标。
+
+在客户配置流程中使用这些动作，而不是要求运维人员先去翻查日志。
+
+## 相关内容 [#related]
+
+若干设置领域有专门的配置指南：
+
+- [Email](/docs/configure/email)
+- [Storage](/docs/configure/storage)
+- [AI providers](/docs/configure/ai)
+- [Authentication and SSO](/docs/configure/authentication)
+- [Runtime](/docs/configure/runtime)
