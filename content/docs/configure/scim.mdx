@@ -107,9 +107,13 @@ provider's own delay comes on top: with Entra ID it can be 40 minutes, so use
 **The last administrator cannot be deactivated.** The request is refused, so
 that someone can always sign in.
 
-**Before you reactivate someone, revoke their old API keys** and reset their
-password if they had one. Deactivating blocks these but does not delete them,
-and on Enterprise 18.6.0 they work again after reactivation.
+**When you reactivate someone**, they get back the permission sets their groups
+give them. Two things differ:
+
+- **API keys stay revoked**, since ObjectStack 18.4. The person creates new ones.
+- **A local password** comes back on ObjectStack 18.6, and so on Enterprise
+  18.6.0: if the person had one, set a new one before you reactivate them. From
+  19.0, deactivating deletes the password, and only single sign-on comes back.
 
 ## Enterprise adds
 
