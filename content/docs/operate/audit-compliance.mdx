@@ -192,6 +192,10 @@ The result opens in a dialog, **Integrity check**, and stays until you press
 | No write-once bucket is configured | `OS_AUDIT_ANCHOR_S3_BUCKET` is not set, so nothing was compared |
 | The write-once bucket could not be read | Nothing was compared. The service log says why. |
 
+> **On Enterprise 18.6.0 no dialog opens.** The button ends with "Integrity
+> check complete." That message does not mean the check passed: 18.6.0 seals
+> nothing, so there was nothing to compare.
+
 When the check found problems, each checkpoint is named by its log, its number
 and its organization, under one of these:
 
