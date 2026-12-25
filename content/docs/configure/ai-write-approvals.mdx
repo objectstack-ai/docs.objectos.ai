@@ -12,10 +12,11 @@ approves it, and if nobody does, nothing is ever written.
 
 Write holds are part of [AI governance](/docs/configure/ai-governance), so they
 need a license that grants it. ObjectOS Cloud does not have them. This page
-describes [Enterprise releases](/docs/deploy/enterprise-releases) newer than
-18.6.0. Releases 4.4.0 to 18.6.0 hold writes too, but follow older rules on
+describes the Enterprise release on ObjectStack 19.0. Releases 4.4.0 to 18.6.0
+hold writes too, but follow older rules on
 [who can approve](#who-can-approve-or-reject): some approvals there close the
-request and write nothing.
+request and write nothing
+([Enterprise Releases](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
 
 ## What a rule holds
 
@@ -116,6 +117,12 @@ position they hold, and a request cannot be reassigned to them.
 
 An **administrator** who is not one of the approvers can reject a held write or
 reassign the request. Their approval is refused.
+
+> **On Enterprise 18.6.0 the tables below do not apply.** Only an approver
+> chosen when the write was held makes the write. An approval by a stand-in, by
+> a person the request was reassigned to, or by an administrator who was not
+> asked is recorded and closes the request, but nothing is written. Look for
+> `executed` in [the audit trail](#what-the-audit-trail-records).
 
 ### When a position approves
 
