@@ -1,0 +1,270 @@
+---
+title: Approve AI Writes
+seoTitle: "Approve AI Writes: Hold Risky Changes for a Person"
+description: Hold the AI writes you consider risky until a person approves them. How to set the rules, who can approve or reject, what happens at the time limit, and what the audit trail records.
+editions: [enterprise]
+---
+
+On ObjectOS Enterprise, an administrator can say which writes an AI may not
+make on its own: an amount above a limit, any delete, a delete of many records
+at once. Such a write is **held**. Nothing changes in your data until a person
+approves it, and if nobody does, nothing is ever written.
+
+Write holds are part of [AI governance](/docs/configure/ai-governance), so they
+need a license that grants it. ObjectOS Cloud's Free and Team plans do not have
+them. This page
+describes the Enterprise release on ObjectStack 19.0. Releases 4.4.0 to 18.6.0
+hold writes too, but follow older rules on
+[who can approve](#who-can-approve-or-reject): some approvals there close the
+request and write nothing
+([Enterprise Releases](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
+
+## What a rule holds
+
+A rule covers one object in one organization. There are three kinds:
+
+| Kind | Holds | Needs |
+|---|---|---|
+| `field_above` | A create or update that leaves a number field above a limit. An update that does not touch the field counts too: closing a deal whose stored amount is above the limit is held. | `field`, `threshold` |
+| `delete` | Every delete of the object's records, one or many | — |
+| `rows_above` | One call that writes more records than the limit, which in practice is a bulk delete over MCP | `threshold`, a whole number |
+
+A write is held only when it is **above** the limit, not when it equals it. An
+object with no rule works as before. When several rules match one write, it is
+held once, by the first match in the order `delete`, `rows_above`,
+`field_above`.
+
+Rules apply to an AI's writes at two places:
+
+- **An external agent over [MCP](/docs/configure/mcp):** `create_record`,
+  `update_record`, `delete_record` and `delete_records`.
+- **The in-product chat:** creating and updating a record. The user still
+  confirms the AI's proposal first; the hold comes after their confirmation.
+
+These are **not** held: actions an AI runs (`run_action` over MCP, and actions
+in the chat), the answer an AI agent writes back to a record when it runs in the
+background, changes to the app itself, data imports and files. What people do
+themselves is never held.
+
+## Set the rules
+
+Only an administrator of the organization can list, add or remove its rules, and
+only for the organization they are working in. Anyone else gets `403`. There is
+no page for this in Setup yet; use the API with an administrator's session
+token.
+
+Hold every AI write that leaves an opportunity above 1,000,000, and ask the
+people in the `sales_director` position:
+
+```bash
+curl -X POST "$BASE/api/v1/ai-governance/write-policies" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "object_name": "crm_opportunity",
+    "kind": "field_above",
+    "field": "amount",
+    "threshold": 1000000,
+    "approver_type": "position",
+    "approver_value": "sales_director",
+    "timeout_hours": 24
+  }'
+```
+
+| Member | Value |
+|---|---|
+| `object_name` | The object's API name |
+| `kind`, `field`, `threshold` | As in [the table above](#what-a-rule-holds) |
+| `approver_type` | `position`, `user`, `manager` (the manager of the person who asked) or `queue` |
+| `approver_value` | The position's name, the user's id or the queue's name. Leave it out for `manager`. |
+| `timeout_hours` | 1, 4, 8, 24, 48, 72 or 168. These are clock hours, nights and weekends included. The default is 24. |
+
+> The API does not check that the object, the field or the approver exists. A
+> rule with a misspelled object name is saved and holds nothing, so try a new
+> rule once with a test record.
+
+List the rules, or remove one by its `id`:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/ai-governance/write-policies"
+curl -X DELETE -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/ai-governance/write-policies/$ID"
+```
+
+To change a rule, add the new one and then remove the old one. A write that is
+already waiting keeps the approver and the time limit it was held with.
+
+> **Before you upgrade from 18.6.0,** decide the writes that are waiting, or
+> keep their rules until they are decided. A write held on 18.6.0 whose rule
+> has been removed can be approved by nobody after the upgrade. It ends at its
+> time limit and nothing is written.
+
+## What the person who asked sees
+
+The AI is told that the write was **not** made and is waiting for approval, and
+why: for example, `crm_opportunity.amount would be 2000000, above 1000000.` An
+external agent reads this as a normal answer with `"code": "AI_WRITE_HELD"`, not
+as an error, together with the instruction not to try again.
+
+The person can follow the request under **Account → Inbox → Approvals → I
+Submitted**, and is notified when it is decided. They can withdraw it while it
+waits; nothing is written then.
+
+If the rule names nobody who can approve, the write is refused at once with
+`AI_WRITE_APPROVER_UNRESOLVED`. Nothing is written and nothing waits. This
+happens when the position is empty, when the person who asked is the only one in
+it, or when they have no manager.
+
+## Who can approve or reject
+
+The approvers find the request in their
+[approval inbox](/docs/use/approvals), like any other. The first decision
+counts. **The person who asked never approves their own write**, whatever
+position they hold, and a request cannot be reassigned to them.
+
+An **administrator** who is not one of the approvers can reject a held write or
+reassign the request. Their approval is refused.
+
+> **Enterprise 18.6.0 follows older rules than this section.**
+>
+> - Only an approver chosen when the write was held makes the write.
+> - For a position, everyone assigned to it is chosen, whatever the dates of
+>   their assignment, and they can still approve after leaving it.
+> - An approval by a stand-in, by a person the request was reassigned to, or by
+>   an administrator who was not asked is not refused. It is recorded and closes
+>   the request, but nothing is written.
+>
+> Look for `executed` in [the audit trail](#what-the-audit-trail-records).
+
+### When a position approves
+
+The request goes to everyone in the organization who holds the position at the
+moment the write is held. (With more than 200 holders the write is refused, so
+name a smaller position.) When one of them decides, ObjectOS checks again:
+
+| Person | Approve | Reject |
+|---|---|---|
+| Was asked, and holds the position now | Yes | Yes |
+| Was asked, but no longer holds the position | No | No |
+| Stands in for an out-of-office approver who holds the position now, while the delegation is active | Yes | Yes |
+| Was given the request by someone else, and holds the position now | Yes | Yes |
+| Was given the request, but does not hold the position | No | No |
+| An administrator who is none of the above | No | Yes |
+
+A refused decision answers `403` with an explanation and is not recorded. The
+request stays open, so another approver can still decide it.
+
+- **A stand-in** does not need the position; the approver they stand in for
+  does. People set up their own under **Account → Inbox → Out of Office**, and
+  an organization's owner or administrator can change or delete it. Whoever is
+  named there can approve, so check who holds those two roles.
+- **When the delegation ends** while the request waits, the request stays with
+  the stand-in, who can no longer decide it as a stand-in. They or an administrator can
+  reassign it to the approver who is back.
+- **Reassign to a person,** not to the position. Whoever hands the request on can
+  no longer decide it; the other approvers still can. An administrator who was
+  not asked and reassigns it to themselves still cannot approve it.
+
+### When a user, a manager or a queue approves
+
+The approvers are chosen when the write is held: that user, that manager, or the
+queue's members at that moment. ObjectOS checks every approval before it is
+recorded:
+
+| Person | Approve |
+|---|---|
+| Was chosen when the write was held, and has not handed the request on | Yes |
+| Stands in for an out-of-office approver, while the delegation is active | Yes, if that approver is still a member of the organization |
+| Was given the request by someone who may [pass it on](#passing-the-request-on) | Yes, if they are a member of the organization |
+| Stands in, but the delegation has ended or that approver has left the organization | No |
+| Handed the request on, or reassigned it to themselves | No |
+| An administrator who is none of the above | No |
+
+A refused approval answers `403` with an explanation and is not recorded. The
+request stays open. Rejecting is not limited in this way: a rejection writes
+nothing, so it counts from an administrator and from anyone the request waits
+for.
+
+#### Passing the request on
+
+A person who was given the request can approve it only when it came from:
+
+- an approver chosen when the write was held;
+- their stand-in, while the delegation is active and that approver is still a
+  member of the organization;
+- someone it was passed to in this way;
+- an administrator, unless they asked for the write themselves.
+
+A stand-in whose delegation has ended, or whose approver has left, can still
+hand the request to an approver who was chosen when the write was held and is
+still a member. That approver can then approve it.
+
+#### How this differs from a position
+
+A person who leaves the queue, or is no longer the manager, after the write was
+held can still approve it. Name a position when only the people who hold the
+role now may decide.
+
+## After the decision
+
+- **Approved:** the write is made once, as the person who asked and not as the
+  approver. Their permissions, the validation rules and the automations all
+  apply at that moment. The write is refused if they have lost access since, if
+  an administrator has [turned that AI off](/docs/configure/ai-governance#turn-an-ai-off),
+  or if the approver may no longer approve it.
+  A bulk delete removes only the records it matched when it was held.
+- **Rejected or withdrawn:** nothing is written.
+- **Nobody decides:** at the time limit the request is closed as rejected and
+  nothing is written. An approval that arrives later writes nothing either. The
+  same happens when no approver holds the position any more. If the write is
+  still wanted, ask the AI again: that starts a new request, sent to the people
+  who hold the position then.
+
+> "Approved" means a person agreed, not that the record changed. To be sure,
+> look for `executed` in the audit trail.
+
+## What the audit trail records
+
+Every step adds one row to the AI audit log, `sys_ai_audit_log`, with the event
+`write_hold`. The row names the person who asked, the tool, the object and, when
+it is known, the AI. Its `metadata` holds the step and, once the write is held, a `holdId`
+that ties the steps together:
+
+| Step | Meaning |
+|---|---|
+| `held` | The write is waiting. The row says why and names the rule. |
+| `approver_unresolved` | Refused at once: the rule names nobody who can approve |
+| `approval_not_opened` | Refused at once: the approval request could not be opened |
+| `decision_refused` | Someone who may not decide tried to; the request stays open |
+| `approved` | An approver agreed: `decidedBy`, with `decidedFor` for a stand-in and `reassignedBy` for a reassigned request |
+| `executed` | The write was made |
+| `refused` | Not made: the person or the AI was no longer allowed to, or the approver no longer qualified |
+| `failed` | Not made: the write ended in an error |
+| `rejected` | An approver or an administrator said no |
+| `withdrawn` | The person who asked, or an administrator, withdrew the request: `decidedBy` |
+| `expired` | The time limit passed |
+| `approval_ignored`, `decision_ignored` | A decision that could not count for this write; nothing was written |
+
+On Enterprise 18.6.0 there is no `decision_refused` or `withdrawn` step, and
+`approved` names only `decidedBy`.
+
+Adding or removing a rule writes a row with the event `write_policy_change`,
+with who did it and the rule itself.
+
+A platform administrator can read the trail over the API. For example, every
+step of every held write, newest first:
+
+```bash
+curl -G "$BASE/api/v1/data/sys_ai_audit_log" \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'where={"event":"write_hold"}' \
+  --data-urlencode 'orderBy=-created_at'
+```
+
+## Where to go next
+
+| Task | Page |
+|---|---|
+| Decide the requests that wait for you | [Approvals](/docs/use/approvals) |
+| Put people in a position | [Positions](/docs/configure/permissions/positions) |
+| Connect an external agent | [Connect AI Tools (MCP)](/docs/configure/mcp) |
+| See everything the AI audit trail covers | [Security & Compliance](/docs/reference/security#audit-events) |

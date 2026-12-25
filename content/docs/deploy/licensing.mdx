@@ -85,7 +85,9 @@ What each row means, and where it stops:
   Calls over `/mcp` are in the trail since Enterprise 4.4.0
   ([Audit events](/docs/reference/security#audit-events)); RLS / FLS and
   field masking apply to them too. An administrator can also see every AI,
-  turn one off or limit it: [AI Governance](/docs/configure/ai-governance).
+  turn one off or limit it ([AI Governance](/docs/configure/ai-governance)),
+  and hold risky AI writes, in the product and over `/mcp`, until a person
+  approves them ([Approve AI Writes](/docs/configure/ai-write-approvals)).
 - **Audit compliance.** The **Audit Log Export** permission set, which lets the
   people you choose export the audit log as CSV, Excel or JSON, and streaming
   of audit events to Splunk or Datadog. Nobody holds the permission set until
