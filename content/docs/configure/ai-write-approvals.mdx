@@ -11,7 +11,8 @@ at once. Such a write is **held**. Nothing changes in your data until a person
 approves it, and if nobody does, nothing is ever written.
 
 Write holds are part of [AI governance](/docs/configure/ai-governance), so they
-need a license that grants it. ObjectOS Cloud does not have them. This page
+need a license that grants it. ObjectOS Cloud's Free and Team plans do not have
+them. This page
 describes the Enterprise release on ObjectStack 19.0. Releases 4.4.0 to 18.6.0
 hold writes too, but follow older rules on
 [who can approve](#who-can-approve-or-reject): some approvals there close the
@@ -92,6 +93,11 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/ai-governance/wri
 To change a rule, add the new one and then remove the old one. A write that is
 already waiting keeps the approver and the time limit it was held with.
 
+> **Before you upgrade from 18.6.0,** decide the writes that are waiting, or
+> keep their rules until they are decided. A write held on 18.6.0 whose rule
+> has been removed can be approved by nobody after the upgrade. It ends at its
+> time limit and nothing is written.
+
 ## What the person who asked sees
 
 The AI is told that the write was **not** made and is waiting for approval, and
@@ -118,11 +124,16 @@ position they hold, and a request cannot be reassigned to them.
 An **administrator** who is not one of the approvers can reject a held write or
 reassign the request. Their approval is refused.
 
-> **On Enterprise 18.6.0 the tables below do not apply.** Only an approver
-> chosen when the write was held makes the write. An approval by a stand-in, by
-> a person the request was reassigned to, or by an administrator who was not
-> asked is recorded and closes the request, but nothing is written. Look for
-> `executed` in [the audit trail](#what-the-audit-trail-records).
+> **Enterprise 18.6.0 follows older rules than this section.**
+>
+> - Only an approver chosen when the write was held makes the write.
+> - For a position, everyone assigned to it is chosen, whatever the dates of
+>   their assignment, and they can still approve after leaving it.
+> - An approval by a stand-in, by a person the request was reassigned to, or by
+>   an administrator who was not asked is not refused. It is recorded and closes
+>   the request, but nothing is written.
+>
+> Look for `executed` in [the audit trail](#what-the-audit-trail-records).
 
 ### When a position approves
 
@@ -147,7 +158,7 @@ request stays open, so another approver can still decide it.
   an organization's owner or administrator can change or delete it. Whoever is
   named there can approve, so check who holds those two roles.
 - **When the delegation ends** while the request waits, the request stays with
-  the stand-in, who can no longer decide it. They or an administrator can
+  the stand-in, who can no longer decide it as a stand-in. They or an administrator can
   reassign it to the approver who is back.
 - **Reassign to a person,** not to the position. Whoever hands the request on can
   no longer decide it; the other approvers still can. An administrator who was
@@ -232,6 +243,9 @@ that ties the steps together:
 | `withdrawn` | The person who asked, or an administrator, withdrew the request: `decidedBy` |
 | `expired` | The time limit passed |
 | `approval_ignored`, `decision_ignored` | A decision that could not count for this write; nothing was written |
+
+On Enterprise 18.6.0 there is no `decision_refused` or `withdrawn` step, and
+`approved` names only `decidedBy`.
 
 Adding or removing a rule writes a row with the event `write_policy_change`,
 with who did it and the rule itself.
