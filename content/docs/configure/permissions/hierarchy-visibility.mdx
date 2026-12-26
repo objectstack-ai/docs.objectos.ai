@@ -117,16 +117,37 @@ the `everyone` baseline must grant a write on the object. A write grant from
 another position or from a membership role does not count for it. The same
 applies to a `writeScope` of `org` or `own_and_reports`.
 
+### Who is in a unit today
+
+- **A membership counts within its dates**, from *Effective From* until
+  *Effective To*. An empty date is open. Outside its dates it counts as if it
+  were not there: the person gets nothing from the unit, and the unit's manager
+  no longer reaches the records that person owns, unless the person is in
+  another unit the manager reaches.
+- **A unit with *Active* off gives its own people nothing**, whether they are a
+  member of it or hold a position in it: neither its records nor those of the
+  units below it. For a position held there, the person's memberships do not
+  stand in. People whose scope comes from a unit above it still see the records
+  of its members and of the units below it.
+
+Neither rule touches a person's own records, `own_and_reports`, `org` or Modify
+All.
+
+> **When someone leaves a unit, hand their records over first**, then end or
+> remove the membership. A record counts in the units of the person who owns
+> it.
+
 ### Upgrading from 18.6.0
 
 Enterprise 18.6.0 reads all of a person's posts together instead
 ([the difference](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)),
 so an upgrade changes what some people can see and edit, in both directions:
-mostly people with posts in more than one unit. Before you switch, run
-`migrate record-depth` with the new image. It is read-only and lists each person
-whose reach changes, with the repair. `UPGRADE.md` in the deploy bundle has the
-full command, and what the list does not cover; the other steps are on
-[Enterprise Upgrade](/docs/operate/enterprise-upgrade).
+mostly people with posts in more than one unit, people in a unit with *Active*
+off, and whoever reaches a unit that has memberships outside their dates. Before
+you switch, run `migrate record-depth` with the new image. It is read-only and
+lists each person whose reach changes, with the repair. `UPGRADE.md` in the
+deploy bundle has the full command, and what the list does not cover; the other
+steps are on [Enterprise Upgrade](/docs/operate/enterprise-upgrade).
 
 ## What to populate
 
@@ -136,8 +157,9 @@ integration, or the admin screens:
 | Data | Used by |
 |---|---|
 | The business-unit tree (each unit's parent) | `unit_and_below` |
+| Each unit's **Active** switch | `unit`, `unit_and_below` |
 | Position assignments, with their business unit and validity window | `unit`, `unit_and_below`, for a position assigned in a unit |
-| Business-unit memberships | `unit`, `unit_and_below`: who belongs to a unit, and where a scope applies when its post names no unit |
+| Business-unit memberships, with their effective dates | `unit`, `unit_and_below`: who belongs to a unit, and where a scope applies when its post names no unit |
 | Each user's **manager** | `own_and_reports` |
 
 Both walks are bounded to 20 levels, so a malformed tree or an accidental
