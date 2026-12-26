@@ -27,8 +27,8 @@ every edition. The three hierarchy scopes sit between them:
 
 | Scope | The reader sees records owned by | Built from |
 |---|---|---|
-| `unit` | The reader and every other member of the reader's business unit. Does not descend. | The reader's position assignments, else their unit memberships |
-| `unit_and_below` | The reader's business unit **and every unit below it** in the tree, with all their members | The business-unit tree |
+| `unit` | The reader and every member of the business unit the scope applies in. Does not descend. | The unit each [post](#which-unit-a-scope-applies-in) is held in |
+| `unit_and_below` | The same unit **and every unit below it** in the tree, with all their members | The unit each post is held in, and the business-unit tree |
 | `own_and_reports` | The reader and everyone below them on the management chain, direct and indirect | Each user's manager |
 
 A scope only ever **widens** what a person can read. It is added to sharing
@@ -40,7 +40,8 @@ never grants a new permission.
 
 The business-unit tree has **Region**, with **Team** below it, and a sibling
 unit **Other**. Alice and Carol are in Region, Bob in Team, Dave in Other.
-Bob reports to Alice.
+Bob reports to Alice. Each of them holds the position that brings the scope in
+their own unit.
 
 - Alice with `unit` sees **Alice, Carol** — not Bob, not Dave.
 - Alice with `unit_and_below` sees **Alice, Carol, Bob** — Region descends into
@@ -76,24 +77,56 @@ A stack written as code that uses a hierarchy scope must declare
 environment that cannot resolve the scopes refuses to publish metadata that
 uses them, and warns when such a draft is saved.
 
-## Which unit is yours
+## Which unit a scope applies in
 
-For `unit` and `unit_and_below`, the reader's unit is taken from their
-**position assignments** first: the business unit each current assignment is
-placed in. Only a reader with no placed assignment falls back to the units they
-are a **member** of.
+A scope is read **post by post**. A post is one position held in one business
+unit, or held without a unit. What a person's posts bring adds up.
 
-This matters for someone who belongs to several units but manages only one.
-Alice is a member of **Region** and of a cross-functional **Project** unit, but
-her sales-manager position is assigned in Region. With `unit` she sees Region's
-members only; the Project membership does not widen what she reads.
+| The scope comes from | `unit` and `unit_and_below` apply in |
+|---|---|
+| A position assigned **in a business unit** | That unit. `unit_and_below` also reaches every unit below it. |
+| A position assigned **without a unit** | Every unit the person is a **member** of |
+| A permission set granted directly to the person, the `everyone` baseline, or a membership role | Every unit the person is a **member** of |
 
-- **Several placed assignments add up**: the reader's unit is all of them.
+**One post.** Alice is a member of **Region** and of a cross-functional
+**Project** unit, but her sales-manager position is assigned in Region. With
+`unit` she sees Region's members only; the Project membership does not widen
+what she reads.
+
+**Two posts.** Erin is a sales manager in **Region**, where the position brings
+`unit_and_below`, and an auditor in **Other**, where the position brings
+`unit`. She sees the records of Region and of Team below it, and the records of
+Other. Her auditor position does not reach the units below Other, because
+`unit_and_below` belongs to her post in Region.
+
+- **`own_and_reports` follows the manager, not the unit.** It stands beside the
+  scope another post brings, and the two add up.
+- **`org`, View All and Modify All ignore the unit.** They cover the whole
+  organization.
 - **Expired assignments do not count**: an assignment outside its valid-from /
-  valid-until window stops granting that unit.
+  valid-until window brings nothing, before it starts as well as after it ends.
 
 See [Positions](/docs/configure/permissions/positions) for assignments and the
 business-unit tree.
+
+### When a write scope counts
+
+A `writeScope` counts only where the person may write *by that post*: the
+post's own permission sets, a permission set granted directly to the person, or
+the `everyone` baseline must grant a write on the object. A write grant from
+another position or from a membership role does not count for it. The same
+applies to a `writeScope` of `org` or `own_and_reports`.
+
+### Upgrading from 18.6.0
+
+Enterprise 18.6.0 reads all of a person's posts together instead
+([the difference](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)),
+so an upgrade changes what some people can see and edit, in both directions:
+mostly people with posts in more than one unit. Before you switch, run
+`migrate record-depth` with the new image. It is read-only and lists each person
+whose reach changes, with the repair. `UPGRADE.md` in the deploy bundle has the
+full command, and what the list does not cover; the other steps are on
+[Enterprise Upgrade](/docs/operate/enterprise-upgrade).
 
 ## What to populate
 
@@ -103,8 +136,8 @@ integration, or the admin screens:
 | Data | Used by |
 |---|---|
 | The business-unit tree (each unit's parent) | `unit_and_below` |
-| Position assignments, with their business unit and validity window | `unit`, `unit_and_below` (first choice) |
-| Business-unit memberships | `unit`, `unit_and_below` (fallback) |
+| Position assignments, with their business unit and validity window | `unit`, `unit_and_below`, for a position assigned in a unit |
+| Business-unit memberships | `unit`, `unit_and_below`: who belongs to a unit, and where a scope applies when its post names no unit |
 | Each user's **manager** | `own_and_reports` |
 
 Both walks are bounded to 20 levels, so a malformed tree or an accidental
