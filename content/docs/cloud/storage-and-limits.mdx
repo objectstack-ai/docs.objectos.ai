@@ -16,6 +16,8 @@ them with the plan each number belongs to. The AI allowance has its own page:
 | [MCP requests per UTC day](#mcp-limits) | 1,000 | No daily cap | No daily cap |
 | [Authoring writes through MCP per UTC day](#drafts-and-authoring-writes) | 200 | 2,000 | 2,000 |
 | [Unpublished drafts per environment](#drafts-and-authoring-writes) | 500 | 500 | 500 |
+| [Watermarked copies per month](#watermarked-copies) | 200 per environment | No monthly cap | No monthly cap |
+| [File size for a watermarked copy](#watermarked-copies) | 10 MB | 30 MB | 30 MB |
 
 ## Storage
 
@@ -89,6 +91,19 @@ metadata — are also counted per UTC day: **200** on Free and **2,000** on Team
 and above. Reads and checks are not counted. Both refusals use the same
 `RATE_LIMIT_EXCEEDED` answer as the request limit, with the count, the limit
 and when it resets.
+
+## Watermarked copies
+
+An administrator can let people who only view a record download a
+[watermarked copy](/docs/use/files#downloading-a-watermarked-copy) of its files.
+
+- **Free:** files up to 10 MB, and 200 copies a month for each environment. A
+  copy that could not be made is not counted.
+- **Team and above:** files up to 30 MB, with no monthly number.
+- **Every plan:** one person can ask for 10 copies a minute.
+
+Past a limit the download is refused with the reason, and the original is not
+handed out instead.
 
 ## Next
 

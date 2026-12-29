@@ -50,7 +50,7 @@ Attachments follow the record they belong to:
 
 | To… | You need |
 |---|---|
-| See the attachments and download them | Read access to the record |
+| See the attachments and download them | Read access to the record, unless your administrator [limits downloads](#downloading-a-watermarked-copy) |
 | Upload an attachment | **Edit** access to the record — reading isn't enough |
 | Delete an attachment | To be the person who uploaded it, or edit access to the record |
 
@@ -80,6 +80,37 @@ saved.
 (five by default). If you copy that link and
 open it later, it will have expired — download again from the record.
 Someone without access to the record can't get a working link at all.
+
+## Downloading a watermarked copy
+
+In the Cloud and Enterprise editions an administrator can decide what people
+who can only view a record may download. The two switches are in **Setup →
+Access policy → File downloads**, one set for each organization:
+
+| Switch | While it is on |
+|---|---|
+| **Allow downloading the original file** (on by default) | Everyone who can see a file can download it. While it is off, only the person who uploaded it, people who can edit the record and platform administrators can |
+| **Allow downloading a watermarked copy** (off by default) | Everyone who can see a file can download a copy with their name, their account and the time of the download over every page |
+
+What the copy looks like depends on the file:
+
+| File | The copy |
+|---|---|
+| PDF | A PDF |
+| Word, Excel, PowerPoint | A PDF of what the online preview shows |
+| JPG, PNG, WebP | A picture of the same type |
+| A PDF with an electronic signature | A PDF that still shows the seal and says that the original counts |
+| A PDF that needs a password to open, or any other type | None: the download is refused with the reason |
+
+When a copy can't be made you never get the original in its place. The marks
+remind people and help trace where a copy came from. They don't make a leak
+impossible.
+
+ObjectOS Cloud limits how large a file can be and how many copies an
+environment makes: see
+[Storage and Limits](/docs/cloud/storage-and-limits#watermarked-copies). On
+Enterprise a file can be up to 30 MB unless your administrator set a different
+limit.
 
 ## Size limits
 
