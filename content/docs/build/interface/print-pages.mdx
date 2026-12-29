@@ -10,7 +10,7 @@ delivery note. There are two ways to use it:
 
 | | Print from the browser | Download a PDF |
 |---|---|---|
-| Setup | None beyond the page | A print service on the server |
+| Setup | None beyond the page | Self-hosted: a print service on the server. ObjectOS Cloud: none, on a paid plan |
 | User clicks | **Print**, then the browser's print dialog | One button that downloads the file |
 
 ## Design the page
@@ -75,7 +75,9 @@ around it. To get a file, choose "Save as PDF" in the browser's dialog.
 ## Download a PDF
 
 The PDF is made on the server by the print service, which needs a Chromium
-browser. You add the service to the stack yourself.
+browser. On your own server you add both, in steps 1 and 2. On ObjectOS Cloud
+they are already there: [add the button](#add-a-button) and read
+[On ObjectOS Cloud](#on-objectos-cloud).
 
 > **Changed in 19.0:** the PDF is downloaded and nothing is stored. Earlier
 > releases attached it to the record.
@@ -111,7 +113,7 @@ For Chinese, Japanese or Korean text, install a matching font where the browser
 runs, for example `fonts-noto-cjk`. Without it, those characters print as empty
 boxes.
 
-### 3. Add a button
+### 3. Add a button [#add-a-button]
 
 ```ts
 import { defineAction } from '@objectstack/spec/ui';
@@ -137,15 +139,35 @@ The file is named after the record.
 The page is rendered as the person who clicked, so it contains only what they
 may see. An administrator signed in as someone else cannot print.
 
+### On ObjectOS Cloud [#on-objectos-cloud]
+
+What the button does depends on the organization's [plan](/docs/cloud/plans-and-seats):
+
+- **Paid plans:** the PDF downloads. A print can take 15 to 20 seconds.
+- **Free:** the record's print page opens, with a line asking the user to print
+  it from the browser. Nothing in the app has to change, and an upgrade turns
+  the same button into a download.
+
+The PDF is made in a browser run by Cloudflare. While it is made, the record's
+content and a sign-in that ends with the print pass through that browser.
+ObjectOS keeps no copy of the PDF.
+
 ### If the download fails
+
+On `501` and `503` the console opens the record's print page instead, so the
+user can print it from the browser.
 
 | Answer | Cause |
 |---|---|
 | `501` | The print service is not part of this deployment |
-| `503` | The service has no working browser. Check the startup log |
+| `503` | The service has no working browser, or the environment is on the Free plan of ObjectOS Cloud. On your own server, check the startup log |
 | `400` | The page is not a record page of this object, or has no `print` |
 | `404` | The page or record does not exist, or the user cannot read the record |
 | `504` | The page took longer than 30 seconds to render |
+
+Where sign-in is limited to certain IP ranges, the print browser signs in from
+its own address. If that address is outside the ranges, the answer is `503` or
+`504`, depending on the release.
 
 ## Where to go next
 
