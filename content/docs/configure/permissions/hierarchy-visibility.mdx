@@ -2,7 +2,7 @@
 title: Hierarchy Visibility
 seoTitle: "Hierarchy Visibility: Let Managers See Their Reports' Records"
 description: Widen who can read a record by where the reader sits — their business unit, the units below it, or their reporting line — with the unit, unit_and_below and own_and_reports scopes.
-editions: [cloud, enterprise]
+editions: [community, cloud, enterprise]
 ---
 
 **Hierarchy visibility** widens which records a person can read by *where they
@@ -11,17 +11,19 @@ in their region; a team lead sees the records of their direct and indirect
 reports. It is set per object on a [permission set](/docs/configure/permissions/permission-sets),
 as a read (or write) **scope**.
 
-> **Where it is available.** On a self-managed ObjectOS Enterprise
-> deployment, under a license that includes the `hierarchySecurity` feature.
-> On ObjectOS Cloud, for an organization on Enterprise, which ObjectOS Cloud
-> opens by invitation only.
-> Everywhere else the three scopes on this page grant nothing beyond the
-> owner's own records — they never fail *open*. See [Requirements](#requirements).
+It is part of every edition and every ObjectOS Cloud plan, and needs no license.
+
+> **New after ObjectStack 19.0.** Community and Cloud Free and Team get it with
+> the first release after 19.0, and Enterprise with the release after 18.6.0.
+> Until then it works only on Enterprise, with the license feature
+> `hierarchySecurity`; everywhere else the scopes on this page grant nothing
+> beyond a person's own records. If your permission sets already use a scope,
+> read [Before you upgrade](#before-you-upgrade).
 
 ## The three scopes
 
-`own` (the record's owner) and `org` (everyone in the organization) work in
-every edition. The three hierarchy scopes sit between them:
+The three hierarchy scopes sit between `own` (the record's owner) and `org`
+(everyone in the organization):
 
 | Scope | The reader sees records owned by | Built from |
 |---|---|---|
@@ -70,10 +72,12 @@ objects: {
 }
 ```
 
-A stack written as code that uses a hierarchy scope must declare
-`requires: ['hierarchy-security']`; without it the stack does not build. An
-environment that cannot resolve the scopes refuses to publish metadata that
-uses them, and warns when such a draft is saved.
+There is nothing else to turn on. Up to 19.0, a stack written as code must also
+declare `requires: ['hierarchy-security']`. Later releases do not need it, and a
+stack that still declares it keeps building.
+
+The scopes come with record sharing. Where a start leaves record sharing out,
+they behave as `own`, and publishing a permission set that uses one is refused.
 
 ## Which unit a scope applies in
 
@@ -135,17 +139,40 @@ All.
 > remove the membership. A record counts in the units of the person who owns
 > it.
 
-### Upgrading from 18.6.0
+### Before you upgrade
 
-Enterprise 18.6.0 reads all of a person's posts together instead
-([the difference](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)),
-so an upgrade changes what some people can see and edit, in both directions:
-mostly people with posts in more than one unit, people in a unit with *Active*
-off, and whoever reaches a unit that has memberships outside their dates. Before
-you switch, run `migrate record-depth` with the new image. It is read-only and
-lists each person whose reach changes, with the repair. `UPGRADE.md` in the
-deploy bundle has the full command, and what the list does not cover; the other
-steps are on [Enterprise Upgrade](/docs/operate/enterprise-upgrade).
+Two things change after ObjectStack 19.0 and Enterprise 18.6.0, and either can
+change what a person sees and edits:
+
+- **The scopes begin to apply where they did nothing.** On Community, on an
+  Enterprise deployment whose license does not include hierarchy security, and
+  on Cloud Free and Team, a permission set could name a scope and each person
+  still saw only their own records. After the upgrade that scope counts, so some
+  people see and edit **more** records. To keep a permission set to a person's
+  own records, set its scope on the object to `own`.
+- **Each scope applies in its own post's unit.** Enterprise 18.6.0 with hierarchy
+  security reads all of a person's posts together instead
+  ([the difference](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
+  This changes the reach, in both directions, mostly of people with posts in more
+  than one unit, people in a unit with *Active* off, and whoever reaches a unit
+  that has memberships outside their dates.
+
+On a self-managed deployment, list who is affected before you switch. The command
+is read-only. Run it at the new version, against the database you serve now, and
+it names each person whose reach changes, with the repair:
+
+```bash
+os migrate record-depth
+```
+
+- **If your Enterprise license includes hierarchy security**, add
+  `--resolver-before`. Without it the list assumes the scopes gave nothing so far
+  and names too many people.
+- **On Enterprise**, `UPGRADE.md` in the deploy bundle has the command for the
+  image, and what the list does not cover. The other steps are on
+  [Enterprise Upgrade](/docs/operate/enterprise-upgrade).
+- **On Community**, [Upgrade and Rollback](/docs/operate/upgrade) says how to run
+  an `os migrate` command with the image.
 
 ## What to populate
 
@@ -187,20 +214,6 @@ share at least one organization.
 For group-level oversight, give that person a membership in the organization
 they oversee, grant a permission set with a wider scope there, or use the
 business-unit tree within one organization.
-
-## Requirements
-
-- **Self-managed ObjectOS Enterprise:** a license whose features include
-  `hierarchySecurity` (the default Enterprise feature set does). Without it,
-  the scopes behave as `own`.
-- **ObjectOS Cloud:** an organization on Enterprise, which ObjectOS Cloud opens
-  by invitation only ([Plans and Seats](/docs/cloud/plans-and-seats#enterprise)).
-  On Free and Team the scopes behave as `own`, and an environment refuses to
-  publish metadata that uses them.
-- **ObjectOS Community:** not available; the scopes behave as `own`.
-
-Like every Enterprise capability, losing the entitlement narrows access; it
-never stops the runtime.
 
 ## Next
 
