@@ -53,7 +53,6 @@ banner's `features` line shows what yours grants
 | AI governance | ✓ |
 | Audit compliance | ✓ |
 | Access policy console | ✓ |
-| Hierarchy security | ✓ |
 | Several organizations on one deployment | ✓ |
 | [SCIM 2.0 provisioning](/docs/configure/scim), on by default | ✓ |
 | Customer-managed keys for secrets | ✓ |
@@ -106,9 +105,6 @@ What each row means, and where it stops:
   ([Several replicas](/docs/deploy/docker#several-replicas-preview)). A
   deployment that declares more replicas than its license allows, or declares
   several without a license, refuses to start.
-- **Hierarchy security.** Record visibility relative to the business-unit
-  tree: the unit, unit-and-below and own-and-reports read scopes
-  ([Hierarchy Visibility](/docs/configure/permissions/hierarchy-visibility)).
 - **Several organizations.** The per-organization isolation wall on one
   database. See [Multi-organization](/docs/deploy/multi-organization).
 - **Customer-managed keys.** Secret fields, datasource credentials and
@@ -224,7 +220,7 @@ decided. A licensed deployment prints, for example:
     seats     : up to 50 AI seat(s)
     nodes     : unlimited
     expires   : 2027-06-30T00:00:00.000Z
-    features  : aiStudio, clustering, hierarchySecurity, scim, governance, multiOrg, customerManagedKeys, auditCompliance, accessPolicyConsole
+    features  : aiStudio, clustering, scim, governance, multiOrg, customerManagedKeys, auditCompliance, accessPolicyConsole
     in-UI AI  : ENABLED (AI Builder + ask)
     preview   : AI Builder（预览，不在合同范围内）
     preview   : ask（预览，不在合同范围内）
@@ -240,7 +236,7 @@ decided. A licensed deployment prints, for example:
 |---|---|
 | `seats`, `nodes` | The AI-seat and node counts the license carries; `unlimited` when it carries none |
 | `expires` | A subscription's end date; for a perpetual license, `never (perpetual license — see maintenance below)` |
-| `features` | The features the license grants: `aiStudio` (in-product AI), `governance`, `clustering`, `hierarchySecurity`, `scim`, `multiOrg`, `customerManagedKeys`, `auditCompliance`, `accessPolicyConsole` |
+| `features` | The features the license grants: `aiStudio` (in-product AI), `governance`, `clustering`, `scim`, `multiOrg`, `customerManagedKeys`, `auditCompliance`, `accessPolicyConsole`. 18.6.0 also prints `hierarchySecurity`, for [Hierarchy Visibility](/docs/configure/permissions/hierarchy-visibility). Later releases include it without a license, and the name unlocks nothing there. |
 | `in-UI AI` | Which agents this process actually mounts. When `OS_AI_STUDIO_AGENTS` narrows them, the line names what is withheld and by which variable. |
 | `preview` | One line for each mounted agent that is a preview, outside the contract (the label is printed in Chinese and reads "preview, not covered by the contract") |
 | `mode` … `runtimeId` | Online licenses only: the last successful validation, when the current entitlement expires and when it is refreshed next. An air-gap license prints none of these lines. |
@@ -271,7 +267,7 @@ with the reason and the remedy:
 
 On the artifact-pinned shape (`OS_ARTIFACT_URL`) the image's own
 configuration does not run, so there is no banner, and none of what it
-reports (AI seats, AI governance, hierarchy security) mounts either.
+reports (AI seats, AI governance) mounts either.
 
 ### Check a license without booting
 
@@ -320,7 +316,8 @@ perpetual. At its next start after the end date, the runtime treats the
 license as absent and runs as Community:
 
 - the in-product AI and AI governance are off;
-- the hierarchy read scopes grant nothing;
+- on 18.6.0, the [hierarchy scopes](/docs/configure/permissions/hierarchy-visibility)
+  grant nothing. Later releases need no license for them;
 - SCIM is no longer on by default;
 - your data stays intact, and the open MCP server keeps working, so your
   own AI client still reaches it.

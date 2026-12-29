@@ -2,7 +2,7 @@
 title: Hierarchy Visibility
 seoTitle: "Hierarchy Visibility: Let Managers See Their Reports' Records"
 description: Widen who can read a record by where the reader sits — their business unit, the units below it, or their reporting line — with the unit, unit_and_below and own_and_reports scopes.
-editions: [cloud, enterprise]
+editions: [community, cloud, enterprise]
 ---
 
 **Hierarchy visibility** widens which records a person can read by *where they
@@ -11,22 +11,24 @@ in their region; a team lead sees the records of their direct and indirect
 reports. It is set per object on a [permission set](/docs/configure/permissions/permission-sets),
 as a read (or write) **scope**.
 
-> **Where it is available.** On a self-managed ObjectOS Enterprise
-> deployment, under a license that includes the `hierarchySecurity` feature.
-> On ObjectOS Cloud, for an organization on Enterprise, which ObjectOS Cloud
-> opens by invitation only.
-> Everywhere else the three scopes on this page grant nothing beyond the
-> owner's own records — they never fail *open*. See [Requirements](#requirements).
+It is part of every edition and every ObjectOS Cloud plan, and needs no license.
+
+> **New after ObjectStack 19.0.** Community and Cloud Free and Team get it with
+> the first release after 19.0, and Enterprise with the release after 18.6.0.
+> Until then it works only on Enterprise, with the license feature
+> `hierarchySecurity`; everywhere else the scopes on this page grant nothing
+> beyond a person's own records. If your permission sets already use a scope,
+> read [Before you upgrade](#before-you-upgrade).
 
 ## The three scopes
 
-`own` (the record's owner) and `org` (everyone in the organization) work in
-every edition. The three hierarchy scopes sit between them:
+The three hierarchy scopes sit between `own` (the record's owner) and `org`
+(everyone in the organization):
 
 | Scope | The reader sees records owned by | Built from |
 |---|---|---|
-| `unit` | The reader and every other member of the reader's business unit. Does not descend. | The reader's position assignments, else their unit memberships |
-| `unit_and_below` | The reader's business unit **and every unit below it** in the tree, with all their members | The business-unit tree |
+| `unit` | The reader and every member of the business unit the scope applies in. Does not descend. | The unit each [post](#which-unit-a-scope-applies-in) is held in |
+| `unit_and_below` | The same unit **and every unit below it** in the tree, with all their members | The unit each post is held in, and the business-unit tree |
 | `own_and_reports` | The reader and everyone below them on the management chain, direct and indirect | Each user's manager |
 
 A scope only ever **widens** what a person can read. It is added to sharing
@@ -38,7 +40,8 @@ never grants a new permission.
 
 The business-unit tree has **Region**, with **Team** below it, and a sibling
 unit **Other**. Alice and Carol are in Region, Bob in Team, Dave in Other.
-Bob reports to Alice.
+Bob reports to Alice. Each of them holds the position that brings the scope in
+their own unit.
 
 - Alice with `unit` sees **Alice, Carol** — not Bob, not Dave.
 - Alice with `unit_and_below` sees **Alice, Carol, Bob** — Region descends into
@@ -69,29 +72,107 @@ objects: {
 }
 ```
 
-A stack written as code that uses a hierarchy scope must declare
-`requires: ['hierarchy-security']`; without it the stack does not build. An
-environment that cannot resolve the scopes refuses to publish metadata that
-uses them, and warns when such a draft is saved.
+There is nothing else to turn on. Up to 19.0, a stack written as code must also
+declare `requires: ['hierarchy-security']`. Later releases do not need it, and a
+stack that still declares it keeps building.
 
-## Which unit is yours
+The scopes come with record sharing. Where a start leaves record sharing out,
+they behave as `own`, and publishing a permission set that uses one is refused.
 
-For `unit` and `unit_and_below`, the reader's unit is taken from their
-**position assignments** first: the business unit each current assignment is
-placed in. Only a reader with no placed assignment falls back to the units they
-are a **member** of.
+## Which unit a scope applies in
 
-This matters for someone who belongs to several units but manages only one.
-Alice is a member of **Region** and of a cross-functional **Project** unit, but
-her sales-manager position is assigned in Region. With `unit` she sees Region's
-members only; the Project membership does not widen what she reads.
+A scope is read **post by post**. A post is one position held in one business
+unit, or held without a unit. What a person's posts bring adds up.
 
-- **Several placed assignments add up**: the reader's unit is all of them.
+| The scope comes from | `unit` and `unit_and_below` apply in |
+|---|---|
+| A position assigned **in a business unit** | That unit. `unit_and_below` also reaches every unit below it. |
+| A position assigned **without a unit** | Every unit the person is a **member** of |
+| A permission set granted directly to the person, the `everyone` baseline, or a membership role | Every unit the person is a **member** of |
+
+**One post.** Alice is a member of **Region** and of a cross-functional
+**Project** unit, but her sales-manager position is assigned in Region. With
+`unit` she sees Region's members only; the Project membership does not widen
+what she reads.
+
+**Two posts.** Erin is a sales manager in **Region**, where the position brings
+`unit_and_below`, and an auditor in **Other**, where the position brings
+`unit`. She sees the records of Region and of Team below it, and the records of
+Other. Her auditor position does not reach the units below Other, because
+`unit_and_below` belongs to her post in Region.
+
+- **`own_and_reports` follows the manager, not the unit.** It stands beside the
+  scope another post brings, and the two add up.
+- **`org`, View All and Modify All ignore the unit.** They cover the whole
+  organization.
 - **Expired assignments do not count**: an assignment outside its valid-from /
-  valid-until window stops granting that unit.
+  valid-until window brings nothing, before it starts as well as after it ends.
 
 See [Positions](/docs/configure/permissions/positions) for assignments and the
 business-unit tree.
+
+### When a write scope counts
+
+A `writeScope` counts only where the person may write *by that post*: the
+post's own permission sets, a permission set granted directly to the person, or
+the `everyone` baseline must grant a write on the object. A write grant from
+another position or from a membership role does not count for it. The same
+applies to a `writeScope` of `org` or `own_and_reports`.
+
+### Who is in a unit today
+
+- **A membership counts within its dates**, from *Effective From* until
+  *Effective To*. An empty date is open. Outside its dates it counts as if it
+  were not there: the person gets nothing from the unit, and the unit's manager
+  no longer reaches the records that person owns, unless the person is in
+  another unit the manager reaches.
+- **A unit with *Active* off gives its own people nothing**, whether they are a
+  member of it or hold a position in it: neither its records nor those of the
+  units below it. For a position held there, the person's memberships do not
+  stand in. People whose scope comes from a unit above it still see the records
+  of its members and of the units below it.
+
+Neither rule touches a person's own records, `own_and_reports`, `org` or Modify
+All.
+
+> **When someone leaves a unit, hand their records over first**, then end or
+> remove the membership. A record counts in the units of the person who owns
+> it.
+
+### Before you upgrade
+
+Two things change after ObjectStack 19.0 and Enterprise 18.6.0, and either can
+change what a person sees and edits:
+
+- **The scopes begin to apply where they did nothing.** On Community, on an
+  Enterprise deployment whose license does not include hierarchy security, and
+  on Cloud Free and Team, a permission set could name a scope and each person
+  still saw only their own records. After the upgrade that scope counts, so some
+  people see and edit **more** records. To keep a permission set to a person's
+  own records, set its scope on the object to `own`.
+- **Each scope applies in its own post's unit.** Enterprise 18.6.0 with hierarchy
+  security reads all of a person's posts together instead
+  ([the difference](/docs/deploy/enterprise-releases#where-1860-differs-from-these-docs)).
+  This changes the reach, in both directions, mostly of people with posts in more
+  than one unit, people in a unit with *Active* off, and whoever reaches a unit
+  that has memberships outside their dates.
+
+On a self-managed deployment, list who is affected before you switch. The command
+is read-only. Run it at the new version, against the database you serve now, and
+it names each person whose reach changes, with the repair:
+
+```bash
+os migrate record-depth
+```
+
+- **If your Enterprise license includes hierarchy security**, add
+  `--resolver-before`. Without it the list assumes the scopes gave nothing so far
+  and names too many people.
+- **On Enterprise**, `UPGRADE.md` in the deploy bundle has the command for the
+  image, and what the list does not cover. The other steps are on
+  [Enterprise Upgrade](/docs/operate/enterprise-upgrade).
+- **On Community**, [Upgrade and Rollback](/docs/operate/upgrade) says how to run
+  an `os migrate` command with the image.
 
 ## What to populate
 
@@ -101,8 +182,9 @@ integration, or the admin screens:
 | Data | Used by |
 |---|---|
 | The business-unit tree (each unit's parent) | `unit_and_below` |
-| Position assignments, with their business unit and validity window | `unit`, `unit_and_below` (first choice) |
-| Business-unit memberships | `unit`, `unit_and_below` (fallback) |
+| Each unit's **Active** switch | `unit`, `unit_and_below` |
+| Position assignments, with their business unit and validity window | `unit`, `unit_and_below`, for a position assigned in a unit |
+| Business-unit memberships, with their effective dates | `unit`, `unit_and_below`: who belongs to a unit, and where a scope applies when its post names no unit |
 | Each user's **manager** | `own_and_reports` |
 
 Both walks are bounded to 20 levels, so a malformed tree or an accidental
@@ -132,20 +214,6 @@ share at least one organization.
 For group-level oversight, give that person a membership in the organization
 they oversee, grant a permission set with a wider scope there, or use the
 business-unit tree within one organization.
-
-## Requirements
-
-- **Self-managed ObjectOS Enterprise:** a license whose features include
-  `hierarchySecurity` (the default Enterprise feature set does). Without it,
-  the scopes behave as `own`.
-- **ObjectOS Cloud:** an organization on Enterprise, which ObjectOS Cloud opens
-  by invitation only ([Plans and Seats](/docs/cloud/plans-and-seats#enterprise)).
-  On Free and Team the scopes behave as `own`, and an environment refuses to
-  publish metadata that uses them.
-- **ObjectOS Community:** not available; the scopes behave as `own`.
-
-Like every Enterprise capability, losing the entitlement narrows access; it
-never stops the runtime.
 
 ## Next
 

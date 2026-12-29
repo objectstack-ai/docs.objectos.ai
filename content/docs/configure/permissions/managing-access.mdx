@@ -41,7 +41,9 @@ Four ordered steps, each depending on the previous one:
 An assignment is one row: **User Position** (`sys_user_position`) =
 *user* + *position* + optionally the **business unit** they hold it in.
 The anchor decides *where* the position's depth grants apply — "sales
-manager **of East**" sees East's records, not the whole company's.
+manager **of East**" sees East's records, not the whole company's. An
+assignment without a unit applies them in every unit the person is a member of
+([Hierarchy Visibility](/docs/configure/permissions/hierarchy-visibility#which-unit-a-scope-applies-in)).
 
 From **Setup → Access & Sharing → Position Holders**, pick a position and
 add its holders. Holders added there carry no business unit; to anchor an
@@ -64,11 +66,13 @@ Two adjacent surfaces complete the picture:
 
 When someone changes departments or job functions:
 
-1. Update their **Business Unit Member** row to the new unit.
-2. **Re-anchor their User Position rows** — remove or edit assignments
+1. **Hand over the records that are to stay** in the old unit: a record counts
+   in the units of the person who owns it, so it leaves with them.
+2. Update their **Business Unit Member** row to the new unit.
+3. **Re-anchor their User Position rows** — remove or edit assignments
    anchored to the old unit, add assignments for the new one.
-3. Remove any direct grants that belonged to the old role.
-4. Verify (below).
+4. Remove any direct grants that belonged to the old role.
+5. Verify (below).
 
 Assignments may carry `valid_from` / `valid_until` windows — expired
 grants stop resolving immediately, which is the clean way to handle a
