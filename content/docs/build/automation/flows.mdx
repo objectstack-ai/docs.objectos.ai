@@ -180,21 +180,21 @@ time-triggered flow has no caller to inherit an organization from;
 ObjectStack's [Flow metadata](https://objectstack.ai/docs/automation/flows#the-acting-organization)
 says when its start node must declare one with `organization`.
 
-> **Scheduled work is off until the deployment turns it on.** Since
-> ObjectStack 17.5, a time-triggered flow (a `schedule` cadence, or the
-> time-relative sweep below) and a packaged `defineJob` cron job arm only
-> when the deployment sets `OS_AUTOMATION_SCHEDULED_WORK_ENABLED` to `true`
-> (or `1`, `on`, `yes`). Unset, nothing arms, and each such flow is reported
-> as *disabled by deployment policy*, not as an error. Off is the ObjectStack
-> runtime's default; whether your ObjectOS image or its deploy-bundle
-> template sets the variable for you is not something this page can promise,
-> so set it explicitly when your app depends on scheduled flows, and confirm
-> it with `os doctor`, which prints the effective value — see
+> **Scheduled work runs unless the deployment turns it off.** Since
+> ObjectStack 19.1, a time-triggered flow (a `schedule` cadence, or the
+> time-relative sweep below) and a packaged `defineJob` cron job run by
+> default. A deployment that sets `OS_AUTOMATION_SCHEDULED_WORK_ENABLED` to
+> `false` (or `0`, `off`, `no`) arms none of them, and each such flow is
+> reported as *disabled by deployment policy*, not as an error. From 17.5 to
+> 19.0 the default was the opposite: unset was off. Whether your ObjectOS
+> image or its deploy-bundle template sets the variable for you is not
+> something this page can promise, so confirm it with `os doctor`, which
+> prints the effective value — see
 > [Environment Variables](/docs/reference/environment-variables#runtime-services).
 > The platform's own scheduled work (approval escalation, retention, message
 > dispatch) is not affected. Under the `isolated` tenancy posture, a
 > scheduled flow that does not declare `organization` on its start node is
-> not armed even with the switch on.
+> not armed even while scheduled work is on.
 
 ## Time-relative: fire relative to a date field (16.0)
 

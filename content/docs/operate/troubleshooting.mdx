@@ -124,8 +124,10 @@ Check:
 - the artifact `requires` list includes the needed capability;
 - the ObjectOS image includes the optional service package;
 - queue/job service configuration is available;
-- scheduled flows and cron jobs need `OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true`
-  — unset is off;
+- scheduled flows and cron jobs are not switched off:
+  `OS_AUTOMATION_SCHEDULED_WORK_ENABLED` is unset or `true`. An empty or
+  unknown value counts as off, and from ObjectStack 17.5 to 19.0 unset was off
+  too. `os doctor` prints the effective value;
 - outbound network access to the target is allowed;
 - delivery logs or job runs are visible in Setup diagnostics.
 

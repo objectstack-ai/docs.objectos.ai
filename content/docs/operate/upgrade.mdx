@@ -200,6 +200,7 @@ Before you upgrade:
   `OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true`. Under `isolated`, first give
   each scheduled flow's start node the `organization` it runs as, and drain
   its suspended runs. See [Flows](/docs/build/automation/flows#scheduled-run-on-a-clock).
+  [19.1](#objectstack-191) reverses this default.
 - **Pre-flight the account-identity change.** Run `os migrate account-issuer`
   (read-only; it exits non-zero while two accounts would collide) and
   resolve every collision it reports: colliding rows are never merged for
@@ -550,6 +551,22 @@ After it:
 Full checklist: [Coming from 18.x](https://objectstack.ai/docs/releases/v19#coming-from-18x);
 stored forms in detail:
 [Check stored forms](https://objectstack.ai/docs/deployment/stored-forms-upgrade).
+
+### ObjectStack 19.1
+
+Two settings to check before the new image boots. They are not the whole list;
+the full checklist below has the other settings and the database steps.
+
+- **Replace `server.trustProxy: true`**, or the server refuses to start. Name
+  your own proxies, `trustProxy: { networks: ['10.20.0.0/28'] }`, or delete the
+  key if there is no proxy. If you use an IP allow-list, clear it before the
+  upgrade and set it again once the server reads the right address.
+- **Decide about scheduled work again.** Time-triggered flows and packaged cron
+  jobs now run where `OS_AUTOMATION_SCHEDULED_WORK_ENABLED` is not set, and can
+  write records and send notifications from the first start. To keep them off,
+  set it to `false` first.
+
+Full checklist: [19.1.0](https://objectstack.ai/docs/releases/v19/19-1#upgrade-checklist).
 
 ## Enterprise adds
 

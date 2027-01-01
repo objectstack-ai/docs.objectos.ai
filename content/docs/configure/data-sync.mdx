@@ -127,14 +127,12 @@ export default defineStack({
   only ever grow, like a last-changed time, and the mapping must copy it to the
   target. Rows where it is empty are not copied.
 
-### 4. Turn on scheduled work
+### 4. Check that scheduled work is on
 
-Scheduled jobs from packages are **off by default** on every deployment. Turn
-them on:
-
-```bash
-OS_AUTOMATION_SCHEDULED_WORK_ENABLED=true
-```
+Since ObjectStack 19.1, scheduled jobs from packages **run by default**. They
+stay off where the deployment sets
+`OS_AUTOMATION_SCHEDULED_WORK_ENABLED=false`, and on ObjectStack 17.5 to 19.0
+they are off until you set it to `true`. `os doctor` prints the effective value.
 
 If the deployment serves several organizations, set `organization` on the job
 as well, to say whose data it writes. Create one job per organization.
