@@ -184,6 +184,8 @@ const TARGETS = [
   { path: '/', finalPath: '/docs', h1: /^Introduction$/i },
   { path: '/en/docs', finalPath: '/docs', h1: /^Introduction$/i },
   { path: '/docs/quickstart', finalPath: '/docs/start/community', h1: /^Run ObjectOS Community locally$/i },
+  { path: '/docs/configure/permissions/roles', finalPath: '/docs/configure/permissions/positions', h1: /^Positions$/i },
+  { path: '/download', finalPath: '/docs/start/community', h1: /^Run ObjectOS Community locally$/i },
   {
     path: '/docs/build/interface/views',
     finalPath: '/docs/build/interface/views',
