@@ -41,6 +41,12 @@ const config = {
       ['/docs/quickstart', '/docs/start/community'],
       ['/docs/resources/license', '/docs/editions/license'],
       ['/docs/extend-existing-systems', '/docs/build/extend-existing-systems'],
+      // Roles became positions in the 13/14 release docs (aba6c4b), without a
+      // redirect; Search Console still lists the old URL as a 404 per locale.
+      ['/docs/configure/permissions/roles', '/docs/configure/permissions/positions'],
+      // The download page left with the product code (#38). Community is
+      // installed from the command line, as the page it points at shows.
+      ['/download', '/docs/start/community'],
     ];
     return moved.flatMap(([source, destination]) => [
       { source, destination, permanent: true },
