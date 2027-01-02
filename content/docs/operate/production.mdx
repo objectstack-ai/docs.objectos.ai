@@ -109,8 +109,8 @@ Two escape hatches exist for development. Neither belongs in production:
   password or a closed network path is a failed deploy — not a "started"
   server that answers 500 to every request. The flag does not help when the
   main database is down: the server still stops. It only lets the server
-  start without an additional datasource, and queries to that one fail until
-  it can be reached.
+  start without an additional datasource. Nothing connects that one again
+  later, so queries to it fail until the server is restarted.
 - **`OS_ALLOW_DEGRADED_TENANCY` is unset.** A deployment that asks for
   several organizations without the organizations runtime refuses to boot;
   this flag lets it boot with the isolation missing.
