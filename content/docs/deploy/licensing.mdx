@@ -49,7 +49,7 @@ banner's `features` line shows what yours grants
 | Nodes | Not limited, unless your contract sets a count (`maxNodes`) |
 | AI seats | Set by your contract, 25 or more (`maxAiSeats`) |
 | License mode | Online, or air-gap by contract |
-| In-product AI | ✓, as a preview |
+| In-product AI | ✓; building apps with it is a preview |
 | AI governance | ✓ |
 | Audit compliance | ✓ |
 | Access policy console | ✓ |
@@ -66,8 +66,10 @@ ends, and renews as an Enterprise license.
 What each row means, and where it stops:
 
 - **In-product AI.** "Ask your data" (the `ask` agent) and the AI Builder.
-  Both ship as a **preview**: you can use them, and neither is part of the
-  contract. On Enterprise 18.6.0 a license turns both on for a
+  Asking your data is a regular feature and can be part of your contract.
+  The AI Builder ships as a **preview**: you can use it, and it is not part of
+  the contract. The boot banner of 18.6.0 still labels both a preview, and the
+  previews of 19 still label asking your data. On Enterprise 18.6.0 a license turns both on for a
   single-organization deployment, and `OS_AI_STUDIO_AGENTS=ask` leaves
   building out
   ([Building with AI on 18.6.0](/docs/deploy/enterprise-releases#building-with-ai-on-1860)).
@@ -221,9 +223,7 @@ decided. A licensed deployment prints, for example:
     nodes     : unlimited
     expires   : 2027-06-30T00:00:00.000Z
     features  : aiStudio, clustering, scim, governance, multiOrg, customerManagedKeys, auditCompliance, accessPolicyConsole
-    in-UI AI  : ENABLED (AI Builder + ask)
-    preview   : AI Builder（预览，不在合同范围内）
-    preview   : ask（预览，不在合同范围内）
+    in-UI AI  : ENABLED (ask)
     mode      : ONLINE (validated by the control plane)
     validated : 2026-11-07T09:12:44.000Z
     ent expiry: 2026-11-10T09:12:44.000Z
@@ -238,7 +238,7 @@ decided. A licensed deployment prints, for example:
 | `expires` | A subscription's end date; for a perpetual license, `never (perpetual license — see maintenance below)` |
 | `features` | The features the license grants: `aiStudio` (in-product AI), `governance`, `clustering`, `scim`, `multiOrg`, `customerManagedKeys`, `auditCompliance`, `accessPolicyConsole`. 18.6.0 also prints `hierarchySecurity`, for [Hierarchy Visibility](/docs/configure/permissions/hierarchy-visibility). Later releases include it without a license, and the name unlocks nothing there. |
 | `in-UI AI` | Which agents this process actually mounts. When `OS_AI_STUDIO_AGENTS` narrows them, the line names what is withheld and by which variable. |
-| `preview` | One line for each mounted agent that is a preview, outside the contract (the label is printed in Chinese and reads "preview, not covered by the contract") |
+| `preview` | Printed by 18.6.0 and by the previews of 19: one line for each mounted agent they label a preview, outside the contract. The label is in Chinese. Their line for `ask` no longer applies: asking your data is not a preview any more. |
 | `mode` … `runtimeId` | Online licenses only: the last successful validation, when the current entitlement expires and when it is refreshed next. An air-gap license prints none of these lines. |
 
 Some states lead the banner, so they are the first thing you read:
