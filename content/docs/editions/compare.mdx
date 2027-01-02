@@ -42,7 +42,7 @@ are not for every edition with the same icons.
 | SCIM 2.0 provisioning | Open, off by default (`OS_SCIM_ENABLED`) | — | — | On by default |
 | Several organizations on one deployment | Open source in the framework, not in the Community image ([Multi-organization](/docs/deploy/multi-organization#on-the-community-image)) | — | — | ✓ |
 | Several replicas | — | — | — | Preview, without a high-availability promise |
-| Air-gapped operation | — | — | — | ✓ |
+| Offline operation | ✓, no license to validate; the [offline bundle](/docs/deploy/offline-bundle) is Enterprise only | — | — | ✓, with an air-gap license |
 | Support | Community | Community | Standard | Standard; priority and SLA support by contract |
 
 There is no Enterprise edition on ObjectOS Cloud: Enterprise is always a
@@ -77,11 +77,12 @@ these docs already describe in detail:
   [Multi-organization](/docs/deploy/multi-organization),
   [Runtime Configuration](/docs/configure/runtime) and
   [Troubleshooting](/docs/operate/troubleshooting).
-- **Air-gapped operation is a license mode.** An ordinary license is validated
-  online against a control plane; an air-gap license is verified locally, and
-  the deployment must also declare no control plane. The combinations that
-  cannot work are refused at startup. See
-  [Air-gapped Deployment](/docs/deploy/air-gapped).
+- **On Enterprise, air-gapped operation is a license mode.** An ordinary license
+  is validated online against a control plane; an air-gap license is verified
+  locally, and the deployment must also declare no control plane. The
+  combinations that cannot work are refused at startup. See
+  [Air-gapped Deployment](/docs/deploy/air-gapped). Community has no license
+  check and no telemetry, so it has no such mode to set.
 - **On ObjectOS Cloud, the plan is enforced per environment.** An
   organization has one environment on every plan; a full
   environment refuses attachment uploads and bulk imports, never single-record
